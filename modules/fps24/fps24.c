@@ -315,7 +315,7 @@ static void f24_remove(int from, int to)
 }
 
 /* ------------------------------------------------------------------------
- * debug dump (menu "Debug dump", off by default): while 24.00p is live, Canon's own
+ * debug log (menu "Debug log", off by default): while 24.00p is live, Canon's own
  * DryosDebugMsg RAM ring (S = *0x52A8, "KUWA" handles at S+0x10/0x14/0x18; PLAYER-2736.md
  * 9) goes to ML/LOGS/F24DM0.BIN / F24DM1.BIN alternately every 2 s, in the OGDM format
  * that player/dmring.py decodes. Camera: REC at 24.00p leaves Canon "BUSY" for good with
@@ -473,7 +473,7 @@ static struct menu_entry f24_menu[] =
         .help2  = "then Canon's 24.00p (Movie rec. quality): Enable.",
         .children = (struct menu_entry[]) {
             {
-                .name   = "Debug dump",
+                .name   = "Debug log",
                 .priv   = &f24_debug,
                 .max    = 1,
                 .help   = "Canon's debug ring to ML/LOGS/F24DM0/1.BIN, every 2 s.",
