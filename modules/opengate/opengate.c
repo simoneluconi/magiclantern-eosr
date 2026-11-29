@@ -367,6 +367,83 @@ static void og_st8_unshift(void)
 }
 
 /* ------------------------------------------------------------------------
+ * SAP stage 1 defect list (og_r6_190.h). Canon's list is for the stock frame: in the open
+ * gate frame every entry below the OB rows would mark the pixel 384 rows above its defect
+ * (the defect stays, a good pixel is repaired). The copy keeps the OB entries and moves
+ * the others 384 rows down. The longer gap after the OB rows takes filler entries of the
+ * commonest kind, at most OG_DFMK_STEP apart: about 66 single pixels in the new top rows
+ * (sensor rows outside the stock frame, which have no entries) are interpolated. EDMAC
+ * reads the list: written through the uncached alias, after a clean of the cached lines.
+ * Returns the copy (allocated once, never freed) and its size, or 0 to keep Canon's.
+ * ------------------------------------------------------------------------ */
+
+extern void dcache_clean(uint32_t addr, uint32_t size);
+
+static uint32_t * og_dfmk;
+static uint32_t og_dfmk_cap;
+
+static uint32_t * og_dfmk_build(uint32_t blk, uint32_t * size_out)
+{
+    const char * why = 0;
+    uint32_t src = 0, size = 0, n = 0, sum = 0;
+    if (!og_ram_ok(blk, 0x100)) why = "block not found";
+    else
+    {
+        src = RD32(blk + OG_DFMK_LIST);
+        size = RD32(blk + OG_DFMK_SIZE);
+        n = size / 4;
+        if (!size || (size & 3) || size > OG_DFMK_MAX || !og_ram_ok(src, size)) why = "list not found";
+    }
+    if (!why)
+    {
+        /* Canon's list as read on the camera: distances over the whole stock frame, end mark */
+        for (uint32_t i = 0; i < n; i++) sum += RD32(src + 4 * i) >> 16;
+        if (sum != OG_DFMK_W * OG_DFMK_H - 1 || (RD32(src + size - 4) & 0xF) != 0xF)
+            why = "list format unexpected";
+    }
+    uint32_t cap = size + 4 * (OG_DFMK_SHIFT * OG_DFMK_W / OG_DFMK_STEP + 2);
+    if (!why && og_dfmk_cap < cap)
+    {
+        uint32_t * b = malloc(cap);
+        if (b) { og_dfmk = b; og_dfmk_cap = cap; }      /* an older, shorter one is kept: it may be in use */
+        else why = "not enough memory";
+    }
+    if (why)
+    {
+        og_log("defect list: Canon's kept (%s)", why);
+        return 0;
+    }
+
+    dcache_clean((uint32_t) og_dfmk, og_dfmk_cap);
+    uint32_t * out = UNCACHEABLE(og_dfmk);
+    uint32_t pos = 0, prev = 0, k = 0, fill = 0, moved = 0, max = og_dfmk_cap / 4;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        uint32_t e = RD32(src + 4 * i);
+        pos += e >> 16;
+        int ob = pos / OG_DFMK_W < OG_DFMK_OB;
+        uint32_t p = ob ? pos : pos + OG_DFMK_SHIFT * OG_DFMK_W;
+        moved += !ob;
+        while (p - prev > OG_DFMK_STEP && k < max)
+        {
+            out[k++] = (OG_DFMK_STEP << 16) | OG_DFMK_FILL;
+            prev += OG_DFMK_STEP;
+            fill++;
+        }
+        if (k >= max)
+        {
+            og_log("defect list: Canon's kept (copy too short)");
+            return 0;
+        }
+        out[k++] = ((p - prev) << 16) | (e & 0xFFFF);
+        prev = p;
+    }
+    og_log("defect list: %d entries, %d moved %d rows down, %d fillers", n, moved, OG_DFMK_SHIFT, fill);
+    *size_out = 4 * k;
+    return og_dfmk;
+}
+
+/* ------------------------------------------------------------------------
  * the change list
  * ------------------------------------------------------------------------ */
 
@@ -826,6 +903,19 @@ static int og_prepare(const struct og_rate * r, int mode)
         og_add_ram(slot, 4, src, (uint32_t) t, 1);
     }
     og_add_words(og_knot_words, COUNT(og_knot_words));
+
+    /* SAP stage 1 defect list, re-based on the open gate frame. Pointer first, size last:
+     * either one alone gives a list read at most to its end (the copy is longer); the
+     * removal restores them in reverse order */
+    {
+        uint32_t blk = og_rd(OG_DFMK_BLK_PTR), size = 0;
+        uint32_t * list = og_dfmk_build(blk, &size);
+        if (list)
+        {
+            og_add_ram(blk + OG_DFMK_LIST, 4, RD32(blk + OG_DFMK_LIST), (uint32_t) list, 0);
+            og_add_ram(blk + OG_DFMK_SIZE, 4, RD32(blk + OG_DFMK_SIZE), size, 0);
+        }
+    }
 
     og_add_words(og_disp_words, COUNT(og_disp_words));
     og_add_words(og_enc_words, COUNT(og_enc_words));

@@ -189,6 +189,23 @@ static const struct og_edit og_rec_edits[] =
 #define OG_ST8_KNOTS_STOCK 96
 #define OG_ST8_KNOTS    120
 
+/* ---- SAP stage 1 (Defmark) defect list (QUALITY.md 2; dump OGDFMK.BIN, 2026-11-29) ----
+ * Getter E0180E08: calibration block *(0x389A4), modes 9/10/16/17 list at +0x50, size in
+ * bytes at +0x68. Entries of 4 bytes: bits 31-16 the distance in pixels from the previous
+ * one, counted along the rows of the 5648 x 3000 stock frame (they add up to 5648 x 3000 - 1),
+ * bits 15-0 the kind (bits 3-0: 1, 2, 7, 0; 0xF the last). The first 96 rows are OB: they stay
+ * at the top in the open gate frame, whose image starts 384 sensor rows higher */
+#define OG_DFMK_BLK_PTR 0x389A4
+#define OG_DFMK_LIST    0x50
+#define OG_DFMK_SIZE    0x68
+#define OG_DFMK_W       5648
+#define OG_DFMK_H       3000
+#define OG_DFMK_OB      96
+#define OG_DFMK_SHIFT   384
+#define OG_DFMK_MAX     0x40000     /* bytes; stock 126416 */
+#define OG_DFMK_STEP    0x7FFF      /* longest distance written (stock at most 5913) */
+#define OG_DFMK_FILL    0xFF81      /* filler kind: the commonest single-pixel entry */
+
 /* ---- ROM words (code or data), each with its stock value ---- */
 struct og_word { uint32_t addr, stock, val; uint8_t insn; const char * what; };
 
