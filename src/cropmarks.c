@@ -22,7 +22,7 @@ static CONFIG_INT("crop.playback", cropmarks_play, 0);
  * camera shows (whatever its shape: 16:9, 3:2, 4:3, an anamorphic preview), drawn with
  * thin lines; the image outside it is darkened with a 50 % black pattern. Movie mode */
 static CONFIG_INT("crop.guide", crop_guide, 0);
-static const char * const crop_guide_names[] = { "OFF", "16:9", "4:3", "1.85:1", "2:1", "2.39:1", "1:1", "4:5", "9:16" };
+static const char * crop_guide_names[] = { "OFF", "16:9", "4:3", "1.85:1", "2:1", "2.39:1", "1:1", "4:5", "9:16" };
 static const uint16_t crop_guide_ratio[][2] = { { 0, 0 }, { 16, 9 }, { 4, 3 }, { 185, 100 }, { 2, 1 }, { 239, 100 }, { 1, 1 }, { 4, 5 }, { 9, 16 } };
 static void crop_guide_to_mirror();
 static int crop_guide_rect_sig();
