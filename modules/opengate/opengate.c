@@ -545,7 +545,7 @@ static uint32_t * og_dfmk_build(uint32_t blk, uint32_t * size_out)
  * ------------------------------------------------------------------------ */
 
 #define OG_MAX_RAM 128          /* 71 in use (3:2), 77 (4:3) */
-#define OG_MAX_ROM 96           /* 63 in use (both modes); og_apply_rom keeps 3 arrays of this on the 12 KB task stack */
+#define OG_MAX_ROM 96           /* 64 in use (both modes); og_apply_rom keeps 3 arrays of this on the 12 KB task stack */
 struct og_ramw { uint32_t addr; uint8_t size, deferred; uint32_t stock, val; };
 static struct og_ramw og_ram[OG_MAX_RAM];
 static int og_n_ram;
@@ -772,6 +772,12 @@ static uint32_t og_post_ofs[3];     /* 4:3: MvPostDevelop offset table, format o
 
 static int og_win_frame;        /* the prepared mode shows a 4:3 frame (core window records) */
 
+/* platform/R6.190/faceyuv.c: the centred part of the shown image's height the 16:9 movie
+ * FaceYuv holds (ML's overlays read it). With the shrink on the stock sensor rows that is
+ * the shrink's 2886 rows of the 3648 shown */
+extern void lv_faceyuv_band(int num, int den);
+static int og_band_num, og_band_den;
+
 static int og_prepare(const struct og_rate * r, int mode)
 {
     og_n_ram = og_n_rom = 0;
@@ -780,6 +786,8 @@ static int og_prepare(const struct og_rate * r, int mode)
     og_prep_mode = mode;
     int m43 = mode == OG_MODE_43;
     const struct og_geometry * g = m43 ? &og_geo43 : &og_geo32;
+    og_band_num = g->stock_vin;
+    og_band_den = g->vin;
     /* develop rows: the stored rows plus the margin above and below */
     uint32_t vdev = g->vout + 2u * g->vmargin;
 
@@ -978,6 +986,8 @@ static int og_prepare(const struct og_rate * r, int mode)
     }
     og_add_ram(OG_POST_PTR, 4, OG_POST_REC, (uint32_t) post, 0);
     og_add_words(og_memmap_words, COUNT(og_memmap_words));
+    og_add_words(og_ae_words, COUNT(og_ae_words));
+    og_add_words(og_canvas_words, COUNT(og_canvas_words));
 
     /* SAP stage 8 per-row tables: 120-knot copies of the 26 VIR and 4 V offset tables */
     uint32_t vir = og_rd(OG_ST8_VIR_BASE), voff = og_rd(OG_ST8_VOFF_BASE);
@@ -1068,6 +1078,7 @@ static int og_commit(void)
      * (also desqueezed when Display > Anamorphic is on) */
     if (og_win_frame)
         og_log("display window 4:3: %s", lv_display_window_set_frame(4, 3) ? "set" : "refused by the core");
+    lv_faceyuv_band(og_band_num, og_band_den);
     og_log("commit: done");
     return 1;
 }
@@ -1085,6 +1096,7 @@ static void og_remove(void)
     /* the window records back to stock (or to the plain anamorphic layout): the next LV
      * setup is Canon's own mode; never read with the open-gate words, as they go now */
     lv_display_window_set_frame(0, 0);
+    lv_faceyuv_band(0, 0);
     og_st8_unshift();
     int left = og_restore_ram(safe);
     og_pending_deferred = left > 0;

@@ -174,20 +174,25 @@
  * it up (0x12C9000) did not start either.
  * The runtime L2 tables live with the runtime pages in AllocateMemory; the
  * boot space only keeps a small struct per table (76 bytes), so room for
- * 14 tables costs about 1 KB of user_mem. Up to 18 more pages can be taken
+ * 14 tables costs about 1 KB of user_mem. Up to 22 more pages can be taken
  * on demand (mmu_reserve_pages_for_patches()) by a feature when it is
  * enabled; none at boot. Pages stay mapped once used, so they are reused
  * when the feature is enabled again, and the pool must hold every feature
- * used in one boot: opengate 11 pages, fps24 6 (0xE1F1 is in both), so 24
- * of the 26 with the boot pages, in 12 runtime sections plus the boot
- * page's (1.1 MB more of AllocateMemory once both were used). The alli
- * module needs no page of its own (0xE1F1, 0xE04E). Room for a page costs
- * 4 bytes (a pointer) until the page is taken. */
+ * used in one boot: opengate 15 pages (11 + its player's 0xE040 / 0xE041
+ * + the AE table's 0xE104 + the AF / face canvas's 0xE05D), fps24 6 (0xE1F1
+ * is in both), so 28 of the 30 with the boot pages, in 13 runtime sections
+ * plus the boot page's. The alli module needs no page of its own (0xE1F1,
+ * 0xE04E). Room for a page costs 4 bytes (a pointer) until the page is
+ * taken. */
 #define CONFIG_MMU_REMAP_PAGES 1
 #define CONFIG_MMU_RUNTIME_PAGES 8
-#define CONFIG_MMU_RUNTIME_PAGES_MAX 26
+#define CONFIG_MMU_RUNTIME_PAGES_MAX 30
 #define CONFIG_MMU_RUNTIME_L2_TABLES 14
-#define CONFIG_MAX_PATCHES 48
+/* patches applied at once: the long-clip set, heat timer, dial hook, opengate's
+ * player (9) and the open gate itself (21, words of one page merged) went over 48
+ * with the AE window patch; 64 is the most patch.c's menu lists (about 28 bytes
+ * of RAM per slot) */
+#define CONFIG_MAX_PATCHES 64
 
 /** PROP_VIDEO_MODE (0x80000039) is never posted on R6 (0 calls in a camera
  * test): the frame rate comes from PROP_MOVIE_CONTROL_PARAM, Canon's movie

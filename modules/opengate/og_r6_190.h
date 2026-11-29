@@ -154,7 +154,12 @@ static const struct og_edit og_rec_edits[] =
     { OG_REC0 + 0x74, 2904, 3660 }, { OG_REC0 + 0x94, 2903, 3659 }, { OG_REC0 + 0xA4, 2904, 3660 },
     { OG_REC0 + 0xB4, 2904, 3660 }, { OG_REC0 + 0xDC, 2904, 3660 }, { OG_REC0 + 0xEC, 2904, 3660 },
     { OG_REC0 + 0x3C, 1548, 1932 }, { OG_REC0 + 0x7C, 1452, 1830 },
-    { 0xE1F663B8 + 0x18, 2886, 3654 }, { 0xE1F663B8 + 0x40, 720, 912 },
+    /* the shrink to the LV / AF / face image (Viton, FaceYuv): Canon's 2886 rows and 1368x720
+     * output, from the stock sensor rows (top offset (3660 - 2886) / 2 = 387, as Canon's FHD,
+     * HFR and 4K crop records centre theirs), so faces lie in the AF area and are focused on
+     * where they are (AF-AE.md set A). The whole 3654 rows into 912 fed Viton, which took
+     * the top 721: faces were found in the top 79 % only and focused 10 % below */
+    { 0xE1F663B8 + 0x10, 9, 387 },
     { 0xE1F66698 + 0x20, 2903, 3659 }, { 0xE1F66698 + 0x30, 2904, 3660 },
     { 0xE1F66698 + 0x48, 967, 1219 }, { 0xE1F66698 + 0x58, 966, 1218 },
 };
@@ -234,6 +239,29 @@ static const struct og_word og_knot_words[] =
 {
     { 0xE0C78160, 0x0B60F04F, 0x0B78F04F, 1, "OG stage 8 knots 120" },
     { 0xE0C78214, 0xE0124658, 0xE0122060, 1, "OG stage 8 mode 10 keeps 96" },
+};
+
+/* AE window of the 4K entry (AeitgCombatPrm table E104B230, entry 1 = 5496x2904 @ (144, y),
+ * readout coordinates; its block grid E104B45C is relative to it): y 96 -> 480 = sensor row
+ * 506 - 26, the stock sensor area, so the meter covers what the AF and the faces do instead
+ * of the top 79 % of the open gate frame (AF-AE.md set A1). Page 0xE1040000 */
+static const struct og_word og_ae_words[] =
+{
+    { 0xE104B264, 0x60, 0x1E0, 0, "OG AE window y (4K)" },
+};
+
+/* Canon's AF area / AF frame / face and eye frames come in FaceYuv coordinates and are put
+ * in a canvas (E05D8F32) that is mapped onto the 3:2 display: (3H/2, H) when 3H > 2W, else a
+ * hard-coded 640x426, so a 640x360 movie FaceYuv is taken for the middle 360 of 426 (LCD
+ * 506 px @ 47). The open gate FaceYuv holds the centred 2886 of the 3648 rows shown (LCD
+ * ~475 px @ 63): frames were drawn up to 15 px low at the bottom. The else branch now
+ * makes the canvas (W, W - H/2 - 1): 640x360 -> 640x459 (frames within 3.5 px), 640x426
+ * -> 640x426 as stock; EVF and touch AF use the same canvas (AF-AE.md 8). Page 0xE05D0000 */
+static const struct og_word og_canvas_words[] =
+{
+    { 0xE05D8F4C, 0xF44FE004, 0x8002E004, 1, "OG AF/face canvas: strh r2,[r0]" },
+    { 0xE05D8F50, 0x80017120, 0x0151EBA2, 1, "OG AF/face canvas: sub.w r1,r2,r1,lsr #1" },
+    { 0xE05D8F54, 0x71D5F44F, 0xBF003901, 1, "OG AF/face canvas: subs r1,#1; nop" },
 };
 
 /* memmap record 3 frame heights read by ORCA, the LCD and the encoder (ENCODER-2736 6.3b) */

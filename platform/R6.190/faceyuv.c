@@ -251,6 +251,18 @@ static int disp_image(int evf, uint32_t * w, uint32_t * h, uint32_t * x, uint32_
     return 0;
 }
 
+/* lv_faceyuv_band(): a module that shows more than the movie FaceYuv covers
+ * (the open gate frame) says which centred part of the shown image's height
+ * the 16:9 FaceYuv holds, num / den; 0 = all of it (Canon's own modes) */
+static volatile int fy_band_num, fy_band_den;
+
+void lv_faceyuv_band(int num, int den)
+{
+    if (num <= 0 || den <= 0 || num > den) num = den = 0;
+    fy_band_den = den;
+    fy_band_num = num;
+}
+
 /* the layout for this output and FaceYuv size into *l: 1, or 0 (HDMI, a
  * FaceYuv size we don't read, an image not full width or not centred, no
  * live slot) */
@@ -276,6 +288,11 @@ static int fy_find_layout(uint32_t out, uint32_t size, struct fy_layout * l)
         l->img_h = h;
         l->img_y = y;
         l->y0 = a->y0;
+        /* a movie FaceYuv that holds only the centre of the shown image
+         * (lv_faceyuv_band): the band is that part */
+        int num = fy_band_num, den = fy_band_den;
+        if (num && den && l->fy_h == 360)
+            y += (h - h * num / den) / 2;
         /* the band in ML rows, rounded up: no overlay row outside the image */
         l->off_169 = (y * 480 + a->h - 1) / a->h;
         return 1;
