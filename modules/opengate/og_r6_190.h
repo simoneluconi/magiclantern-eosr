@@ -210,8 +210,9 @@ static const struct og_edit og_rec_edits[] =
 /* The 6 magnify (mode 11) lists, {addr, word} at +0x18 + 8 i, at most 48000 bytes each, use
  * the same 5648-wide coordinates in windows of the sensor that start with the 96 OB rows:
  * list 0 covers the open gate image rows 96..503 (sensor rows above the stock frame), list 5
- * stock rows 2136.. (OG_DFMK_L5_ROW) down to sensor rows below it (dump of 2026-11-29: the
- * overlaps with the mode 9 list match entry for entry, 58/58 and 1788/1788) */
+ * stock rows 2136.. (OG_DFMK_L5_ROW) down to sensor rows below it. They hold about a quarter
+ * of the defects: in the overlaps every entry of theirs is in the mode 9 list, same pixel
+ * and kind (dump of 2026-11-29: 58 of 236 and 1788 of 7800) */
 #define OG_DFMK_L0      0x18
 #define OG_DFMK_L5      0x40
 #define OG_DFMK_LMAX    48000

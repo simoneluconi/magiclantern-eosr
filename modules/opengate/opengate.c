@@ -375,8 +375,9 @@ static void og_st8_unshift(void)
  * - the other mode 9 entries, 384 rows down;
  * - the new bottom rows (below the stock frame) from magnify list 5;
  * - the end mark at the frame's last pixel, as in Canon's list.
- * A magnify list is used only when its overlap with the mode 9 list matches entry for
- * entry; without it those rows get filler entries of the commonest kind, at most
+ * The magnify lists hold about a quarter of the defects; one is used only when every
+ * entry of its overlap is in the mode 9 list, same pixel and kind. Without it those rows
+ * get filler entries of the commonest kind, at most
  * OG_DFMK_STEP apart (single good pixels interpolated) where a distance would not fit.
  * EDMAC reads the list: written through the uncached alias, after a clean of the cached
  * lines. Returns the copy (allocated once, never freed) and its size, or 0 to keep Canon's.
@@ -425,26 +426,29 @@ static uint32_t og_dfmk_len(uint32_t a, uint32_t max)
     return 0;
 }
 
-/* the entries of list a (rows ra0..ra1 of its window, moved by da rows) equal those of
- * list b (rows rb0..rb1, moved by db rows), in order: the windows line up */
-static int og_dfmk_same(uint32_t a, uint32_t na, uint32_t ra0, uint32_t ra1, int da,
-                        uint32_t b, uint32_t nb, uint32_t rb0, uint32_t rb1, int db)
+/* every entry of list a in rows ra0..ra1 of its window, moved by da rows, is in list b
+ * (moved by db rows) at the same position with the same kind, and there are at least 16:
+ * the windows line up. A magnify list holds only part of the defects (on the camera 58 of
+ * the 236 mode 9 entries in list 0's overlap, 1788 of 7800 in list 5's) */
+static int og_dfmk_subset(uint32_t a, uint32_t na, uint32_t ra0, uint32_t ra1, int da,
+                          uint32_t b, uint32_t nb, int db)
 {
     struct og_dfmk_it ia = { a, na, 0, 0 }, ib = { b, nb, 0, 0 };
-    uint32_t pa, ka, pb, kb, n = 0;
-    int ga, gb;
-    for (;;)
+    uint32_t pa, ka, pb = 0, kb = 0, n = 0;
+    int gb = og_dfmk_next(&ib, &pb, &kb);
+    while (og_dfmk_next(&ia, &pa, &ka))
     {
-        while ((ga = og_dfmk_next(&ia, &pa, &ka)) && pa / OG_DFMK_W < ra0) ;
-        while ((gb = og_dfmk_next(&ib, &pb, &kb)) && pb / OG_DFMK_W < rb0) ;
-        ga = ga && pa / OG_DFMK_W < ra1;
-        gb = gb && pb / OG_DFMK_W < rb1;
-        if (!ga || !gb) return !ga && !gb && n >= 16;
-        if (pa + da * OG_DFMK_W != pb + db * OG_DFMK_W || ka != kb) return 0;
+        uint32_t r = pa / OG_DFMK_W;
+        if (r < ra0) continue;
+        if (r >= ra1) break;
+        uint32_t qa = pa + da * OG_DFMK_W;
+        while (gb && pb + db * OG_DFMK_W < qa) gb = og_dfmk_next(&ib, &pb, &kb);
+        /* entries at the same pixel: any of them may be the one */
+        while (gb && pb + db * OG_DFMK_W == qa && kb != ka) gb = og_dfmk_next(&ib, &pb, &kb);
+        if (!gb || pb + db * OG_DFMK_W != qa) return 0;
         n++;
-        /* stay in the rows: the next loop round reads the next entry of each */
-        ra0 = rb0 = 0;
     }
+    return n >= 16;
 }
 
 extern void dcache_clean(uint32_t addr, uint32_t size);
@@ -479,11 +483,9 @@ static uint32_t * og_dfmk_build(uint32_t blk, uint32_t * size_out)
     {
         l0 = RD32(blk + OG_DFMK_L0); n0 = og_dfmk_len(l0, OG_DFMK_LMAX / 4);
         l5 = RD32(blk + OG_DFMK_L5); n5 = og_dfmk_len(l5, OG_DFMK_LMAX / 4);
-        if (n0 && !og_dfmk_same(l0, n0, OG_DFMK_OB + OG_DFMK_SHIFT, 504, 0,
-                                src, n, OG_DFMK_OB, OG_DFMK_OB + 24, OG_DFMK_SHIFT))
+        if (n0 && !og_dfmk_subset(l0, n0, OG_DFMK_OB + OG_DFMK_SHIFT, 504, 0, src, n, OG_DFMK_SHIFT))
             n0 = 0;
-        if (n5 && !og_dfmk_same(l5, n5, OG_DFMK_OB, OG_DFMK_H - OG_DFMK_L5_ROW, OG_DFMK_L5_ROW,
-                                src, n, OG_DFMK_L5_ROW + OG_DFMK_OB, OG_DFMK_H, 0))
+        if (n5 && !og_dfmk_subset(l5, n5, OG_DFMK_OB, OG_DFMK_H - OG_DFMK_L5_ROW, OG_DFMK_L5_ROW, src, n, 0))
             n5 = 0;
     }
     uint32_t cap = size + 4 * (n0 + n5 + OG_DFMK_FRAME_H * OG_DFMK_W / OG_DFMK_STEP / 8 + OG_DFMK_SHIFT * OG_DFMK_W / OG_DFMK_STEP + 8);
