@@ -252,11 +252,19 @@ static int og_in_4k_map(void)
     return m == 4 || m == 7;
 }
 
+/* photo LV: path 0x35 (Disp. performance: Power saving, sensor mode 8) or 0x32 (Smooth,
+ * mode 15, 1888x1256 develop; PIPELINE.md 9). Neither uses a table the open gate changes */
+static int og_photo_lv(void)
+{
+    int p = og_path();
+    return p == OG_PATH_PHOTO || p == OG_PATH_PHOTO_SMOOTH;
+}
+
 /* a safe point: no 4K movie LV running, no 4K MemoryNavigator map active */
 static int og_safe_point(void)
 {
     if (RECORDING) return 0;
-    if (lv && og_path() != OG_PATH_PHOTO) return 0;
+    if (lv && !og_photo_lv()) return 0;
     return !og_in_4k_map();
 }
 
@@ -1619,6 +1627,12 @@ static int og_mcp_raw_ok;
  * the core only this one) */
 static struct og_mcp og_photo_mcp;
 static volatile int og_photo_ok;
+/* the whole photo LV posting last decided as such (worker), for the handler: leaving the
+ * movie LV posts exactly this, often with the sensor already off (always with Disp.
+ * performance: Smooth, path 0x32), so it must not count as a recording setup change */
+static uint8_t og_photo_raw[PROP_MOVIE_CONTROL_PARAM_LEN];
+static volatile int og_photo_raw_ok;
+static volatile int og_lv_action = -1;  /* last PROP_LV_ACTION: 0 LV started, 1 stopped */
 
 /* the last posting, decided by the worker: a photo / movie switch posts it and then, 20-50
  * ms later (camera logs), PROP_MOVIE_CROP_MODE; a menu change posts it alone. The handler
@@ -1671,10 +1685,18 @@ PROP_HANDLER(PROP_MOVIE_CONTROL_PARAM)
          * already stopped (Canon's MENU opened from the movie LV or during REC): the patches
          * go now, with the sensor off. Decided 500 ms later the LV has restarted with the new
          * codec and the removal would be held, then made under the running LV: that froze the
-         * camera (clean-run1, 2026-11-24). A photo / movie switch posts while its LV still
-         * runs, so it never takes this path */
+         * camera (clean-run1, 2026-11-24).
+         * A switch to photo mode posts the photo LV setting, often with the sensor already
+         * off: that one is left to the worker (og_decide_posting keeps it apart). The bytes
+         * alone don't tell it: Canon Log OFF in the MENU posts the very same bytes (the photo
+         * LV setting has no Log), and keeping it froze the camera (2026-11-29); the capture
+         * mode is still 0x1B in both. PROP_LV_ACTION does: the MENU stops the LV first
+         * (LV_ACTION 1 before the posting), a switch to photo mode posts with LV_ACTION
+         * still 0 (every case in the camera logs of 2026-11-24 and 2026-11-29) */
         else if (og_removal_needed() && !og_movie_lv_running() && og_pend_path == OG_PATH_MOVIE
-                 && og_mcp_raw_ok && m.fps100 == og_mcp.fps100 && og_mcp_other(b, 0, 0))
+                 && og_mcp_raw_ok && m.fps100 == og_mcp.fps100 && og_mcp_other(b, 0, 0)
+                 && !(og_lv_action == 0 && og_photo_raw_ok
+                      && !memcmp(b, og_photo_raw, PROP_MOVIE_CONTROL_PARAM_LEN)))
             og_lost("Movie recording settings changed", 1);
     }
     og_in_handler = 0;
@@ -1760,6 +1782,7 @@ PROP_HANDLER(PROP_LV_ACTION)
 {
     og_in_handler = 1;
     og_event(PROP_LV_ACTION, buf[0], og_lost_pending, og_lv_suspended(), 0, 0, 0);
+    og_lv_action = buf[0];
     if (buf[0] == 1 && og_removal_needed() && og_lost_pending && !RECORDING
         && take_semaphore(og_lock, 1000) == 0)
     {
@@ -2040,6 +2063,9 @@ static void og_decide_posting(void)
                    m.fps100, m.size, m.readout);
         og_photo_mcp = m;
         og_photo_ok = 1;
+        og_photo_raw_ok = 0;
+        memcpy(og_photo_raw, raw, PROP_MOVIE_CONTROL_PARAM_LEN);
+        og_photo_raw_ok = 1;
         if (og_setting_col) og_save_setting(og_setting_col);
         return;
     }
@@ -2054,6 +2080,7 @@ static void og_decide_posting(void)
     {
         og_setting_changes++;
         og_photo_ok = 0;
+        og_photo_raw_ok = 0;
         og_log("movie setting: fps %d size %d readout %d", m.fps100, m.size, m.readout);
         /* a supported rate alone stays applied: all three columns are patched, and the
          * live check follows the live one */
@@ -2092,7 +2119,7 @@ static void og_step(void)
     if (og_ready_shown)
     {
         if (get_ms_clock() - og_ready_shown >= OG_READY_MS) og_ready_shown = 0;
-        else if (og_path() != OG_PATH_PHOTO) { og_ready_shown = 0; NotifyBoxHide(); }
+        else if (!og_photo_lv()) { og_ready_shown = 0; NotifyBoxHide(); }
     }
     og_handle_lost_locked();
     og_recall_setting();

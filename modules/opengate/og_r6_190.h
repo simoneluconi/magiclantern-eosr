@@ -24,6 +24,7 @@
 
 #define OG_PATH_MOVIE   3
 #define OG_PATH_PHOTO   0x35
+#define OG_PATH_PHOTO_SMOOTH 0x32   /* photo LV with Disp. performance: Smooth */
 #define OG_CAPMODE_4K30 0x1B        /* 4K UHD <= 30p, no crop */
 #define OG_CAPMODE_4KCROP 0x33      /* 4K crop <= 30p */
 #define OG_SLOT_4K30    10          /* stock sensor slot of 0x1B */
