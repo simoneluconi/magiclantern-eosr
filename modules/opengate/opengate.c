@@ -369,13 +369,83 @@ static void og_st8_unshift(void)
 /* ------------------------------------------------------------------------
  * SAP stage 1 defect list (og_r6_190.h). Canon's list is for the stock frame: in the open
  * gate frame every entry below the OB rows would mark the pixel 384 rows above its defect
- * (the defect stays, a good pixel is repaired). The copy keeps the OB entries and moves
- * the others 384 rows down. The longer gap after the OB rows takes filler entries of the
- * commonest kind, at most OG_DFMK_STEP apart: about 66 single pixels in the new top rows
- * (sensor rows outside the stock frame, which have no entries) are interpolated. EDMAC
- * reads the list: written through the uncached alias, after a clean of the cached lines.
- * Returns the copy (allocated once, never freed) and its size, or 0 to keep Canon's.
+ * (the defect stays, a good pixel is repaired). The copy, in open gate frame order:
+ * - the OB entries of the mode 9 list, in place;
+ * - the new top image rows (96..479) from magnify list 0, whose window starts there;
+ * - the other mode 9 entries, 384 rows down;
+ * - the new bottom rows (below the stock frame) from magnify list 5;
+ * - the end mark at the frame's last pixel, as in Canon's list.
+ * A magnify list is used only when its overlap with the mode 9 list matches entry for
+ * entry; without it those rows get filler entries of the commonest kind, at most
+ * OG_DFMK_STEP apart (single good pixels interpolated) where a distance would not fit.
+ * EDMAC reads the list: written through the uncached alias, after a clean of the cached
+ * lines. Returns the copy (allocated once, never freed) and its size, or 0 to keep Canon's.
  * ------------------------------------------------------------------------ */
+
+/* walks a list: absolute position and kind of each entry before the end mark */
+struct og_dfmk_it { uint32_t a, n, i, pos; };
+
+static int og_dfmk_next(struct og_dfmk_it * it, uint32_t * pos, uint32_t * kind)
+{
+    if (it->i >= it->n) return 0;
+    uint32_t e = RD32(it->a + 4 * it->i++);
+    it->pos += e >> 16;
+    if ((e & 0xF) == 0xF) { it->i = it->n; return 0; }
+    *pos = it->pos;
+    *kind = e & 0xFFFF;
+    return 1;
+}
+
+/* writes the copy: distances from the previous entry, fillers where one would not fit.
+ * k > max marks a failure (copy too short or positions out of order) */
+struct og_dfmk_emit { uint32_t * out, max, k, prev, fill; };
+
+static void og_dfmk_put(struct og_dfmk_emit * em, uint32_t p, uint32_t kind)
+{
+    if (em->k > em->max) return;
+    if (p < em->prev) { em->k = em->max + 1; return; }
+    while (p - em->prev > OG_DFMK_STEP)
+    {
+        if (em->k >= em->max) { em->k = em->max + 1; return; }
+        em->out[em->k++] = (OG_DFMK_STEP << 16) | OG_DFMK_FILL;
+        em->prev += OG_DFMK_STEP;
+        em->fill++;
+    }
+    if (em->k >= em->max) { em->k = em->max + 1; return; }
+    em->out[em->k++] = ((p - em->prev) << 16) | kind;
+    em->prev = p;
+}
+
+/* entries of a list up to its end mark (included), 0 if there is none within max */
+static uint32_t og_dfmk_len(uint32_t a, uint32_t max)
+{
+    if (a < 0x100000 || !og_ram_ok(a, 4 * max)) return 0;
+    for (uint32_t i = 0; i < max; i++)
+        if ((RD32(a + 4 * i) & 0xF) == 0xF) return i + 1;
+    return 0;
+}
+
+/* the entries of list a (rows ra0..ra1 of its window, moved by da rows) equal those of
+ * list b (rows rb0..rb1, moved by db rows), in order: the windows line up */
+static int og_dfmk_same(uint32_t a, uint32_t na, uint32_t ra0, uint32_t ra1, int da,
+                        uint32_t b, uint32_t nb, uint32_t rb0, uint32_t rb1, int db)
+{
+    struct og_dfmk_it ia = { a, na, 0, 0 }, ib = { b, nb, 0, 0 };
+    uint32_t pa, ka, pb, kb, n = 0;
+    int ga, gb;
+    for (;;)
+    {
+        while ((ga = og_dfmk_next(&ia, &pa, &ka)) && pa / OG_DFMK_W < ra0) ;
+        while ((gb = og_dfmk_next(&ib, &pb, &kb)) && pb / OG_DFMK_W < rb0) ;
+        ga = ga && pa / OG_DFMK_W < ra1;
+        gb = gb && pb / OG_DFMK_W < rb1;
+        if (!ga || !gb) return !ga && !gb && n >= 16;
+        if (pa + da * OG_DFMK_W != pb + db * OG_DFMK_W || ka != kb) return 0;
+        n++;
+        /* stay in the rows: the next loop round reads the next entry of each */
+        ra0 = rb0 = 0;
+    }
+}
 
 extern void dcache_clean(uint32_t addr, uint32_t size);
 
@@ -401,7 +471,22 @@ static uint32_t * og_dfmk_build(uint32_t blk, uint32_t * size_out)
         if (sum != OG_DFMK_W * OG_DFMK_H - 1 || (RD32(src + size - 4) & 0xF) != 0xF)
             why = "list format unexpected";
     }
-    uint32_t cap = size + 4 * (OG_DFMK_SHIFT * OG_DFMK_W / OG_DFMK_STEP + 2);
+    /* the magnify lists for the new top and bottom rows, if they line up with the mode 9
+     * list where they overlap: list 0 rows 480..503 = mode 9 rows 96..119 moved 384 down,
+     * list 5 rows 96..863 = mode 9 rows 2232..2999 */
+    uint32_t l0 = 0, n0 = 0, l5 = 0, n5 = 0;
+    if (!why)
+    {
+        l0 = RD32(blk + OG_DFMK_L0); n0 = og_dfmk_len(l0, OG_DFMK_LMAX / 4);
+        l5 = RD32(blk + OG_DFMK_L5); n5 = og_dfmk_len(l5, OG_DFMK_LMAX / 4);
+        if (n0 && !og_dfmk_same(l0, n0, OG_DFMK_OB + OG_DFMK_SHIFT, 504, 0,
+                                src, n, OG_DFMK_OB, OG_DFMK_OB + 24, OG_DFMK_SHIFT))
+            n0 = 0;
+        if (n5 && !og_dfmk_same(l5, n5, OG_DFMK_OB, OG_DFMK_H - OG_DFMK_L5_ROW, OG_DFMK_L5_ROW,
+                                src, n, OG_DFMK_L5_ROW + OG_DFMK_OB, OG_DFMK_H, 0))
+            n5 = 0;
+    }
+    uint32_t cap = size + 4 * (n0 + n5 + OG_DFMK_FRAME_H * OG_DFMK_W / OG_DFMK_STEP / 8 + OG_DFMK_SHIFT * OG_DFMK_W / OG_DFMK_STEP + 8);
     if (!why && og_dfmk_cap < cap)
     {
         uint32_t * b = malloc(cap);
@@ -416,30 +501,40 @@ static uint32_t * og_dfmk_build(uint32_t blk, uint32_t * size_out)
 
     dcache_clean((uint32_t) og_dfmk, og_dfmk_cap);
     uint32_t * out = UNCACHEABLE(og_dfmk);
-    uint32_t pos = 0, prev = 0, k = 0, fill = 0, moved = 0, max = og_dfmk_cap / 4;
-    for (uint32_t i = 0; i < n; i++)
+    struct og_dfmk_emit em = { out, og_dfmk_cap / 4, 0, 0, 0 };
+    uint32_t p, kind, c_ob = 0, c_top = 0, c_mid = 0, c_bot = 0;
+    const uint32_t W = OG_DFMK_W;
+    /* OB rows */
+    struct og_dfmk_it it = { src, n, 0, 0 };
+    while (og_dfmk_next(&it, &p, &kind) && p / W < OG_DFMK_OB) { og_dfmk_put(&em, p, kind); c_ob++; }
+    /* the new top rows: magnify list 0, same coordinates as the open gate frame */
+    struct og_dfmk_it i0 = { l0, n0, 0, 0 };
+    while (og_dfmk_next(&i0, &p, &kind))
+        if (p / W >= OG_DFMK_OB && p / W < OG_DFMK_OB + OG_DFMK_SHIFT) { og_dfmk_put(&em, p, kind); c_top++; }
+    /* the stock frame's image rows, 384 down */
+    it = (struct og_dfmk_it) { src, n, 0, 0 };
+    while (og_dfmk_next(&it, &p, &kind))
+        if (p / W >= OG_DFMK_OB) { og_dfmk_put(&em, p + OG_DFMK_SHIFT * W, kind); c_mid++; }
+    /* the new bottom rows: magnify list 5 below the stock frame, inside the open gate one */
+    struct og_dfmk_it i5 = { l5, n5, 0, 0 };
+    while (og_dfmk_next(&i5, &p, &kind))
     {
-        uint32_t e = RD32(src + 4 * i);
-        pos += e >> 16;
-        int ob = pos / OG_DFMK_W < OG_DFMK_OB;
-        uint32_t p = ob ? pos : pos + OG_DFMK_SHIFT * OG_DFMK_W;
-        moved += !ob;
-        while (p - prev > OG_DFMK_STEP && k < max)
+        uint32_t r = p / W + OG_DFMK_L5_ROW;
+        if (p / W >= OG_DFMK_OB && r >= OG_DFMK_H && r + OG_DFMK_SHIFT < OG_DFMK_FRAME_H)
         {
-            out[k++] = (OG_DFMK_STEP << 16) | OG_DFMK_FILL;
-            prev += OG_DFMK_STEP;
-            fill++;
+            og_dfmk_put(&em, p + (OG_DFMK_L5_ROW + OG_DFMK_SHIFT) * W, kind);
+            c_bot++;
         }
-        if (k >= max)
-        {
-            og_log("defect list: Canon's kept (copy too short)");
-            return 0;
-        }
-        out[k++] = ((p - prev) << 16) | (e & 0xFFFF);
-        prev = p;
     }
-    og_log("defect list: %d entries, %d moved %d rows down, %d fillers", n, moved, OG_DFMK_SHIFT, fill);
-    *size_out = 4 * k;
+    og_dfmk_put(&em, OG_DFMK_FRAME_H * W - 1, OG_DFMK_END);
+    if (em.k > em.max)
+    {
+        og_log("defect list: Canon's kept (copy too short)");
+        return 0;
+    }
+    og_log("defect list: %d OB, %d top (magnify list 0), %d moved %d rows down, %d bottom (magnify list 5), %d fillers",
+           c_ob, c_top, c_mid, OG_DFMK_SHIFT, c_bot, em.fill);
+    *size_out = 4 * em.k;
     return og_dfmk;
 }
 

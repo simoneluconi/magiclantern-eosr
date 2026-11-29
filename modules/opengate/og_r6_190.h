@@ -205,6 +205,17 @@ static const struct og_edit og_rec_edits[] =
 #define OG_DFMK_MAX     0x40000     /* bytes; stock 126416 */
 #define OG_DFMK_STEP    0x7FFF      /* longest distance written (stock at most 5913) */
 #define OG_DFMK_FILL    0xFF81      /* filler kind: the commonest single-pixel entry */
+#define OG_DFMK_END     0x000F      /* the last entry's kind, at the frame's last pixel */
+#define OG_DFMK_FRAME_H 3768        /* open gate readout rows (96 OB + 3672) */
+/* The 6 magnify (mode 11) lists, {addr, word} at +0x18 + 8 i, at most 48000 bytes each, use
+ * the same 5648-wide coordinates in windows of the sensor that start with the 96 OB rows:
+ * list 0 covers the open gate image rows 96..503 (sensor rows above the stock frame), list 5
+ * stock rows 2136.. (OG_DFMK_L5_ROW) down to sensor rows below it (dump of 2026-11-29: the
+ * overlaps with the mode 9 list match entry for entry, 58/58 and 1788/1788) */
+#define OG_DFMK_L0      0x18
+#define OG_DFMK_L5      0x40
+#define OG_DFMK_LMAX    48000
+#define OG_DFMK_L5_ROW  2136
 
 /* ---- ROM words (code or data), each with its stock value ---- */
 struct og_word { uint32_t addr, stock, val; uint8_t insn; const char * what; };
