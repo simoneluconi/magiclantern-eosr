@@ -63,6 +63,12 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - Framing lines over the LiveView, from the bitmaps in `ML/CROPMKS` on the card. Press **Q** on the entry to choose one; you can add your own BMPs.
 - They need Global Draw. In movie mode they are drawn over the 16:9 image.
 
+### Overlay > Frame guide
+
+- A frame of the chosen ratio over the movie image: **16:9, 4:3, 1.85:1, 2:1, 2.39:1, 1:1, 4:5, 9:16**. Outside it the image is darkened, so you see at once what a crop keeps.
+- It fits whatever image the camera shows: the 16:9 movie image, open gate 3:2 and 4:3, and the Display > Anamorphic preview (there it frames the desqueezed image).
+- It needs Global Draw, in movie mode, on the LCD or in the EVF. It can be on together with a cropmark bitmap.
+
 ### Temperatures and the LiveView top bar
 
 - **Debug > Internal Temp** lists the temperature sensors, Canon's overheat status, the movie heat timer (minutes left) and the heat budget.

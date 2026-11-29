@@ -119,6 +119,11 @@
  * faceyuv.c maps ML's overlays to the window Canon shows. */
 #define CONFIG_LV_DISPLAY_WINDOW
 
+/** lv_image_rect() gives the LV image's place on the screen in BMP
+ * coordinates, from Canon's image info (faceyuv.c); cropmarks.c draws the
+ * frame guides in it. */
+#define CONFIG_LV_IMAGE_RECT
+
 /** PTP (only used when building with CONFIG_PTP=y):
  * send_data() is asynchronous, (handle, buf, size, total, callback, cb_priv, 0).
  * Canon's GetDeviceInfo (0xE02B4780) passes callback 0xE02B4761, which stores

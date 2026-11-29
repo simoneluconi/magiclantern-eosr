@@ -18,6 +18,15 @@ static CONFIG_INT( "crop.index", crop_index, 0); // index of crop file
 static CONFIG_INT( "crop.movieonly", cropmark_movieonly, 0);
 static CONFIG_INT("crop.playback", cropmarks_play, 0);
 
+/* Frame guide: a centred rectangle of the chosen aspect ratio, fitted in the LV image the
+ * camera shows (whatever its shape: 16:9, 3:2, 4:3, an anamorphic preview), drawn with
+ * thin lines; the image outside it is darkened with a 50 % black pattern. Movie mode */
+static CONFIG_INT("crop.guide", crop_guide, 0);
+static const char * const crop_guide_names[] = { "OFF", "16:9", "4:3", "1.85:1", "2:1", "2.39:1", "1:1", "4:5", "9:16" };
+static const uint16_t crop_guide_ratio[][2] = { { 0, 0 }, { 16, 9 }, { 4, 3 }, { 185, 100 }, { 2, 1 }, { 239, 100 }, { 1, 1 }, { 4, 5 }, { 9, 16 } };
+static void crop_guide_to_mirror();
+static int crop_guide_rect_sig();
+
 static int cropmark_cache_dirty = 1;
 static int crop_dirty = 0; // redraw cropmarks after some time (unit: 0.1s)
 
@@ -168,6 +177,12 @@ static MENU_UPDATE_FUNC(crop_display_submenu)
     MENU_SET_ICON(MNI_DICE, (num_cropmarks<<16) + index);
 }
 
+static MENU_UPDATE_FUNC(crop_guide_display)
+{
+    if (crop_guide && hdmi_code >= 5)
+        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Frame guides are not drawn on HDMI.");
+}
+
 #ifdef FEATURE_CROPMARKS
 static struct menu_entry cropmarks_menu[] = {
     {
@@ -197,12 +212,22 @@ static struct menu_entry cropmarks_menu[] = {
             },
             {
                 .name = "Show in PLAY mode",
-                .priv = &cropmarks_play, 
+                .priv = &cropmarks_play,
                 .max = 1,
                 .help = "You may also have cropmarks in Playback mode.",
             },
             MENU_EOL
         },
+    },
+    {
+        .name = "Frame guide",
+        .priv = &crop_guide,
+        .update = crop_guide_display,
+        .max = COUNT(crop_guide_names) - 1,
+        .choices = crop_guide_names,
+        .help = "A frame of this aspect ratio over the image; outside it, darkened.",
+        .help2 = "Fitted to the image shown: 16:9, open gate 3:2 / 4:3, anamorphic.",
+        .depends_on = DEP_GLOBAL_DRAW | DEP_MOVIE_MODE,
     },
 };
 #endif
@@ -244,6 +269,7 @@ void cropmark_clear_cache()
         /* note: cropmark pixels are identified in mirror by 0x80 */
         /* this flag does not get transferred to real screen; it's only for mirror */
         default_movie_cropmarks();
+        crop_guide_to_mirror();
     )
 #endif
 }
@@ -368,6 +394,12 @@ cropmark_draw()
         }
         else
             bmp_draw_scaled_ex(cropmarks, os.x0, os.y0, os.x_ex, os.y_ex, bvram_mirror);
+        if (crop_guide)
+        {
+            /* the frame guide over the bitmap */
+            crop_guide_to_mirror();
+            cropmark_draw_from_cache();
+        }
         //~ info_led_blink(5,50,50);
         //~ bmp_printf(FONT_MED, 50, 50, "crop regen");
         goto end;
@@ -399,6 +431,7 @@ static int cropmark_cache_get_signature()
         )
         + (hdmi_code + EXT_MONITOR_RCA) * 315 +                     /* force redraw when changing display type (LCD, HDMI, SD) */
         os.x0*811 + os.y0*467 + os.x_ex*571 + os.y_ex*487 +         /* force redraw when bitmap parameters changed */
+        crop_guide * 7919 + crop_guide_rect_sig() +                 /* frame guide, and the image it is fitted to */
         (is_movie_mode() ? 113 : 0) + video_mode_resolution * 8765; /* force redraw when video resolution changed, or when switching between video and photo mode */
     return sig;
 }
@@ -567,6 +600,74 @@ static void FAST default_movie_cropmarks()
                 
                 bvram_mirror[idx] = newcolor_with_flag;
             }
+        }
+    }
+}
+
+/* the LV image on the screen, BMP coordinates [x1, x2) x [y1, y2), inside ML's LV area */
+static int crop_guide_image(int * x1, int * y1, int * x2, int * y2)
+{
+#ifdef CONFIG_LV_IMAGE_RECT
+    extern int lv_image_rect(int * x, int * y, int * w, int * h);
+    int x, y, w, h;
+    if (!lv_image_rect(&x, &y, &w, &h)) return 0;
+    *x1 = x; *y1 = y; *x2 = x + w; *y2 = y + h;
+#else
+    get_yuv422_vram();
+    if (!vram_lv.width || !vram_lv.height) return 0;
+    *x1 = LV2BM_X(0); *x2 = LV2BM_X(vram_lv.width);
+    *y1 = LV2BM_Y(0); *y2 = LV2BM_Y(vram_lv.height);
+#endif
+    *x1 = MAX(*x1, MAX(os.x0, BMP_W_MINUS));
+    *y1 = MAX(*y1, MAX(os.y0, BMP_H_MINUS));
+    *x2 = MIN(*x2, MIN(os.x_max, BMP_W_PLUS));
+    *y2 = MIN(*y2, MIN(os.y_max, BMP_H_PLUS));
+    return *x2 - *x1 >= 16 && *y2 - *y1 >= 16;
+}
+
+static int crop_guide_rect_sig()
+{
+    int x1, y1, x2, y2;
+    if (!crop_guide || !crop_guide_image(&x1, &y1, &x2, &y2)) return 0;
+    return x1 * 3 + y1 * 5 + x2 * 7 + y2 * 11;
+}
+
+/* the frame guide into bvram_mirror (cropmark pixels have 0x80): over the image only, a
+ * white line on the guide's edge with a black one just outside it, and a 50 % black
+ * pattern between that and the image's edge */
+static void crop_guide_to_mirror()
+{
+    if (!crop_guide || !lv || !is_movie_mode() || hdmi_code >= 5) return;
+    if (crop_guide >= COUNT(crop_guide_ratio)) return;
+    uint8_t * const m = get_bvram_mirror();
+    if (!m) return;
+    int x1, y1, x2, y2;
+    if (!crop_guide_image(&x1, &y1, &x2, &y2)) return;
+
+    /* the largest rectangle of the ratio in the image, centred */
+    int iw = x2 - x1, ih = y2 - y1;
+    int num = crop_guide_ratio[crop_guide][0], den = crop_guide_ratio[crop_guide][1];
+    int gw = iw, gh = ih;
+    if (iw * den > ih * num) gw = ih * num / den;
+    else gh = iw * den / num;
+    int gx1 = x1 + (iw - gw) / 2, gy1 = y1 + (ih - gh) / 2;
+    int gx2 = gx1 + gw - 1, gy2 = gy1 + gh - 1;
+
+    for (int y = y1; y < y2; y++)
+    {
+        for (int x = x1; x < x2; x++)
+        {
+            int inside = x >= gx1 && x <= gx2 && y >= gy1 && y <= gy2;
+            int c = 0;
+            if (inside)
+            {
+                if (x == gx1 || x == gx2 || y == gy1 || y == gy2) c = COLOR_WHITE;
+            }
+            else if (x >= gx1 - 1 && x <= gx2 + 1 && y >= gy1 - 1 && y <= gy2 + 1)
+                c = COLOR_BLACK;
+            else if ((x + y) & 1)
+                c = COLOR_BLACK;
+            if (c) m[BM(x, y)] = c | 0x80;
         }
     }
 }

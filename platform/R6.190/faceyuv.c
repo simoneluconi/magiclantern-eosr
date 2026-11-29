@@ -297,6 +297,29 @@ static uint32_t disp_outputs(void)
     return ram_ok(dev, 0x1C) ? RD(dev + 0x18) : 0;
 }
 
+/* CONFIG_LV_IMAGE_RECT: the LV image Canon shows, in ML's BMP coordinates,
+ * from its image info for the LCD or the EVF (any window: the 16:9 movie
+ * band, the 3:2 or pillarboxed 4:3 open gate frame, Display > Anamorphic).
+ * 0 with HDMI or before Canon's first image info. */
+int lv_image_rect(int * x, int * y, int * w, int * h)
+{
+    uint32_t out = disp_outputs();
+    for (int i = 0; i < COUNT(fy_areas); i++)
+    {
+        const struct fy_area * a = &fy_areas[i];
+        if (a->out != out) continue;
+        uint32_t iw, ih, ix, iy;
+        if (!disp_image(out == DISP_EVF, &iw, &ih, &ix, &iy)) return 0;
+        if (!iw || !ih || ix + iw > a->w || iy + ih > a->h) return 0;
+        *x = ix * 720 / a->w;
+        *w = iw * 720 / a->w;
+        *y = a->y0 + (int) (iy * 480 / a->h);
+        *h = ih * 480 / a->h;
+        return 1;
+    }
+    return 0;
+}
+
 /* LV_OVERLAYS_MODE_CLEAN (consts.h): the EVF has its own INFO screens */
 int lv_display_is_evf(void)
 {
