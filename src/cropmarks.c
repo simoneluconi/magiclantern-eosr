@@ -625,11 +625,26 @@ static int crop_guide_image(int * x1, int * y1, int * x2, int * y2)
     return *x2 - *x1 >= 16 && *y2 - *y1 >= 16;
 }
 
+/* ML's top and bottom bars, when shown (as should_draw_bottom_bar, without its side
+ * effects): the guide keeps out of their rows, which lie over the image when it fills
+ * the screen (open gate 3:2). Rows [*t1, *t2) and [*b1, *b2), or empty */
+static void crop_guide_bars(int * t1, int * t2, int * b1, int * b2)
+{
+    extern int get_ml_topbar_pos();
+    extern int get_ml_bottombar_pos();
+    *t1 = *t2 = *b1 = *b2 = 0;
+    if (!get_global_draw() || !(lv_disp_mode == 0 || canon_gui_front_buffer_disabled())) return;
+    int t = get_ml_topbar_pos(), b = get_ml_bottombar_pos();
+    *t1 = t - 2; *t2 = t + 34;
+    *b1 = b - 2; *b2 = b + 34;
+}
+
 static int crop_guide_rect_sig()
 {
-    int x1, y1, x2, y2;
+    int x1, y1, x2, y2, t1, t2, b1, b2;
     if (!crop_guide || !crop_guide_image(&x1, &y1, &x2, &y2)) return 0;
-    return x1 * 3 + y1 * 5 + x2 * 7 + y2 * 11;
+    crop_guide_bars(&t1, &t2, &b1, &b2);
+    return x1 * 3 + y1 * 5 + x2 * 7 + y2 * 11 + t1 * 13 + b1 * 17;
 }
 
 /* the frame guide into bvram_mirror (cropmark pixels have 0x80): over the image only, a
@@ -652,9 +667,12 @@ static void crop_guide_to_mirror()
     else gh = iw * den / num;
     int gx1 = x1 + (iw - gw) / 2, gy1 = y1 + (ih - gh) / 2;
     int gx2 = gx1 + gw - 1, gy2 = gy1 + gh - 1;
+    int t1, t2, b1, b2;
+    crop_guide_bars(&t1, &t2, &b1, &b2);
 
     for (int y = y1; y < y2; y++)
     {
+        if ((y >= t1 && y < t2) || (y >= b1 && y < b2)) continue;
         for (int x = x1; x < x2; x++)
         {
             int inside = x >= gx1 && x <= gx2 && y >= gy1 && y <= gy2;
