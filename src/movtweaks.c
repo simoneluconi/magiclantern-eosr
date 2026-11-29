@@ -358,10 +358,18 @@ static int wait_for_lv_err_msg(int wait) // 1 = msg appeared, 0 = did not appear
     return 0;
 }
 
+#if defined(FEATURE_OVERRIDE_MOVIE_30_MIN_LIMIT) && defined(MVR_WRITER_PATCHES_LIGHT)
+void mov_time_limit_step(void);
+#endif
+
 void movtweak_step()
 {
     #ifdef FEATURE_MOVIE_REC_KEY
     movie_rec_halfshutter_step();
+    #endif
+
+    #if defined(FEATURE_OVERRIDE_MOVIE_30_MIN_LIMIT) && defined(MVR_WRITER_PATCHES_LIGHT)
+    mov_time_limit_step();
     #endif
 
     #ifdef FEATURE_MOVIE_RESTART
@@ -893,6 +901,23 @@ static uint32_t mov_time_limit_ms(int sec)
     return ms;
 }
 
+#ifdef MVR_WRITER_PATCHES_LIGHT
+#ifndef MVR_WRITER_PATCHES
+#error "MVR_WRITER_PATCHES_LIGHT is the two-card subset of MVR_WRITER_PATCHES"
+#endif
+// Two cards recording at once (consts.h): MVR_WRITER_PATCHES_LIGHT and the
+// shorter maximums. 1 two cards, 0 one card, -1 not known (yet).
+static int mov_rec_two_cards(void)
+{
+    uint32_t p = MEM(MVR_REC_MEDIA_PTR);
+    if (p < 0x1000 || p >= 0x40000000 || (p & 3))
+        return -1;
+    return (MEM(p + MVR_REC_MEDIA_OFF) & 3) == 3;
+}
+// the set in place: the light one until the card setting is known
+static int mov_two_cards = 1;
+#endif
+
 #if defined(MVR_TIME_LIMIT_MAX_HIGH_FPS_SEC) && !defined(MVR_TIME_LIMIT_FUNC)
 #error "MVR_TIME_LIMIT_MAX_HIGH_FPS_SEC needs MVR_TIME_LIMIT_FUNC (one limit per frame rate)"
 #endif
@@ -1008,6 +1033,15 @@ static MENU_UPDATE_FUNC(print_mov_time_limit)
             MENU_SET_WARNING(MENU_WARN_INFO, "High frame rate: up to %d:%02d.",
                              MVR_TIME_LIMIT_MAX_HFR_SEC / 60, MVR_TIME_LIMIT_MAX_HFR_SEC % 60);
         #endif
+        #ifdef MVR_WRITER_PATCHES_LIGHT
+        /* recording to two cards: less memory for the writers, shorter maximums */
+        if (mov_two_cards && (mov_time_limit == MOV_TIME_LIMIT_OFF || mov_time_limit > 30 * 60))
+        {
+            int ls = mov_time_limit_ms(MVR_TIME_LIMIT_MAX_LIGHT_SEC) / 1000;
+            MENU_SET_WARNING(MENU_WARN_ADVICE, "Two cards: up to %d:%02d, 29:59 at 50/59.94p, 7:29 HFR.",
+                             ls / 60, ls % 60);
+        }
+        #endif
     }
 }
 
@@ -1099,6 +1133,21 @@ static void change_mov_time_limit(void* priv, int delta)
     if (mov_time_limit == MOV_TIME_LIMIT_OFF || mov_time_limit > hfr_max_sec)
         hfr_limit_ms = hfr_max_sec * 1000;
 #endif
+#ifdef MVR_WRITER_PATCHES_LIGHT
+    // two cards (or not known yet): the light writer set and its maximums;
+    // the menu value is kept, mov_time_limit_step() applies it again when
+    // the card setting changes
+    mov_two_cards = mov_rec_two_cards() != 0;
+    if (mov_two_cards && long_clips)
+    {
+        if (mov_time_limit == MOV_TIME_LIMIT_OFF || mov_time_limit > MVR_TIME_LIMIT_MAX_LIGHT_SEC)
+            limit_ms = mov_time_limit_ms(MVR_TIME_LIMIT_MAX_LIGHT_SEC);
+        high_fps_limit_ms = MIN(high_fps_limit_ms, mov_time_limit_ms(30 * 60));
+        #ifdef MVR_TIME_LIMIT_HFR_CANON_SEC
+        hfr_limit_ms = MIN(hfr_limit_ms, MVR_TIME_LIMIT_HFR_CANON_SEC * 1000);
+        #endif
+    }
+#endif
     // Above Canon's limit, the movie writer's own limits (MVR_WRITER_PATCHES),
     // those of Canon's player for longer clips (MVR_PLAYBACK_PATCHES) and
     // Canon's remaining-time display (MVR_DISPLAY_PATCHES) are patched too,
@@ -1128,6 +1177,24 @@ static void change_mov_time_limit(void* priv, int delta)
     #define N_LONG_CLIP_PATCHES (N_WRITER_PATCHES + N_PLAYBACK_PATCHES + N_DISPLAY_PATCHES)
     struct long_clip_patch long_clip[N_LONG_CLIP_PATCHES + 1];
     int n_long_clip = 0;
+#ifdef MVR_WRITER_PATCHES_LIGHT
+    // the light set: a subset of the addresses of the full one, so there is
+    // room for it in long_clip[]
+    static const struct { uint32_t addr, old_value, new_value, is_instruction; }
+        writer_patches_light[] = MVR_WRITER_PATCHES_LIGHT;
+    // the set in place may be the other one
+    for (int i = 0; i < N_WRITER_PATCHES; i++)
+        unpatch_memory(writer_patches[i].addr);
+    if (mov_two_cards)
+    {
+        for (int i = 0; i < COUNT(writer_patches_light); i++)
+            long_clip[n_long_clip++] = (struct long_clip_patch) {
+                writer_patches_light[i].addr, writer_patches_light[i].old_value,
+                writer_patches_light[i].new_value, writer_patches_light[i].is_instruction,
+                "MOV time limit: movie writer, two cards" };
+    }
+    else
+#endif
 #ifdef MVR_WRITER_PATCHES
     for (int i = 0; i < N_WRITER_PATCHES; i++)
     {
@@ -1243,6 +1310,34 @@ static void change_mov_time_limit(void* priv, int delta)
         NotifyBox(5000, "Time limit patch failed (0x%x), Canon limit kept", err);
     }
 }
+
+#ifdef MVR_WRITER_PATCHES_LIGHT
+// From movtweak_step: when the card setting changes (one card / two cards),
+// the time limit is applied again with the other writer set. Never while
+// recording, nor in the 5 s after a stop (the finalize reads patched code),
+// nor with the ML menu open (it applies the limit itself).
+void mov_time_limit_step(void)
+{
+    static int rec_ms;
+    if (RECORDING)
+    {
+        rec_ms = get_ms_clock();
+        return;
+    }
+    if (get_ms_clock() - rec_ms < 5000 || gui_menu_shown())
+        return;
+    int two = mov_rec_two_cards() != 0;
+    if (two == mov_two_cards)
+        return;
+    if (mov_time_limit != MOV_TIME_LIMIT_OFF && mov_time_limit <= 30 * 60)
+    {
+        // nothing of the writer is patched: only the menu note follows
+        mov_two_cards = two;
+        return;
+    }
+    change_mov_time_limit(NULL, 0);
+}
+#endif
 #endif // FEATURE_OVERRIDE_MOVIE_30_MIN_LIMIT
 
 void movtweak_task_init()

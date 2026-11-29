@@ -424,6 +424,36 @@ extern int winsys_bmp_dirty_bit_neg;
     { 0xE05EDAF0, 0x0F80F5B0, 0x0F00F5B0, 1 }, /* cmp 4 -> 8 MB */ \
 }
 
+// Recording to two cards at once (Canon's Rec. to multiple) runs a second
+// MP4 writer with its own tables and moov buffers: with the set above
+// (+24 MiB per writer) the writer pool (193.5 MiB) runs out at REC start
+// from about 45 Mbit/s (Err 70, MovRecResource.c:1504; GitHub issue #1).
+// MVR_WRITER_PATCHES_LIGHT is used instead while two cards record, about
+// +1.4 MiB per writer (ML-R6 research 29min/DUALCARD.md 6): Canon's capacity
+// (108000 frames: 59:59 at 29.97p, 30:01 at 59.94p) and 4 MB moov buffers
+// (about 3.3 MB at most at 59:59, <= 30p); AAC gets its own cap,
+// cmp.w sb,#0x2A000 (172032 samples, 61:09) with its table 4 x 172032; the
+// ctts table 8 x capacity, so Canon's check (against the capacity) guards it
+// (Canon's 576000 B held only 72000 entries); stsc 16384 entries as above.
+// The two 4 -> 8 MB compares stay as in the full set: they cost nothing and
+// are read at the finalize after the stop. Limits with two cards:
+// MVR_TIME_LIMIT_MAX_LIGHT_SEC up to 30p, Canon's 29:59 at 50p / 59.94p,
+// 7:29 at high frame rate.
+#define MVR_WRITER_PATCHES_LIGHT { \
+    { 0xE03E6EB8, 0x45816A68, 0x3F28F5B9, 1 }, /* AAC samples: cmp.w sb,#0x2A000 */ \
+    { 0xE05F0BEC,     345600,     688128, 0 }, /* AAC table: 4 x 172032 */ \
+    { 0xE05F0BF0,     576000,     864000, 0 }, /* ctts: 8 x capacity */ \
+    { 0xE05F08D0, 0x0311200D, 0x0391200D, 1 }, /* audio stsc 4096 -> 16384 */ \
+    { 0xE03A38D8, 0xD2030F80, 0xD2030F00, 1 }, /* cmp 4 -> 8 MB */ \
+    { 0xE05EDAF0, 0x0F80F5B0, 0x0F00F5B0, 1 }, /* cmp 4 -> 8 MB */ \
+}
+#define MVR_TIME_LIMIT_MAX_LIGHT_SEC (60 * 60)
+// The card slots a movie is recorded to: bit 0 slot 1, bit 1 slot 2 (3 with
+// Rec. to multiple, 1 with Standard; read on camera, 2026-11-29), the
+// "RecMedia" byte at [[0x81E4]] + 0x1B0.
+#define MVR_REC_MEDIA_PTR 0x81E4
+#define MVR_REC_MEDIA_OFF 0x1B0
+
 // Canon's player rejects clips longer than 30 min ("Cannot playback
 // movie", no crash): reading a movie's info (mvpGetMovieInfoCBR 0xE04EC1AE
 // -> CheckMovieFileInfo 0xE04EBC90 -> ChkTotalFrame 0xE04EB8A2) allows at
