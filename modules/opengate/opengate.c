@@ -478,17 +478,22 @@ static uint32_t * og_dfmk_build(uint32_t blk, uint32_t * size_out)
     /* the magnify lists for the new top and bottom rows, if they line up with the mode 9
      * list where they overlap: list 0 rows 480..503 = mode 9 rows 96..119 moved 384 down,
      * list 5 rows 96..863 = mode 9 rows 2232..2999 */
-    uint32_t l0 = 0, n0 = 0, l5 = 0, n5 = 0;
+    uint32_t l0 = 0, n0 = 0, l5 = 0, n5 = 0, len0 = 0, len5 = 0;
     if (!why)
     {
-        l0 = RD32(blk + OG_DFMK_L0); n0 = og_dfmk_len(l0, OG_DFMK_LMAX / 4);
-        l5 = RD32(blk + OG_DFMK_L5); n5 = og_dfmk_len(l5, OG_DFMK_LMAX / 4);
+        l0 = RD32(blk + OG_DFMK_L0); n0 = len0 = og_dfmk_len(l0, OG_DFMK_LMAX / 4);
+        l5 = RD32(blk + OG_DFMK_L5); n5 = len5 = og_dfmk_len(l5, OG_DFMK_LMAX / 4);
         if (n0 && !og_dfmk_subset(l0, n0, OG_DFMK_OB + OG_DFMK_SHIFT, 504, 0, src, n, OG_DFMK_SHIFT))
             n0 = 0;
         if (n5 && !og_dfmk_subset(l5, n5, OG_DFMK_OB, OG_DFMK_H - OG_DFMK_L5_ROW, OG_DFMK_L5_ROW, src, n, 0))
             n5 = 0;
     }
-    uint32_t cap = size + 4 * (n0 + n5 + OG_DFMK_FRAME_H * OG_DFMK_W / OG_DFMK_STEP / 8 + OG_DFMK_SHIFT * OG_DFMK_W / OG_DFMK_STEP + 8);
+    /* the largest copy these lists can give, whatever the magnify lists' checks say: both
+     * magnify lists whole, and fillers for every gap of the open gate frame (at most one
+     * per OG_DFMK_STEP pixels of it). It depends only on Canon's static lists, so the copy
+     * is allocated once and never replaced (Canon may still read it after a removal under
+     * the LV) */
+    uint32_t cap = size + 4 * (len0 + len5 + OG_DFMK_FRAME_H * OG_DFMK_W / OG_DFMK_STEP + 8);
     if (!why && og_dfmk_cap < cap)
     {
         uint32_t * b = malloc(cap);
