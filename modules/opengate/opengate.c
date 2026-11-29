@@ -288,6 +288,77 @@ static int og_alloc_copies(void)
 }
 
 /* ------------------------------------------------------------------------
+ * SAP stage 8 per-row tables (QUALITY.md 3 and T7; the layout from the tables read on
+ * the camera, 2026-11-29). A VIR table is 96 words in two lanes: even words hold channel 0 in bits
+ * 0-15, odd words channel 1 in bits 16-31, so each channel has 48 knots, one every 64
+ * rows. Knots 0-1 are neutral (the 96 OB rows); the image knots start at 2. The stock
+ * knot k is for sensor row 506 + 64 k; the open gate readout starts 384 rows (6 knots)
+ * higher, and its 3768 rows need 59 knots: 120 words, the count of patch K1.
+ * ------------------------------------------------------------------------ */
+
+#define OG_ST8_CH_KNOTS   (OG_ST8_KNOTS_STOCK / 2)  /* 48 stock knots per channel */
+#define OG_ST8_OB_KNOTS   2
+#define OG_ST8_SHIFT      6                         /* 384 sensor rows / 64 */
+#define OG_ST8_VMIN       0x3000                    /* stock VIR knots are 0x3C80..0x5610 */
+#define OG_ST8_VMAX       0x6000
+
+static uint32_t og_st8_src[OG_ST8_VIR_N + OG_ST8_VOFF_N];     /* stock tables of the copies */
+
+static int og_st8_vir_ok(uint32_t src)
+{
+    for (int j = 0; j < OG_ST8_KNOTS_STOCK; j++)
+    {
+        uint32_t w = RD32(src + 4 * j);
+        uint32_t v = (j & 1) ? w >> 16 : w & 0xFFFF, other = (j & 1) ? w & 0xFFFF : w >> 16;
+        if (other || v < OG_ST8_VMIN || v > OG_ST8_VMAX) return 0;
+    }
+    return 1;
+}
+
+/* the stock table, then its last word of the same lane held */
+static void og_st8_fill_stock(uint32_t * t, uint32_t src)
+{
+    for (int j = 0; j < OG_ST8_KNOTS; j++)
+        t[j] = RD32(src + 4 * (j < OG_ST8_KNOTS_STOCK ? j : OG_ST8_KNOTS_STOCK - 2 + (j & 1)));
+}
+
+/* knot k of the open gate frame = stock knot k - 6; the 6 knots above and below the stock
+ * area continue Canon's curve with the slope of its first / last two image knots */
+static void og_st8_fill_open(uint32_t * t, uint32_t src)
+{
+    for (int c = 0; c < 2; c++)
+    {
+        int s[OG_ST8_CH_KNOTS];
+        for (int k = 0; k < OG_ST8_CH_KNOTS; k++)
+        {
+            uint32_t w = RD32(src + 4 * (2 * k + c));
+            s[k] = c ? (int) (w >> 16) : (int) (w & 0xFFFF);
+        }
+        const int first = OG_ST8_OB_KNOTS, last = OG_ST8_CH_KNOTS - 1;
+        for (int k = 0; k < OG_ST8_KNOTS / 2; k++)
+        {
+            int m = k - OG_ST8_SHIFT, v;
+            if (k < OG_ST8_OB_KNOTS) v = s[k];
+            else if (m < first) v = s[first] + (s[first] - s[first + 1]) * (first - m);
+            else if (m > last) v = s[last] + (s[last] - s[last - 1]) * (m - last);
+            else v = s[m];
+            v = MAX(OG_ST8_VMIN, MIN(OG_ST8_VMAX, v));
+            t[2 * k + c] = c ? (uint32_t) v << 16 : (uint32_t) v;
+        }
+    }
+}
+
+/* removal: a copy may stay in use until the next safe point (deferred slot word), in
+ * Canon's own 4K / FHD movie LV too: give every copy the stock layout first */
+static void og_st8_unshift(void)
+{
+    uint32_t * tabs = (uint32_t *) og_copy[CP_ST8];
+    if (!tabs) return;
+    for (int i = 0; i < OG_ST8_VIR_N + OG_ST8_VOFF_N; i++)
+        if (og_st8_src[i]) og_st8_fill_stock(tabs + i * OG_ST8_KNOTS, og_st8_src[i]);
+}
+
+/* ------------------------------------------------------------------------
  * the change list
  * ------------------------------------------------------------------------ */
 
@@ -736,10 +807,14 @@ static int og_prepare(const struct og_rate * r, int mode)
         uint32_t src = RD32(slot);
         if (!og_ram_ok(src, OG_ST8_KNOTS_STOCK * 4)) FAIL("stage 8 table unexpected");
         uint32_t * t = tabs + i * OG_ST8_KNOTS;
-        for (int j = 0; j < OG_ST8_KNOTS; j++)
-            t[j] = RD32(src + 4 * (j < OG_ST8_KNOTS_STOCK ? j : OG_ST8_KNOTS_STOCK - 1));
+        og_st8_src[i] = src;
+        /* VIR: Canon's knots re-based on the open gate frame. V offset (two 16-bit values
+         * per word, 0x1000 = neutral, a period of 2 words) and any VIR table not in the
+         * two-lane layout: stock knots, the last two words held */
+        if (i < OG_ST8_VIR_N && og_st8_vir_ok(src)) og_st8_fill_open(t, src);
+        else og_st8_fill_stock(t, src);
         /* deferred: stage 8 reads 120 words per frame (count set at SetPath) until the
-         * next setup; words 0-95 of the copies are stock, so a copy is safe in any mode */
+         * next setup; the removal gives the copies the stock layout first (og_st8_unshift) */
         og_add_ram(slot, 4, src, (uint32_t) t, 1);
     }
     og_add_words(og_knot_words, COUNT(og_knot_words));
@@ -815,6 +890,7 @@ static void og_remove(void)
     /* the window records back to stock (or to the plain anamorphic layout): the next LV
      * setup is Canon's own mode; never read with the open-gate words, as they go now */
     lv_display_window_set_frame(0, 0);
+    og_st8_unshift();
     int left = og_restore_ram(safe);
     og_pending_deferred = left > 0;
     og_last_left = left;
