@@ -61,8 +61,14 @@ int ptp_send_part(struct ptp_context *data, const void *buf, int size, int total
 	                          (int)&ptp_send_done, (int)&ptp_send_wait, 0);
 	if (ret & 1)
 		return ret;
-	if (take_semaphore(ptp_send_wait.sem, 10000) & 1)
-		return 1;   // timed out
+	/* The buffer can be reused or freed only once Canon is done with it:
+	 * wait for the callback, however long. If it never comes, ML's PTP
+	 * stays blocked until a restart; giving the buffer back early could
+	 * let Canon's transfer read freed memory. */
+	while (take_semaphore(ptp_send_wait.sem, 10000) & 1)
+	{
+		DryosDebugMsg(0, 15, "ptp_send_part: still waiting for the transfer");
+	}
 	return ptp_send_wait.status & 1;
 }
 #else

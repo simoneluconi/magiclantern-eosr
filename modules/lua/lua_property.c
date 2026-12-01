@@ -124,7 +124,12 @@ static void lua_register_prop_handler(unsigned prop_id)
     if(!lua_prop_task_running)
     {
         lua_prop_task_running = 1;
-        task_create("lua_prop_task", 0x1c, 0x10000, lua_prop_task, 0);
+        /* odd = not created (no memory for its stack): try again next time */
+        if ((uint32_t) task_create("lua_prop_task", 0x1c, 0x10000, lua_prop_task, 0) & 1)
+        {
+            lua_prop_task_running = 0;
+            fprintf(stderr, "[Lua] could not start lua_prop_task\n");
+        }
     }
     //check for existing prop handler
     struct lua_prop * current;

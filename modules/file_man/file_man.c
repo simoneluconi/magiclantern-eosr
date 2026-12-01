@@ -578,8 +578,11 @@ MFILE_SEM (
 static MENU_SELECT_FUNC(FileCopyStart)
 {
 MFILE_SEM (
-    task_create("filecopy_task", 0x1b, 0x4000, FileCopyOrMove, (void *)FILE_OP_COPY);
-    op_mode = FILE_OP_NONE;
+    /* odd = not created (no memory for its stack): keep the selection */
+    if ((uint32_t) task_create("filecopy_task", 0x1b, 0x4000, FileCopyOrMove, (void *)FILE_OP_COPY) & 1)
+        NotifyBox(3000, "Can't copy now: no memory");
+    else
+        op_mode = FILE_OP_NONE;
 )
     ScanDir(gPath);
 }
@@ -587,8 +590,10 @@ MFILE_SEM (
 static MENU_SELECT_FUNC(FileMoveStart)
 {
 MFILE_SEM (
-    task_create("filemove_task", 0x1b, 0x4000, FileCopyOrMove, (void *)FILE_OP_MOVE);
-    op_mode = FILE_OP_NONE;
+    if ((uint32_t) task_create("filemove_task", 0x1b, 0x4000, FileCopyOrMove, (void *)FILE_OP_MOVE) & 1)
+        NotifyBox(3000, "Can't move now: no memory");
+    else
+        op_mode = FILE_OP_NONE;
 )
     ScanDir(gPath);
 }

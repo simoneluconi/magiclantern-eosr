@@ -101,7 +101,8 @@ static void shot_row(uint8_t * out, int y, const struct shot_src * s)
         }
 
         uint32_t uyvy = 0;
-        int lv_row = s->yuv && BM2LV_Y(y) >= 0 && BM2LV_Y(y) < vram_lv.height;
+        int lv_row = s->yuv && BM2LV_Y(y) >= 0 && BM2LV_Y(y) < vram_lv.height
+                            && BM2LV_X(x) >= 0 && BM2LV_X(x) < vram_lv.width;
 
         /* handle transparency (incomplete, needs more reverse engineering) */
         if (pal == 0x00FF0000) /* fully transparent */
@@ -174,7 +175,8 @@ static void shot_row(uint8_t * out, int y, const struct shot_src * s)
         {
             // the LV image may cover only part of ML's LV area
             // (CONFIG_FACEYUV_LV, movie mode: the 16:9 band); black outside
-            if (s->yuv && BM2LV_Y(y) >= 0 && BM2LV_Y(y) < vram_lv.height)
+            if (s->yuv && BM2LV_Y(y) >= 0 && BM2LV_Y(y) < vram_lv.height
+                       && BM2LV_X(x) >= 0 && BM2LV_X(x) < vram_lv.width)
             {
                 uyvy = yuv422_get_pixel((uint32_t *) s->yuv, BM2LV(x,y)/2);
             }

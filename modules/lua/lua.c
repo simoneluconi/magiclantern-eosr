@@ -997,7 +997,12 @@ static MENU_SELECT_FUNC(lua_script_menu_select)
         {
             console_clear();
             script->state = SCRIPT_STATE_LOADING_OR_RUNNING;
-            task_create("lua_user_load_task", 0x1c, 0x10000, lua_user_load_task, script);
+            /* odd = not created (e.g. no memory for its stack) */
+            if ((uint32_t) task_create("lua_user_load_task", 0x1c, 0x10000, lua_user_load_task, script) & 1)
+            {
+                script->state = SCRIPT_STATE_NOT_RUNNING;
+                NotifyBox(3000, "Can't start the script: no memory");
+            }
             return;
         }
     }
@@ -1060,7 +1065,11 @@ static MENU_SELECT_FUNC(lua_script_edit)
         editor->argv[1] = full_path;
 
         editor->state = SCRIPT_STATE_LOADING_OR_RUNNING;
-        task_create("lua_user_load_task", 0x1c, 0x10000, lua_user_load_task, editor);
+        if ((uint32_t) task_create("lua_user_load_task", 0x1c, 0x10000, lua_user_load_task, editor) & 1)
+        {
+            editor->state = SCRIPT_STATE_NOT_RUNNING;
+            NotifyBox(3000, "Can't start the editor: no memory");
+        }
     }
     else
     {

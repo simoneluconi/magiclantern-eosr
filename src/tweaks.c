@@ -613,13 +613,14 @@ extern int FC_GetObjectPath(uint32_t handle, char * path);
 static struct semaphore * erase_both_sem = 0;
 static volatile int erase_both_result;
 
-// FileMgr's task: progress 100 = done, with the result
+// FileMgr's task: progress 100 = done, with the result; ctx is the
+// semaphore of that request (as Canon's PTP DeleteObject callback 0xE06797F6)
 static void erase_both_cbr(void * ctx, int progress, int result)
 {
     if (progress != 100)
         return;
     erase_both_result = result;
-    give_semaphore(erase_both_sem);
+    give_semaphore((struct semaphore *) ctx);
 }
 
 static int erase_both_is_movie(const char * path)
@@ -766,14 +767,37 @@ static void erase_both_erase_twin(void)
     if (!erase_both_sem)
         erase_both_sem = create_named_semaphore("erase_both", 0);
     erase_both_result = -1;
-    // the handle as Canon's dialog passed it, on the other drive
-    int err = FM_RemoveFile(erase_both.twin, erase_both_cbr, 0);
+    // the handle as Canon's dialog passed it, on the other drive; the
+    // callback gives the semaphore it was passed
+    int err = FM_RemoveFile(erase_both.twin, erase_both_cbr, erase_both_sem);
     if (!FM_FAILED(err))
-        err = take_semaphore(erase_both_sem, 10000) == 0 ? erase_both_result : -1;
+    {
+        if (take_semaphore(erase_both_sem, 10000) == 0)
+            err = erase_both_result;
+        else
+        {
+            // no answer yet: a late callback gives this semaphore, so the
+            // next erase waits on a new one
+            erase_both_sem = 0;
+            err = -1;
+        }
+    }
     if (!is_file(erase_both.twin_path))
         NotifyBox(2000, "Also erased from card %d", card);
     else
         NotifyBox(4000, "Card %d copy kept (%x)", card, err);
+}
+
+// the folder of the erased file is still on its card
+static int erase_both_folder_there(void)
+{
+    char dir[FIO_MAX_PATH_LENGTH];
+    snprintf(dir, sizeof(dir), "%s", erase_both.path);
+    char * slash = strrchr(dir, '/');
+    if (!slash || slash == dir)
+        return 0;
+    *slash = 0;
+    return is_dir(dir);
 }
 
 // tweak_task, every 50 ms with the display on
@@ -810,7 +834,9 @@ static void erase_both_step(void)
             }
             break;
         case 3:
-            if (!is_file(erase_both.path))
+            // the file gone, from a card that is still there (a card taken
+            // out would also hide the file: then keep the copy)
+            if (!is_file(erase_both.path) && erase_both_folder_there())
             {
                 erase_both_erase_twin();
                 state = 0;

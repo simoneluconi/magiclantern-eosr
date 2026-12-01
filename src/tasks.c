@@ -527,9 +527,11 @@ int task_count()
 #endif
 }
 
-/* left free for Canon after ML's new task: system memory (in one block), task slots */
+/* left free for Canon after ML's new task: system memory (in one block), task
+ * slots. Small: on R6 1.9.0 only about 32 KiB of system memory is free in
+ * movie LV, so a larger reserve would refuse almost every task. */
 #ifndef CONFIG_TASK_SYSMEM_RESERVE
-#define CONFIG_TASK_SYSMEM_RESERVE 0x8000
+#define CONFIG_TASK_SYSMEM_RESERVE 0x1000
 #endif
 #ifndef CONFIG_TASK_SLOTS_RESERVE
 #define CONFIG_TASK_SLOTS_RESERVE 4
