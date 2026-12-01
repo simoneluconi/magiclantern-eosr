@@ -31,6 +31,7 @@
 #endif
 
 #if defined(CONFIG_GDBSTUB)
+#include "gdb.h"
 extern uint32_t gdb_recv_buffer_length;
 extern uint32_t gdb_send_buffer_length;
 extern uint8_t gdb_recv_buffer[];
@@ -41,7 +42,7 @@ extern void gdb_send_callback();
 
 
 #if defined(PTP_7D_MASTER_ACCESS)
-/* these can read any address in master, but if it is RAM, it is always in uncacheable. 
+/* these can read any address in master, but if it is RAM, it is always in uncacheable.
    this means, we can not read the first 8k at 0x00000000 as this is cacheable only and not mirrored at 0x40000000
 */
 uint32_t BulkOutIPCTransfer(int type, uint8_t *buffer, int length, uint32_t master_addr, void (*cb)(uint32_t, uint32_t, uint32_t), uint32_t cb_parm);
@@ -64,7 +65,7 @@ uint32_t ptp_get_cache(uint32_t segment, uint32_t index, uint32_t word, uint32_t
     uint32_t data = 0;
 
     cache_get_content(segment, index, word, type, &tag, &data);
-    
+
     if(want_tag)
     {
         return tag;
@@ -76,11 +77,101 @@ uint32_t ptp_get_cache(uint32_t segment, uint32_t index, uint32_t word, uint32_t
 }
 #endif
 
+/* Data phases.
+ *
+ * Host -> camera: a handler must take the whole data phase before it
+ * answers. On R6 1.9.0 Canon's send_resp (0xE029FC50) asserts when host
+ * data is still pending (Communication::OperTrns.c:751, ERR70; seen with
+ * libgphoto2's CHDK ExecuteScript), and with CONFIG_PTP_RECV_ONCE the
+ * data must come in one recv_data() call (a partial one asserts at
+ * OperTrns.c:701). So every path that answers without using the host data
+ * receives it first with ptp_chdk_drop_data().
+ *
+ * get_data_size() is called once per transaction, and only by sub-ops
+ * that carry host data in the CHDK protocol: Canon's transport waits up
+ * to 5 s for a data phase there (0xE029FF3E), so calling it for a sub-op
+ * without one would only stall. All such CHDK sub-ops are handled below;
+ * the others have no host data.
+ *
+ * Camera -> host: once the first part has announced the total size, the
+ * handler sends that many bytes (DownloadFile pads a short read), so the
+ * host is never left waiting for the rest. Error paths that send nothing
+ * just answer. */
+
+/* Receive and discard size bytes of host data (size from get_data_size,
+ * or what is left of it). */
+static void ptp_chdk_drop_data(struct ptp_context *context, int size)
+{
+    if (size <= 0)
+        return;
+
+#ifdef CONFIG_PTP_RECV_ONCE
+    /* one call for the whole data phase; if even that buffer can't be
+     * had, there is nothing left to do (the response may then assert) */
+    char *buf = fio_malloc(size);
+    if (buf)
+    {
+        recv_ptp_data(context, buf, size);
+        fio_free(buf);
+    }
+#else
+    static char scrap[512];
+    int chunk = (size < BUF_SIZE) ? size : BUF_SIZE;
+    char *buf = fio_malloc(chunk);
+    char *dst = buf ? buf : scrap;
+    if (!buf)
+        chunk = sizeof(scrap);
+
+    while (size > 0)
+    {
+        int n = (size < chunk) ? size : chunk;
+        recv_ptp_data(context, dst, n);
+        size -= n;
+    }
+
+    if (buf)
+        fio_free(buf);
+#endif
+}
+
+/* GetMemory: n bytes from address into buf */
+static void ptp_chdk_read_mem(uint8_t *buf, uint32_t address, uint32_t n)
+{
+    uint32_t pos = 0;
+    while ( pos < n )
+    {
+        if ( (n - pos) >= 4 )
+        {
+#if defined(PTP_CACHE_ACCESS)
+            uint32_t tag = ptp_get_cache((address >> 16) & 3, (address & 0x7E0) >> 5, (address & 0x1C) >> 2, 0, 1);
+
+            if((tag & 0x10) == 0)
+            {
+                ((uint32_t*)buf)[pos/4] = 0xEEEEEEEE;
+            }
+            else
+            {
+                ((uint32_t*)buf)[pos/4] = ptp_get_cache((address >> 16) & 3, (address & 0x7E0) >> 5, (address & 0x1C) >> 2, 0, (address >> 20) & 1);
+            }
+#else
+            ((uint32_t*)buf)[pos / 4] = *((uint32_t*)(address));
+#endif
+            address += 4;
+            pos += 4;
+        }
+        else
+        {
+            buf[pos] = *((uint8_t*)(address));
+            pos++;
+            address++;
+        }
+    }
+}
 
 
 PTP_HANDLER( PTP_OC_CHDK, 0 )
 {
-    struct ptp_msg msg = 
+    struct ptp_msg msg =
     {
         .id          = PTP_RC_OK,
         .session     = session,
@@ -88,20 +179,19 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
         .param_count = 4,
         .param       = { 1, 2, 0xdeadbeef, 3 },
     };
-    
+
     static int temp_data_kind = 0; // 0: nothing, 1: ascii string, 2: lua object
     static int temp_data_extra; // size (ascii string) or type (lua object)
 
     static union {
         char *str;
     } temp_data;
-    
+
     uint32_t address = param2;
     uint32_t length = param3;
     uint8_t *buf = NULL;
 #if defined(PTP_7D_MASTER_ACCESS)
     uint32_t ret = 0;
-    uint32_t errcount = 0;
 #endif
 
     // handle command
@@ -120,16 +210,16 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
 
 
 
+        /* camera -> host: length bytes from address */
         case PTP_CHDK_GetMemory:
             {
-                uint32_t pos = 0;
-
                 if ( length == 0 )
                 {
                     msg.id = PTP_RC_GeneralError;
                     break;
                 }
 
+#if defined(PTP_7D_MASTER_ACCESS)
                 buf = fio_malloc(length);
 
                 if ( !buf )
@@ -137,57 +227,19 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
                     msg.id = PTP_RC_GeneralError;
                     break;
                 }
-                
+
                 memset(buf, 0xEE, length);
 
-#if defined(PTP_7D_MASTER_ACCESS)
                 volatile uint32_t wait = 1;
-                while(ret = BulkInIPCTransfer(0, buf, length, address, &ptp_bulk_cb, &wait))
+                while((ret = BulkInIPCTransfer(0, buf, length, address, &ptp_bulk_cb, &wait)))
                 {
-                    errcount++;
-                    bmp_printf(FONT_LARGE, 0, 0, "Bulk fail err: %X count: %X", ret, errcount);
-
                     msleep(100);
                 }
-                
+
                 while(wait)
                 {
                     msleep(100);
                 }
-                
-#else
-                while ( pos < length )
-                {
-                    if ( (length - pos) >= 4 )
-                    {
-#if defined(PTP_CACHE_ACCESS)
-                        uint32_t index = 0;
-                        uint32_t ptp_get_cache(uint32_t segment, uint32_t index, uint32_t word, uint32_t type, uint32_t want_tag);
-                        
-                        uint32_t tag = ptp_get_cache((address >> 16) & 3, (address & 0x7E0) >> 5, (address & 0x1C) >> 2, 0, 1);
-                        
-                        if((tag & 0x10) == 0)
-                        {
-                            ((uint32_t*)buf)[pos/4] = 0xEEEEEEEE;
-                        }
-                        else
-                        {
-                            ((uint32_t*)buf)[pos/4] = ptp_get_cache((address >> 16) & 3, (address & 0x7E0) >> 5, (address & 0x1C) >> 2, 0, (address >> 20) & 1);
-                        }
-#else
-                        ((uint32_t*)buf)[pos / 4] = *((uint32_t*)(address));
-#endif
-                        address += 4;
-                        pos += 4;
-                    }
-                    else
-                    {
-                        buf[pos] = *((uint8_t*)(address));
-                        pos++;
-                        address++;
-                    }
-                }
-#endif
 
                 if ( !send_ptp_data(context, (char *) buf, length) )
                 {
@@ -195,93 +247,127 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
                 }
 
                 fio_free(buf);
-            }
-            break;
+#else
+                /* through one buffer of at most BUF_SIZE, sent part by
+                 * part: no allocation of the whole length, which could
+                 * reach shoot_malloc (ERR70 in PC connection mode, R6) */
+                uint32_t chunk = (length < BUF_SIZE) ? length : BUF_SIZE;
+                buf = fio_malloc(chunk);
 
-        case PTP_CHDK_SetMemory:
-            
-            if ( length < 1 ) // invalid size?
-            {
-                msg.id = PTP_RC_GeneralError;
-                break;
-            }
-            
-#if defined(PTP_7D_MASTER_ACCESS)
-            length = context->get_data_size(context->handle);
-            buf = fio_malloc( length );
-
-            if ( !buf )
-            {
-                msg.id = PTP_RC_GeneralError;
-                break;
-            }
-            
-            if ( !recv_ptp_data(context,buf,length) )
-            {
-                msg.id = PTP_RC_GeneralError;
-                fio_free(buf);
-                break;
-            }
-            
-            volatile uint32_t wait = 1;
-            
-            while(ret = BulkOutIPCTransfer(0, buf, length, address, &ptp_bulk_cb, &wait))
-            {
-                errcount++;
-                bmp_printf(FONT_LARGE, 0, 0, "Bulk fail err: %X count: %X", ret, errcount);
-
-                msleep(100);
-            }
-            
-            while(wait)
-            {
-                msleep(100);
-            }
-            fio_free(buf);
-            
-#else      
-            context->get_data_size(context->handle); // XXX required call before receiving
-            
-            if ( !recv_ptp_data(context,(char *) param2,param3) )
-            {
-                msg.id = PTP_RC_GeneralError;
-            }
-#endif
-            break;
-
-#ifdef CONFIG_GDBSTUB // Automatically defined by Make if CONFIG_GDB = y
-        case PTP_CHDK_GDBStub_Download:
-            {
-                if (length == 0) // invalid size?
+                if ( !buf )
                 {
                     msg.id = PTP_RC_GeneralError;
                     break;
                 }
-                
+
+                uint32_t pos = 0;
+                int total = length;
+                while ( pos < length )
+                {
+                    uint32_t n = (length - pos < chunk) ? length - pos : chunk;
+                    ptp_chdk_read_mem(buf, address + pos, n);
+                    if ( ptp_send_part(context, buf, n, total) )
+                    {
+                        msg.id = PTP_RC_GeneralError;
+                        break;
+                    }
+                    total = 0;
+                    pos += n;
+                }
+
+                fio_free(buf);
+#endif
+            }
+            break;
+
+        /* host -> camera: data phase of exactly length bytes, to address */
+        case PTP_CHDK_SetMemory:
+            {
+                int size = context->get_data_size(context->handle);
+
+                if ( length < 1 || size != (int) length )
+                {
+                    ptp_chdk_drop_data(context, size);
+                    msg.id = PTP_RC_GeneralError;
+                    break;
+                }
+
+#if defined(PTP_7D_MASTER_ACCESS)
+                buf = fio_malloc( length );
+
+                if ( !buf )
+                {
+                    ptp_chdk_drop_data(context, size);
+                    msg.id = PTP_RC_GeneralError;
+                    break;
+                }
+
+                if ( !recv_ptp_data(context, (char *) buf, length) )
+                {
+                    msg.id = PTP_RC_GeneralError;
+                    fio_free(buf);
+                    break;
+                }
+
+                volatile uint32_t wait = 1;
+
+                while((ret = BulkOutIPCTransfer(0, buf, length, address, &ptp_bulk_cb, &wait)))
+                {
+                    msleep(100);
+                }
+
+                while(wait)
+                {
+                    msleep(100);
+                }
+                fio_free(buf);
+#else
+                if ( !recv_ptp_data(context, (char *) address, length) )
+                {
+                    msg.id = PTP_RC_GeneralError;
+                }
+#endif
+            }
+            break;
+
+#ifdef CONFIG_GDBSTUB // Automatically defined by Make if CONFIG_GDB = y
+        /* host -> camera: gdb packet into gdb_recv_buffer */
+        case PTP_CHDK_GDBStub_Download:
+            {
+                int size = context->get_data_size(context->handle);
+
+                if ( size <= 0 || size > GDB_TRANSMIT_BUFFER_SIZE )
+                {
+                    ptp_chdk_drop_data(context, size);
+                    msg.id = PTP_RC_GeneralError;
+                    break;
+                }
+
                 /* buffer not processed yet */
                 while(gdb_recv_buffer_length != 0)
                 {
                     msleep(1);
                 }
 
-                context->get_data_size(context->handle); // XXX required call before receiving
-                if ( !recv_ptp_data(context, (char*)gdb_recv_buffer, length) )
+                if ( !recv_ptp_data(context, (char*)gdb_recv_buffer, size) )
                 {
                     msg.id = PTP_RC_GeneralError;
+                    break;
                 }
-                
-                /* mark as filled */              
-                gdb_recv_callback(length);
+
+                /* mark as filled */
+                gdb_recv_callback(size);
             }
-            break;       
-            
+            break;
+
+        /* camera -> host */
         case PTP_CHDK_GDBStub_Upload:
             {
                 /* buffer not filled yet */
                 if(gdb_send_buffer_length == 0)
                 {
                     char dummy = 0;
-                    
+
                     if (!send_ptp_data(context, &dummy, 1) )
                     {
                         msg.id = PTP_RC_GeneralError;
@@ -293,7 +379,7 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
                     {
                         msg.id = PTP_RC_GeneralError;
                     }
-                
+
                     /* mark as free again */
                     gdb_send_callback();
                 }
@@ -302,72 +388,79 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
 
 #endif
 
+        /* host -> camera: function pointer and up to 6 (7D master: 2)
+         * arguments, 32 bit each */
         case PTP_CHDK_CallFunction:
             {
                 uint32_t ret = 0;
-                uint32_t size = 0;
-                uint32_t *buf = NULL;
+                int size = context->get_data_size(context->handle);
+                uint32_t *args = NULL;
 
-                size = context->get_data_size(context->handle);
-                buf = fio_malloc(size);
-
-                if ( !recv_ptp_data(context, (char *)buf, size) )
+                if ( size >= 4 && size <= 7 * 4 && (size & 3) == 0 )
                 {
-                    msg.id = PTP_RC_GeneralError;
+                    args = fio_malloc(size);
                 }
-                else
+
+                if ( !args )
                 {
-                    #if defined(PTP_7D_MASTER_ACCESS)
-                    bmp_printf(FONT_LARGE, 0, 0, "BL MASTER 0x%08X", buf[0]);
+                    ptp_chdk_drop_data(context, size);
+                    msg.id = PTP_RC_GeneralError;
+                    break;
+                }
 
-                    switch((size/4) - 1)
-                    {
-                    case 0:
-                        ret = ml_rpc_call(buf[0], 0, 0);
-                        break;
-                    case 1:
-                        ret = ml_rpc_call(buf[0], buf[1], 0);
-                        break;
-                    case 2:
-                        ret = ml_rpc_call(buf[0], buf[1], buf[2]);
-                        break;
-                    default:
-                        bmp_printf(FONT_LARGE, 0, 0, ">= 3 args not supported");
-                        msg.id = PTP_RC_GeneralError;
-                        break;
-                    }
-                    #else
-                    bmp_printf(FONT_LARGE, 0, 0, "BL 0x%08X", buf[0]);
+                if ( !recv_ptp_data(context, (char *)args, size) )
+                {
+                    fio_free(args);
+                    msg.id = PTP_RC_GeneralError;
+                    break;
+                }
 
-                    switch((size/4) - 1)
-                    {
-                    case 0:
-                        ret = ((uint32_t (*)())buf[0])();
-                        break;
-                    case 1:
-                        ret = ((uint32_t (*)(int))buf[0])(buf[1]);
-                        break;
-                    case 2:
-                        ret = ((uint32_t (*)(int,int))buf[0])(buf[1],buf[2]);
-                        break;
-                    case 3:
-                        ret = ((uint32_t (*)(int,int,int))buf[0])(buf[1],buf[2],buf[3]);
-                        break;
-                    case 4:
-                        ret = ((uint32_t (*)(int,int,int,int))buf[0])(buf[1],buf[2],buf[3],buf[4]);
-                        break;
-                    case 5:
-                        ret = ((uint32_t (*)(int,int,int,int,int))buf[0])(buf[1],buf[2],buf[3],buf[4],buf[5]);
-                        break;
-                    case 6:
-                        ret = ((uint32_t (*)(int,int,int,int,int,int))buf[0])(buf[1],buf[2],buf[3],buf[4],buf[5],buf[6]);
-                        break;
-                    default:
-                        bmp_printf(FONT_LARGE, 0, 0, ">= 5 args not supported");
-                        msg.id = PTP_RC_GeneralError;
-                        break;
-                    }
-                    #endif
+                #if defined(PTP_7D_MASTER_ACCESS)
+                switch((size/4) - 1)
+                {
+                case 0:
+                    ret = ml_rpc_call(args[0], 0, 0);
+                    break;
+                case 1:
+                    ret = ml_rpc_call(args[0], args[1], 0);
+                    break;
+                case 2:
+                    ret = ml_rpc_call(args[0], args[1], args[2]);
+                    break;
+                default:
+                    msg.id = PTP_RC_GeneralError;
+                    break;
+                }
+                #else
+                switch((size/4) - 1)
+                {
+                case 0:
+                    ret = ((uint32_t (*)())args[0])();
+                    break;
+                case 1:
+                    ret = ((uint32_t (*)(int))args[0])(args[1]);
+                    break;
+                case 2:
+                    ret = ((uint32_t (*)(int,int))args[0])(args[1],args[2]);
+                    break;
+                case 3:
+                    ret = ((uint32_t (*)(int,int,int))args[0])(args[1],args[2],args[3]);
+                    break;
+                case 4:
+                    ret = ((uint32_t (*)(int,int,int,int))args[0])(args[1],args[2],args[3],args[4]);
+                    break;
+                case 5:
+                    ret = ((uint32_t (*)(int,int,int,int,int))args[0])(args[1],args[2],args[3],args[4],args[5]);
+                    break;
+                case 6:
+                    ret = ((uint32_t (*)(int,int,int,int,int,int))args[0])(args[1],args[2],args[3],args[4],args[5],args[6]);
+                    break;
+                }
+                #endif
+                fio_free(args);
+
+                if ( msg.id == PTP_RC_OK )
+                {
                     msg.param_count = 1;
                     msg.param[0] = ret;
                 }
@@ -377,6 +470,7 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
         case PTP_CHDK_TempData:
             if ( param2 & PTP_CHDK_TD_DOWNLOAD )
             {
+                /* camera -> host */
                 const char *s = NULL;
                 size_t l = 0;
 
@@ -390,7 +484,7 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
                 {
                     s = temp_data.str;
                     l = temp_data_extra;
-                } 
+                }
                 else
                 {
                     s = 0;
@@ -402,9 +496,10 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
                     msg.id = PTP_RC_GeneralError;
                     break;
                 }
-            } 
-            else if ( !(param2 & PTP_CHDK_TD_CLEAR) ) 
+            }
+            else if ( !(param2 & PTP_CHDK_TD_CLEAR) )
             {
+                /* host -> camera: the data to keep */
                 if ( temp_data_kind == 1 )
                 {
                     fio_free(temp_data.str);
@@ -414,20 +509,28 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
                 }
                 temp_data_kind = 0;
 
-                temp_data_extra = context->get_data_size(context->handle);
+                int size = context->get_data_size(context->handle);
+                if ( size <= 0 )
+                {
+                    msg.id = PTP_RC_GeneralError;
+                    break;
+                }
 
-                temp_data.str = (char *) fio_malloc(temp_data_extra);
+                temp_data.str = (char *) fio_malloc(size);
                 if ( temp_data.str == NULL )
                 {
+                    ptp_chdk_drop_data(context, size);
                     msg.id = PTP_RC_GeneralError;
                     break;
                 }
 
-                if ( !recv_ptp_data(context,temp_data.str,temp_data_extra) )
+                if ( !recv_ptp_data(context,temp_data.str,size) )
                 {
+                    fio_free(temp_data.str);
                     msg.id = PTP_RC_GeneralError;
                     break;
                 }
+                temp_data_extra = size;
                 temp_data_kind = 1;
             }
             if ( param2 & PTP_CHDK_TD_CLEAR )
@@ -444,25 +547,30 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
             }
             break;
 
+        /* host -> camera: u32 name length, name, file contents */
         case PTP_CHDK_UploadFile:
             {
                 FILE *f;
                 int s,fn_len;
-                char *buf, *fn;
+                char *fn;
 
                 s = context->get_data_size(context->handle);
 
 #ifdef CONFIG_PTP_RECV_ONCE
-                /* receive the whole data phase at once:
-                 * u32 name length, name, file contents */
-                char *all = (char *) fio_malloc(s);
-                if ( all == NULL || s < 4 )
+                /* receive the whole data phase at once */
+                char *all = (s >= 4) ? (char *) fio_malloc(s) : NULL;
+                if ( all == NULL )
                 {
-                    if (all) fio_free(all);
+                    ptp_chdk_drop_data(context, s);
                     msg.id = PTP_RC_GeneralError;
                     break;
                 }
-                recv_ptp_data(context, all, s);
+                if ( !recv_ptp_data(context, all, s) )
+                {
+                    fio_free(all);
+                    msg.id = PTP_RC_GeneralError;
+                    break;
+                }
                 memcpy(&fn_len, all, 4);
                 if ( fn_len <= 0 || fn_len > s - 4 )
                 {
@@ -495,14 +603,30 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
                 FIO_CloseFile(f);
                 fio_free(all);
                 break;
-#endif
+#else
+                /* in parts; every early exit takes what is left of the
+                 * data phase first */
+                if ( s < 4 )
+                {
+                    ptp_chdk_drop_data(context, s);
+                    msg.id = PTP_RC_GeneralError;
+                    break;
+                }
 
                 recv_ptp_data(context,(char *) &fn_len,4);
                 s -= 4;
 
+                if ( fn_len <= 0 || fn_len > s )
+                {
+                    ptp_chdk_drop_data(context, s);
+                    msg.id = PTP_RC_GeneralError;
+                    break;
+                }
+
                 fn = (char *) fio_malloc(fn_len+1);
                 if ( fn == NULL )
                 {
+                    ptp_chdk_drop_data(context, s);
                     msg.id = PTP_RC_GeneralError;
                     break;
                 }
@@ -511,55 +635,50 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
                 recv_ptp_data(context,fn,fn_len);
                 s -= fn_len;
 
-                bmp_printf(FONT_LARGE, 0, 0, "UL '%s' %db", fn, s);
-
                 FIO_RemoveFile(fn);
                 f = FIO_CreateFile(fn);
+                fio_free(fn);
                 if (!f)
                 {
+                    ptp_chdk_drop_data(context, s);
                     msg.id = PTP_RC_GeneralError;
-                    fio_free(fn);
                     break;
                 }
-                fio_free(fn);
 
-                buf = (char *) fio_malloc(BUF_SIZE);
+                buf = (uint8_t *) fio_malloc(BUF_SIZE);
                 if ( buf == NULL )
                 {
+                    FIO_CloseFile(f);
+                    ptp_chdk_drop_data(context, s);
                     msg.id = PTP_RC_GeneralError;
                     break;
                 }
                 while ( s > 0 )
                 {
-                    if ( s >= BUF_SIZE )
-                    {
-                        recv_ptp_data(context,buf,BUF_SIZE);
-                        FIO_WriteFile(f, buf, BUF_SIZE);
-                        s -= BUF_SIZE;
-                    } else {
-                        recv_ptp_data(context,buf,s);
-                        FIO_WriteFile(f, buf, s);
-                        s = 0;
-                    }
+                    int n = ( s >= BUF_SIZE ) ? BUF_SIZE : s;
+                    recv_ptp_data(context,(char *) buf,n);
+                    /* a write error doesn't stop the data phase */
+                    if ( FIO_WriteFile(f, buf, n) != n )
+                        msg.id = PTP_RC_GeneralError;
+                    s -= n;
                 }
 
                 FIO_CloseFile(f);
 
                 fio_free(buf);
                 break;
+#endif
             }
 
+        /* camera -> host: the file named by the last TempData upload */
         case PTP_CHDK_DownloadFile:
             {
                 FILE *f;
-                int tmp,t,r;
+                int total, left, read_ok = 1;
                 uint32_t s;
-
-                bmp_printf(FONT_LARGE, 0, 0, "DL request");
 
                 if ( temp_data_kind != 1 )
                 {
-                    bmp_printf(FONT_LARGE, 0, 0, "DL kind err %d", temp_data_kind);
                     msg.id = PTP_RC_GeneralError;
                     break;
                 }
@@ -567,7 +686,6 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
                 char fn[101];
                 if (temp_data_extra > 100)
                 {
-                    bmp_printf(FONT_LARGE, 0, 0, "DL extra err %d", temp_data_extra);
                     msg.id = PTP_RC_GeneralError;
                     break;
                 }
@@ -580,12 +698,9 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
 
                 if( FIO_GetFileSize( fn, &s ) != 0 )
                 {
-                    bmp_printf(FONT_LARGE, 0, 0, "DL '%s' size err", fn);
                     msg.id = PTP_RC_GeneralError;
                     break;
                 }
-
-                bmp_printf(FONT_LARGE, 0, 0, "DL '%s' %db", fn, s);
 
                 f = FIO_OpenFile(fn, 0);
                 if ( f == NULL )
@@ -594,38 +709,91 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
                     break;
                 }
 
-                char *buf;
-                buf = (char *) fio_malloc(BUF_SIZE);
+                buf = (uint8_t *) fio_malloc(BUF_SIZE);
                 if ( buf == NULL )
                 {
+                    FIO_CloseFile(f);
                     msg.id = PTP_RC_GeneralError;
                     break;
                 }
-                tmp = s;
-                t = s;
-                while ( t > 0 && (r = FIO_ReadFile(f, buf, (t<BUF_SIZE) ? t : BUF_SIZE)) > 0 )
+
+                /* the first part announces s bytes: send all of them; if
+                 * the file reads short, the rest is zeros and the answer
+                 * an error */
+                total = s;
+                left = s;
+                while ( left > 0 )
                 {
-                    t -= r;
+                    int n = (left < BUF_SIZE) ? left : BUF_SIZE;
+                    int r = read_ok ? FIO_ReadFile(f, buf, n) : 0;
+                    if ( r <= 0 || r > n )
+                    {
+                        read_ok = 0;
+                        memset(buf, 0, n);
+                        r = n;
+                        msg.id = PTP_RC_GeneralError;
+                    }
                     // cannot use send_ptp_data here
-                    ptp_send_part(context,buf,r,tmp);
-                    tmp = 0;
+                    if ( ptp_send_part(context,buf,r,total) )
+                    {
+                        msg.id = PTP_RC_GeneralError;
+                        break;
+                    }
+                    total = 0;
+                    left -= r;
                 }
                 FIO_CloseFile(f);
                 fio_free(buf);
-                // XXX check that we actually read/send s bytes! (t == 0)
 
-                msg.param_count = 1;
-                msg.param[0] = s;
+                if ( msg.id == PTP_RC_OK )
+                {
+                    msg.param_count = 1;
+                    msg.param[0] = s;
+                }
 
                 break;
             }
             break;
 
+        /* No script engine. ExecuteScript and WriteScriptMsg always
+         * carry host data (the script, the message): take it, then answer
+         * as CHDK does without that support. */
         case PTP_CHDK_ExecuteScript:
-            bmp_printf(FONT_LARGE, 0, 0, "ExecuteScript: not implemented");
-            msleep(1000);
+            ptp_chdk_drop_data(context, context->get_data_size(context->handle));
+            msg.param_count = 0;
+            msg.id = PTP_RC_ParameterNotSupported;  /* language not supported */
             break;
 
+        case PTP_CHDK_WriteScriptMsg:
+            ptp_chdk_drop_data(context, context->get_data_size(context->handle));
+            msg.param_count = 1;
+            msg.param[0] = PTP_CHDK_S_MSGSTATUS_NOTRUN;
+            break;
+
+        case PTP_CHDK_ScriptSupport:    /* no PTP_CHDK_SCRIPT_SUPPORT_LUA */
+        case PTP_CHDK_ScriptStatus:     /* nothing running, no message */
+            msg.param_count = 1;
+            msg.param[0] = 0;
+            break;
+
+        /* camera -> host: no message (type NONE), with the 1 zero byte the
+         * protocol sends for an empty message */
+        case PTP_CHDK_ReadScriptMsg:
+            {
+                char zero = 0;
+                msg.param_count = 4;
+                msg.param[0] = PTP_CHDK_S_MSGTYPE_NONE;
+                msg.param[1] = 0;
+                msg.param[2] = 0;
+                msg.param[3] = 0;
+                if ( !send_ptp_data(context, &zero, 1) )
+                {
+                    msg.id = PTP_RC_GeneralError;
+                }
+            }
+            break;
+
+        /* every CHDK sub-op with host data is handled above */
         default:
             msg.id = PTP_RC_ParameterNotSupported;
             break;
