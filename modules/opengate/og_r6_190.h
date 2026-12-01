@@ -256,7 +256,10 @@ static const struct og_word og_ae_words[] =
  * 506 px @ 47). The open gate FaceYuv holds the centred 2886 of the 3648 rows shown (LCD
  * ~475 px @ 63): frames were drawn up to 15 px low at the bottom. The else branch now
  * makes the canvas (W, W - H/2 - 1): 640x360 -> 640x459 (frames within 3.5 px), 640x426
- * -> 640x426 as stock; EVF and touch AF use the same canvas (AF-AE.md 8). Page 0xE05D0000 */
+ * -> 640x426 as stock; EVF and touch AF use the same canvas (AF-AE.md 8). Page 0xE05D0000.
+ * Photo LV keeps the stock canvas with every stills aspect: the only writer of the FaceYuv
+ * size (E05D5854, via E0809510) takes it from E08094C0, which gives 640x426 for all photo
+ * LV aspect modes 0..11 (1:1, 4:3 and 16:9 are Canon's black belts over a 3:2 FaceYuv) */
 static const struct og_word og_canvas_words[] =
 {
     { 0xE05D8F4C, 0xF44FE004, 0x8002E004, 1, "OG AF/face canvas: strh r2,[r0]" },
