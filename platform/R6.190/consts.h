@@ -220,6 +220,20 @@ extern int lv_display_is_evf(void);     /* faceyuv.c: the EVF alone is on */
 #define LV_DISP_WIN_RECORDS       { 0x0, 0x4, 0xA, 0xE }
 #define LV_DISP_WIN_FRAME_RECORDS { 0x2, 0xC }
 
+/* FEATURE_ANAMORPHIC_PLAYBACK: the display aspect of Canon's playback
+ * image box. Graphics.c (photos, movies, review) gets the box of a layout
+ * and output from 0xE03FDBC6 / 0xE03FDBF2, which call
+ * PLAY_DISP_ASPECT_FUNC(output, box w, box h, &aspect w, &aspect h): the
+ * nearest of 3:2, 4:3, 16:9, 256:135, 1:1 (box h x 1.2 for output 9). Its
+ * only callers are those two; the aspect goes only to the graphics
+ * engine's SetDispAspect (0xE05BE16A, struct 0x13BA10 +4 / +8), read by
+ * the photo fit (IMP CalcPlayResize 0xE04A16B4) and copied into the movie
+ * player's output (MVP_SetPlayParam 0xE04ECF4A, fit 0xE04035B8). The
+ * first 8 bytes do not depend on their address, so the hook runs them
+ * itself and goes on in Canon's code (tweaks.c). Page 0xE03F0000. */
+#define PLAY_DISP_ASPECT_FUNC       0xE03FD4F4
+#define PLAY_DISP_ASPECT_FUNC_BYTES 0xF0, 0xB5, 0x09, 0x28, 0x85, 0xB0, 0x1D, 0x46 /* push {r4-r7,lr}; cmp r0,#9; sub sp,#0x14; mov r5,r3 */
+
 /* WRONG! */
 #define HALFSHUTTER_PRESSED         0
 
@@ -453,6 +467,21 @@ extern int winsys_bmp_dirty_bit_neg;
 // "RecMedia" byte at [[0x81E4]] + 0x1B0.
 #define MVR_REC_MEDIA_PTR 0x81E4
 #define MVR_REC_MEDIA_OFF 0x1B0
+
+// Canon's playback erase dialog (DlgPlayErase.c), for
+// FEATURE_ERASE_BOTH_CARDS (src/tweaks.c). State struct at 0x22610:
+// +0 the dialog, set by PlayErase_Start 0xE0555B80, 0 after
+// PlayErase_Stop 0xE05553FE; +8 where it was opened from (0: the image
+// is the player's current file, [0x13A338 + 0xDC], read by 0xE0739360;
+// 1: [0x16F4C + 8], read by 0xE0573128). The erase itself (0xE0555340)
+// passes that handle to FM_RemoveFile.
+// FileMgr object handles: bits 31-30 drive (1 = A: slot 1, 2 = B: slot 2),
+// 29-28 kind, 27-18 folder number, 17-4 file number, 3-0 file type
+// (encoder 0xE07B2224, decoder 0xE07B224C).
+#define PLAY_ERASE_DIALOG       0x22610
+#define PLAY_ERASE_FROM_OFF     8
+#define PLAY_CUR_FILE_HANDLE    (0x13A338 + 0xDC)
+#define PLAY_CUR_FILE_HANDLE_2  (0x16F4C + 8)
 
 // Canon's player rejects clips longer than 30 min ("Cannot playback
 // movie", no crash): reading a movie's info (mvpGetMovieInfoCBR 0xE04EC1AE

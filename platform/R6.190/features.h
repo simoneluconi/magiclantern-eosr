@@ -66,6 +66,9 @@
 // Display > Anamorphic: Canon's display resizer desqueezes the LV image
 // (CONFIG_LV_DISPLAY_WINDOW in internals.h); ML's overlays follow it.
 #define FEATURE_ANAMORPHIC_PREVIEW
+// Display > Anamorphic > Playback: the same squeeze for photos and movies
+// in Canon's playback (PLAY_DISP_ASPECT_FUNC in consts.h)
+#define FEATURE_ANAMORPHIC_PLAYBACK
 
 // Shoot > Motion Detect (not native on R6). Reads the FaceYuv image, so it
 // only detects in LV with the LCD or the EVF alone; takes pictures
@@ -87,6 +90,12 @@
 // back after the format, then the boot flags and a restart (src/debug.c).
 // Only for the card ML runs from. R6 values in consts.h / internals.h.
 #define CONFIG_RESTORE_AFTER_FORMAT
+
+// Prefs > Image review settings > Erase on both cards: a clip erased in
+// Canon's playback (single image erase) is also erased from the other
+// card, if the same file is there (Rec. to multiple). Canon's FileMgr does
+// the erase, so its catalog stays right. R6 values in consts.h.
+#define FEATURE_ERASE_BOTH_CARDS
 
 #undef CONFIG_CRASH_LOG
 #undef CONFIG_PROP_REQUEST_CHANGE

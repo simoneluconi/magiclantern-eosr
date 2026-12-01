@@ -67,6 +67,11 @@ THUMB_FN(0xe07b5afc,  _FIO_FindFirstEx)                   // Storage::Storage.c 
 THUMB_FN(0xe07b5c0c,  FIO_FindNextEx)                     // Storage::Storage.c NextEnt
 THUMB_FN(0xe07b5ccc,  FIO_FindClose)                      // Storage::Storage.c CloseEnt
 
+/** Canon's file manager (catalog-aware, by object handle) **/
+THUMB_FN(0xe099de28,  FM_RemoveFile)                      // FileMgr::FileMgr.c "RemoveFile"; (handle, cbr, ctx), async job; used by DlgPlayErase (0xE05553C0) and PTP DeleteObject (0xE067E5DC)
+THUMB_FN(0xe09a52c6,  FM_IsThereHandle)                   // FileMgr::FileMgr.c "IsThereHandle"; (handle), sync: catalog lock + _FC_IsThereHandle 0xE0354888, 0 = no such object
+THUMB_FN(0xe0777cc8,  FC_GetObjectPath)                   // FileComp::Catalog.c "GetObjPath"; (handle, char *path), sync: catalog lock + _FC_GetObjectPath 0xE03574F6 (path from the handle's type: 1 CRW, 2 JPG, 4 THM, 5 movie, 7 CRM, 8 HEIF; 0 = "FileType Not Found"); 0 = done, else 0x8211xxxx; 86 callers
+
 /** Debug messages **/
 THUMB_FN(0xe07da350,  DryosDebugMsg)                      // r0=class r1=level r2=format; e.g. "InitializeIntercom (%#x)" at 0xE0100AE4
 

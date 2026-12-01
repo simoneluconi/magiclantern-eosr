@@ -586,6 +586,249 @@ int handle_set_wheel_play(struct event * event)
 }
 #endif
 
+#ifdef FEATURE_ERASE_BOTH_CARDS
+// With two cards recording the same movie (Canon's Rec. to multiple), a
+// clip erased in Canon's playback is also erased from the other card.
+// Canon's erase dialog is watched (PLAY_ERASE_DIALOG): while it is open,
+// the file it would erase and its copy on the other card (same folder and
+// file number, same name, size and first bytes) are noted; once it closes,
+// if the file is gone, the copy is erased by Canon's file manager
+// (FM_RemoveFile), which keeps the card's catalog, file numbers and free
+// space right. Not covered: Canon's "Erase images" menu (several files).
+static CONFIG_INT("play.erase.both", erase_both_cards, 0);
+
+// Canon's FileMgr and catalog; handles: bits 31-30 drive (1 = A:, 2 = B:),
+// 27-18 folder number, 17-4 file number, 3-0 file type (see consts.h)
+extern int FM_RemoveFile(uint32_t handle, void (*cbr)(void * ctx, int progress, int result), void * ctx);
+extern int FM_IsThereHandle(uint32_t handle);               // 0: no such object
+// path of the file of that type (0 = done); no assert for a missing one
+extern int FC_GetObjectPath(uint32_t handle, char * path);
+#define FM_FAILED(x) ((x) & 1)
+#define FM_HANDLE_TYPE_MOVIE 5
+#define FM_HANDLE_FOLDER(h)  (((h) >> 18) & 0x3FF)
+#define FM_HANDLE_FILE(h)    (((h) >> 4) & 0x3FFF)
+
+#define ERASE_BOTH_HEAD 4096
+
+static struct semaphore * erase_both_sem = 0;
+static volatile int erase_both_result;
+
+// FileMgr's task: progress 100 = done, with the result
+static void erase_both_cbr(void * ctx, int progress, int result)
+{
+    if (progress != 100)
+        return;
+    erase_both_result = result;
+    give_semaphore(erase_both_sem);
+}
+
+static int erase_both_is_movie(const char * path)
+{
+    int n = strlen(path);
+    if (n < 4)
+        return 0;
+    const char * ext = path + n - 4;
+    return !strcmp(ext, ".MP4") || !strcmp(ext, ".MOV");
+}
+
+// the first bytes of a file (0 if it can't be read)
+static int erase_both_read_head(const char * path, void * buf)
+{
+    FILE * f = FIO_OpenFile(path, O_RDONLY);
+    if (!f)
+        return 0;
+    int n = FIO_ReadFile(f, buf, ERASE_BOTH_HEAD);
+    FIO_CloseFile(f);
+    return n == ERASE_BOTH_HEAD;
+}
+
+static struct {
+    uint32_t handle;                        // file in the erase dialog
+    uint32_t twin;                          // handle of the copy
+    char path[FIO_MAX_PATH_LENGTH];
+    char twin_path[FIO_MAX_PATH_LENGTH];
+    uint32_t size;                          // low 32 bits, as FIO_GetFileSize
+} erase_both;
+
+// The movie of that handle by searching the card: DCIM/nnnXXXXX/XXXXnnnn.MP4
+// (DCF names: folder number + 5 chars, 4 chars + file number). 0 = found.
+static int erase_both_scan(uint32_t h, char * path)
+{
+    char dir[FIO_MAX_PATH_LENGTH];
+    char want[8];
+    struct fio_file file;
+    int found = 0;
+
+    snprintf(dir, sizeof(dir), "%c:/DCIM/", 'A' + (int)(h >> 30) - 1);
+    snprintf(want, sizeof(want), "%03d", (int) FM_HANDLE_FOLDER(h));
+    struct fio_dirent * dirent = FIO_FindFirstEx(dir, &file);
+    if (IS_ERROR(dirent))
+        return 1;
+    do
+    {
+        if ((file.mode & ATTR_DIRECTORY) && strlen(file.name) == 8 && !strncmp(file.name, want, 3))
+        {
+            snprintf(dir + strlen(dir), sizeof(dir) - strlen(dir), "%s/", file.name);
+            found = 1;
+            break;
+        }
+    } while (FIO_FindNextEx(dirent, &file) == 0);
+    FIO_FindClose(dirent);
+    if (!found)
+        return 2;
+
+    found = 0;
+    snprintf(want, sizeof(want), "%04d", (int) FM_HANDLE_FILE(h));
+    dirent = FIO_FindFirstEx(dir, &file);
+    if (IS_ERROR(dirent))
+        return 3;
+    do
+    {
+        if (!(file.mode & ATTR_DIRECTORY) && strlen(file.name) == 12 &&
+            !strncmp(file.name + 4, want, 4) && erase_both_is_movie(file.name))
+        {
+            snprintf(path, FIO_MAX_PATH_LENGTH, "%s%s", dir, file.name);
+            found = 1;
+            break;
+        }
+    } while (FIO_FindNextEx(dirent, &file) == 0);
+    FIO_FindClose(dirent);
+    return found ? 0 : 4;
+}
+
+// The movie file of a playback handle: Canon's catalog first (with the
+// movie file type: the player's handle may carry another one), else a
+// search of the card. 0 = found.
+static int erase_both_path(uint32_t h, char * path)
+{
+    path[0] = 0;
+    int err = FC_GetObjectPath((h & ~0xF) | FM_HANDLE_TYPE_MOVIE, path);
+    path[FIO_MAX_PATH_LENGTH - 1] = 0;
+    if (err == 0 && path[0] == 'A' + (int)(h >> 30) - 1 && path[1] == ':')
+        return 0;
+    return erase_both_scan(h, path);
+}
+
+// While Canon's erase dialog is open: is there a copy of its file on the
+// other card? 0 = yes, noted in erase_both; else why not
+static const char * erase_both_find_twin(void)
+{
+    uint32_t h = MEM(MEM(PLAY_ERASE_DIALOG + PLAY_ERASE_FROM_OFF) ? PLAY_CUR_FILE_HANDLE_2 : PLAY_CUR_FILE_HANDLE);
+    uint32_t drive = h >> 30;
+    erase_both.handle = h;
+    erase_both.twin = 0;
+    char * p = erase_both.path;
+    char * t = erase_both.twin_path;
+    p[0] = t[0] = 0;
+    if (drive != 1 && drive != 2)
+        return "no file";
+    erase_both.twin = (h & 0x3FFFFFFF) | ((3 - drive) << 30);
+
+    if (!FM_IsThereHandle(h))
+        return "no file";
+    if (!FM_IsThereHandle(erase_both.twin))
+        return "no copy";
+
+    if (erase_both_path(h, p) || erase_both_path(erase_both.twin, t))
+        return "no path";
+
+    // same name on the other drive, and a movie
+    if (p[1] != ':' || t[1] != ':' || p[0] == t[0] || strcmp(p + 1, t + 1))
+        return "other name";
+    if (!erase_both_is_movie(p))
+        return "not a movie";
+
+    uint32_t size = 0, twin_size = 0;
+    if (FIO_GetFileSize(p, &size) || FIO_GetFileSize(t, &twin_size) || size != twin_size)
+        return "other size";
+    erase_both.size = size;
+
+    void * a = fio_malloc(2 * ERASE_BOTH_HEAD);
+    if (!a)
+        return "no memory";
+    void * b = (uint8_t *) a + ERASE_BOTH_HEAD;
+    int same = erase_both_read_head(p, a) && erase_both_read_head(t, b) && !memcmp(a, b, ERASE_BOTH_HEAD);
+    fio_free(a);
+    return same ? 0 : "other data";
+}
+
+static void erase_both_erase_twin(void)
+{
+    // the copy must still be the one checked
+    uint32_t size = 0;
+    int card = erase_both.twin_path[0] == 'A' ? 1 : 2;
+    if (FIO_GetFileSize(erase_both.twin_path, &size) || size != erase_both.size)
+    {
+        NotifyBox(4000, "Card %d copy kept (changed)", card);
+        return;
+    }
+
+    if (!erase_both_sem)
+        erase_both_sem = create_named_semaphore("erase_both", 0);
+    erase_both_result = -1;
+    // the handle as Canon's dialog passed it, on the other drive
+    int err = FM_RemoveFile(erase_both.twin, erase_both_cbr, 0);
+    if (!FM_FAILED(err))
+        err = take_semaphore(erase_both_sem, 10000) == 0 ? erase_both_result : -1;
+    if (!is_file(erase_both.twin_path))
+        NotifyBox(2000, "Also erased from card %d", card);
+    else
+        NotifyBox(4000, "Card %d copy kept (%x)", card, err);
+}
+
+// tweak_task, every 50 ms with the display on
+static void erase_both_step(void)
+{
+    // 0 idle, 1 dialog just opened, 2 copy found, 3 dialog closed: wait
+    // for the file to go, 4 no copy: wait for the dialog to close
+    static int state = 0;
+    static int wait = 0;
+    int dialog = MEM(PLAY_ERASE_DIALOG) != 0;
+
+    switch (state)
+    {
+        case 0:
+            if (dialog && erase_both_cards && !RECORDING)
+                state = 1;
+            break;
+        case 1:
+            // a step later: PlayErase_Start sets +8 after the dialog
+            if (!dialog)
+                state = 0;
+            else
+            {
+                // no copy: nothing to say, Canon erases as usual
+                const char * why = erase_both_find_twin();
+                state = why ? 4 : 2;
+            }
+            break;
+        case 2:
+            if (!dialog)
+            {
+                state = 3;
+                wait = 100;
+            }
+            break;
+        case 3:
+            if (!is_file(erase_both.path))
+            {
+                erase_both_erase_twin();
+                state = 0;
+            }
+            else if (--wait <= 0 || dialog)
+            {
+                // cancelled (or protected): keep the copy
+                state = dialog ? 1 : 0;
+            }
+            break;
+        case 4:
+            if (!dialog)
+                state = 0;
+            break;
+    }
+}
+#endif
+
 static CONFIG_INT("play.lv.button", play_lv_action, 0);
 
 #ifdef FEATURE_LV_BUTTON_RATE
@@ -963,6 +1206,9 @@ static void play_zoom_center_pos_update()
 #if defined(FEATURE_ANAMORPHIC_PREVIEW) && defined(CONFIG_LV_DISPLAY_WINDOW)
 static void lv_win_step(void);
 #endif
+#ifdef FEATURE_ANAMORPHIC_PLAYBACK
+static void play_asp_step(void);
+#endif
 
 static void
 tweak_task( void* unused)
@@ -983,8 +1229,16 @@ tweak_task( void* unused)
         extern void movtweak_step();
         movtweak_step();
 
+        #ifdef FEATURE_ERASE_BOTH_CARDS
+        erase_both_step();
+        #endif
+
         #if defined(FEATURE_ANAMORPHIC_PREVIEW) && defined(CONFIG_LV_DISPLAY_WINDOW)
         lv_win_step();
+        #endif
+
+        #ifdef FEATURE_ANAMORPHIC_PLAYBACK
+        play_asp_step();
         #endif
 
         #ifdef FEATURE_ZOOM_TRICK_5D3 // not reliable
@@ -3419,6 +3673,100 @@ static MENU_SELECT_FUNC(anamorphic_preview_toggle)
 }
 #endif /* CONFIG_LV_DISPLAY_WINDOW */
 
+#ifdef FEATURE_ANAMORPHIC_PLAYBACK
+/* Desqueeze in Canon's playback (photos, movies, image review; LCD, EVF,
+ * HDMI). Canon's playback fits the decoded image into the box of the
+ * screen with the box's display aspect, which comes from one function
+ * (PLAY_DISP_ASPECT_FUNC, consts.h). The hook runs Canon's function and
+ * divides that aspect by the squeeze: the fit then makes the image wider
+ * than its pixels by the same ratio (full width, a lower band), with
+ * nothing else changed (no VRAM, window or buffer size). Installed once,
+ * outside playback; with the feature OFF it gives Canon's values back. */
+#ifndef PLAY_DISP_ASPECT_FUNC
+#error FEATURE_ANAMORPHIC_PLAYBACK requires PLAY_DISP_ASPECT_FUNC and PLAY_DISP_ASPECT_FUNC_BYTES
+#endif
+#include "patch.h"
+
+static CONFIG_INT("anamorphic.play", anamorphic_play, 1);
+
+#define PLAY_ASP_STR_(...) #__VA_ARGS__
+#define PLAY_ASP_STR(...) PLAY_ASP_STR_(__VA_ARGS__)
+
+/* Canon's function: its first 8 bytes (they do not depend on their
+ * address), then a jump to the rest of it */
+extern void play_asp_canon(int output, int w, int h, int * asp_w, int * asp_h);
+asm(
+    ".pushsection .text\n"
+    ".syntax unified\n"
+    ".thumb\n"
+    ".align 2\n"
+    ".global play_asp_canon\n"
+    ".type play_asp_canon, %function\n"
+    ".thumb_func\n"
+    "play_asp_canon:\n"
+    "    .byte " PLAY_ASP_STR(PLAY_DISP_ASPECT_FUNC_BYTES) "\n"
+    "    ldr.w   pc, [pc, #0]\n"            /* at +8, word aligned: the literal follows */
+    "    .word   " PLAY_ASP_STR(PLAY_DISP_ASPECT_FUNC) " + 8 + 1\n"
+    ".size play_asp_canon, . - play_asp_canon\n"
+    ".popsection\n"
+);
+
+static int play_asp_gcd(int a, int b)
+{
+    while (b) { int t = a % b; a = b; b = t; }
+    return a;
+}
+
+static void __attribute__((used)) play_asp_hook(int output, int w, int h, int * asp_w, int * asp_h)
+{
+    play_asp_canon(output, w, h, asp_w, asp_h);
+    int idx = anamorphic_preview;
+    if (!anamorphic_play || idx < 1 || idx > 7) return;
+    int a = *asp_w * anamorphic_ratio_den[idx - 1];
+    int b = *asp_h * anamorphic_ratio_num[idx - 1];
+    if (a <= 0 || b <= 0) return;
+    int g = play_asp_gcd(a, b);
+    *asp_w = a / g;
+    *asp_h = b / g;
+}
+
+static int play_asp_state;      /* 0 not yet, 1 installed, -1 refused */
+
+/* tweak_task: install the hook the first time the feature is wanted,
+ * outside playback (Canon's graphics are not running then) */
+static void play_asp_step(void)
+{
+    if (play_asp_state || !anamorphic_play || !anamorphic_preview) return;
+    if (PLAY_MODE || RECORDING) return;
+
+    static const uint8_t canon_code[8] = { PLAY_DISP_ASPECT_FUNC_BYTES };
+    struct function_hook_patch hook = {
+        .patch_addr = PLAY_DISP_ASPECT_FUNC,
+        .target_function_addr = (uint32_t) play_asp_hook,
+        .description = "Anamorphic: playback aspect",
+    };
+    memcpy(hook.orig_content, canon_code, sizeof(canon_code));
+    static uint8_t hook_code[8];
+    struct patch p;
+    convert_f_patch_to_patch(&hook, &p, hook_code);
+    int err = 0;
+    #ifdef CONFIG_MMU_RUNTIME_PAGES_MAX
+    err = mmu_reserve_pages_for_patches(&p, 1);
+    #endif
+    if (!err) err = apply_patches(&p, 1);
+    play_asp_state = err ? -1 : 1;
+    printf("[anamorphic] playback hook: %s (%d)\n", err ? "refused" : "on", err);
+}
+
+static MENU_UPDATE_FUNC(anamorphic_play_display)
+{
+    if (!anamorphic_preview)
+        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Choose the squeeze in Anamorphic first.");
+    else if (play_asp_state < 0)
+        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Canon's playback code is not the expected one.");
+}
+#endif /* FEATURE_ANAMORPHIC_PLAYBACK */
+
 #endif /* FEATURE_ANAMORPHIC_PREVIEW */
 
 #ifdef FEATURE_DEFISHING_PREVIEW
@@ -4061,6 +4409,19 @@ static struct menu_entry display_menus[] = {
         .help = "Stretches LiveView image vertically, for anamorphic lenses.",
         .depends_on = DEP_LIVEVIEW | DEP_GLOBAL_DRAW,
         #endif
+        #ifdef FEATURE_ANAMORPHIC_PLAYBACK
+        .children =  (struct menu_entry[]) {
+            {
+                .name = "Playback",
+                .priv = &anamorphic_play,
+                .max = 1,
+                .update = anamorphic_play_display,
+                .help = "The same desqueeze for photos and movies in playback.",
+                .help2 = "The files are not changed.",
+            },
+            MENU_EOL
+        },
+        #endif
 /*
         .children =  (struct menu_entry[]) {
             {
@@ -4206,13 +4567,15 @@ static struct menu_entry display_menus[] = {
 
 #ifndef CONFIG_5DC
 static struct menu_entry play_menus[] = {
-    #if defined(FEATURE_SET_MAINDIAL) || defined(FEATURE_IMAGE_REVIEW_PLAY) || defined(FEATURE_QUICK_ZOOM) || defined(FEATURE_REMEMBER_LAST_ZOOM_POS_5D3) || defined(FEATURE_LV_BUTTON_PROTECT) || defined(FEATURE_LV_BUTTON_RATE) || defined(FEATURE_QUICK_ERASE)
+    #if defined(FEATURE_SET_MAINDIAL) || defined(FEATURE_IMAGE_REVIEW_PLAY) || defined(FEATURE_QUICK_ZOOM) || defined(FEATURE_REMEMBER_LAST_ZOOM_POS_5D3) || defined(FEATURE_LV_BUTTON_PROTECT) || defined(FEATURE_LV_BUTTON_RATE) || defined(FEATURE_QUICK_ERASE) || defined(FEATURE_ERASE_BOTH_CARDS)
     {
         .name = "Image review settings",
         .select = menu_open_submenu,
         .submenu_width = 715,
         .help = "Options for PLAY (image review) mode.",
+        #ifndef FEATURE_ERASE_BOTH_CARDS // also for movies
         .depends_on = DEP_PHOTO_MODE,
+        #endif
         .children =  (struct menu_entry[]) {
             #ifdef FEATURE_SET_MAINDIAL
             {
@@ -4316,6 +4679,15 @@ static struct menu_entry play_menus[] = {
                 .choices = (const char *[]) {"OFF", "SET+Erase"},
                 .help = "Delete files quickly with SET+Erase (be careful!!!)",
                 #endif
+            },
+            #endif
+            #ifdef FEATURE_ERASE_BOTH_CARDS
+            {
+                .name = "Erase on both cards",
+                .priv = &erase_both_cards,
+                .max = 1,
+                .help = "Erasing a clip in playback also erases its copy on the other card.",
+                .help2 = "Copies from Rec. to multiple: same name, size and start. One clip at a time.",
             },
             #endif
             MENU_EOL,
