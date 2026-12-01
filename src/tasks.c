@@ -479,3 +479,87 @@ int CheckBmpReleaseRecursiveLock(void* lock)
     return r;
 }
 #endif
+
+/* DryOS system memory and task slots, to check a task_create() before Canon
+ * asserts on it (KerTask.c on R6 1.9.0 asserts when the create fails). */
+
+/* the default when a camera has no GetSysMemInfo stub */
+static int sysmem_info_missing(struct dryos_sysmem_info * info)
+{
+    return -1;
+}
+extern int GetSysMemInfo(struct dryos_sysmem_info * info) __attribute__((weak, alias("sysmem_info_missing")));
+
+int sysmem_get_info(struct dryos_sysmem_info * info)
+{
+    memset(info, 0, sizeof(*info));
+    return GetSysMemInfo(info) == 0 ? 0 : -1;
+}
+
+int task_count()
+{
+#ifdef CONFIG_VXWORKS
+    return -1;
+#else
+    extern unsigned int task_max __attribute__((weak));
+    if (!&task_max)
+    {
+        return -1;
+    }
+
+    /* get_task_info_by_id() needs first_task on some cams (D678 overrides);
+     * init.c sets it in ml_init, after the first task_create calls */
+    if (!first_task)
+    {
+        return -1;
+    }
+
+    int n = 0;
+    struct task_attr_str task_attr;
+    for (int id = 1; id <= (int) task_max; id++)
+    {
+        if (get_task_info_by_id(1, id, &task_attr) == 0)
+        {
+            n++;
+        }
+    }
+    return n;
+#endif
+}
+
+/* left free for Canon after ML's new task: system memory (in one block), task slots */
+#ifndef CONFIG_TASK_SYSMEM_RESERVE
+#define CONFIG_TASK_SYSMEM_RESERVE 0x8000
+#endif
+#ifndef CONFIG_TASK_SLOTS_RESERVE
+#define CONFIG_TASK_SLOTS_RESERVE 4
+#endif
+
+int task_create_fits(uint32_t stack_size)
+{
+    /* The reserves apply once ML has started: the tasks ML starts at boot
+     * always got their stacks, keep it that way. */
+    extern int ml_started;
+    uint32_t sysmem_reserve = ml_started ? CONFIG_TASK_SYSMEM_RESERVE : 0;
+    int slots_reserve = ml_started ? CONFIG_TASK_SLOTS_RESERVE : 0;
+
+    /* 0 = DryOS default stack (not known here; small); 0x40: block header and alignment */
+    uint32_t need = (stack_size ? stack_size : 0x1000) + 0x40 + sysmem_reserve;
+
+    struct dryos_sysmem_info info;
+    if (sysmem_get_info(&info) == 0 && info.free_block_max < need)
+    {
+        return 0;
+    }
+
+#ifndef CONFIG_VXWORKS
+    extern unsigned int task_max __attribute__((weak));
+    int n = task_count();
+    if (n >= 0 && n + 1 + slots_reserve > (int) task_max)
+    {
+        return 0;
+    }
+#endif
+
+    return 1;
+}

@@ -39,6 +39,7 @@
 #include "debug.h"
 #include "lvinfo.h"
 #include "powersave.h"
+#include "tasks.h"
 
 #define CONFIG_MENU_ICONS
 //~ #define CONFIG_MENU_DIM_HACKS
@@ -7223,9 +7224,18 @@ void run_in_separate_task(void* routine, int argument)
     if (!routine) return;
     
     struct cbr * cbr = malloc(sizeof(struct cbr));
+    if (!cbr) return;
     cbr->user_routine = routine;
     cbr->argument = argument;
-    task_create("run_test", 0x1a, 0x8000, task_without_powersave, cbr);
+
+    /* task_create returns (task id << 1) on success, an odd error code otherwise */
+    if (task_create("run_test", 0x1a, 0x8000, task_without_powersave, cbr) & 1)
+    {
+        free(cbr);
+        struct dryos_sysmem_info info;
+        sysmem_get_info(&info);
+        NotifyBox(5000, "Cannot start: %dK system memory free", info.free / 1024);
+    }
 }
 
 /* fixme: may be slow on large menus */

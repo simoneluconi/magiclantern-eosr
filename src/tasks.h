@@ -393,4 +393,30 @@ const char *get_current_task_name();
 /* to refactor with CBR */
 void task_update_loads(); // called every second from clock_task
 
+/* DryOS system memory (task stacks, among other things),
+ * as filled by Canon's GetSysMemInfo (printed by sysmem_info) */
+struct dryos_sysmem_info
+{
+    uint32_t start;
+    uint32_t end;
+    uint32_t total;
+    uint32_t allocated;
+    uint32_t allocated_peak;
+    uint32_t allocated_count;
+    uint32_t free;
+    uint32_t free_block_max;
+    uint32_t free_block_count;
+    uint32_t unused;
+};
+
+/* returns 0 on success, -1 if this camera has no GetSysMemInfo stub */
+int sysmem_get_info(struct dryos_sysmem_info * info);
+
+/* number of DryOS tasks, -1 if unknown */
+int task_count();
+
+/* Would a new task with this stack fit, leaving room for Canon's own tasks?
+ * 1 = yes or unknown, 0 = no (a failed create is an assert in Canon's code). */
+int task_create_fits(uint32_t stack_size);
+
 #endif

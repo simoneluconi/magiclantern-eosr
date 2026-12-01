@@ -94,6 +94,7 @@ THUMB_FN(0xe07b2ef8,  res_memshow)                        // DIGIX X replacement
 THUMB_FN(0xe02edfbc,  memmap_info)                        // Exception vector, DRYOS system memory etc
 THUMB_FN(0xe0327abc,  malloc_info)                        // Malloc Information
 THUMB_FN(0xe0327b54,  sysmem_info)                        // System Memory Information
+THUMB_FN(0xe0277758,  GetSysMemInfo)                      // fills the 10 words sysmem_info prints (start, end, total, allocated, peak, count, free, max free block, free blocks); heap 0xFCF24, the one task stacks come from (0xE0166BC0); -1 in an interrupt
 
 /** Misc **/
 THUMB_FN(0xe07c3318,  uart_printf)                        // in init task, prints "%s READY\n" (0xE010075C)

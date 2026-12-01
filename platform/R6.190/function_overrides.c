@@ -28,6 +28,9 @@
 #include <consts.h>
 #include <lens.h>
 #include <edmac.h>
+#include <tasks.h>
+
+extern unsigned int task_max;
 
 
 extern int uart_printf(const char * fmt, ...);
@@ -229,6 +232,12 @@ unsigned int UnLockEngineResources(struct LockEntry *lockEntry)
 extern uint32_t _task_create(const char *name, uint32_t priority, uint32_t stack_size,
                              void *entry, void *arg);
 
+/* When the DryOS create fails (no system memory block for the stack, or no
+ * free task slot), Canon's _task_create asserts (SystemIF::KerTask.c:209,
+ * seen on camera from run_in_separate_task in PLAY mode). So check first
+ * (src/tasks.c) and return Canon's own "create failed" code (5, odd) instead. */
+#define TASK_CREATE_FAILED 5
+
 uint32_t task_create(const char *name, uint32_t priority, uint32_t stack_size,
                      void *entry, void *arg)
 {
@@ -236,6 +245,14 @@ uint32_t task_create(const char *name, uint32_t priority, uint32_t stack_size,
     {
         DryosDebugMsg(0, 15, "task_create(%s): stack 0x%x -> 0x%x", name, stack_size, TASK_STACK_MAX);
         stack_size = TASK_STACK_MAX;
+    }
+    if (!task_create_fits(stack_size))
+    {
+        struct dryos_sysmem_info info;
+        sysmem_get_info(&info);
+        DryosDebugMsg(0, 15, "task_create(%s): no room, stack 0x%x, sysmem free %d max %d, tasks %d/%d",
+                      name, stack_size, info.free, info.free_block_max, task_count(), task_max);
+        return TASK_CREATE_FAILED;
     }
     return _task_create(name, priority, stack_size, entry, arg);
 }
