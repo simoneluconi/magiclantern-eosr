@@ -96,7 +96,14 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - Canon's display does the stretch itself, and ML's overlays follow the desqueezed image.
 - The change shows when the ML menu closes. A change made while recording applies after the clip.
 - With open gate 4:3 the 4:3 frame is shown desqueezed too.
-- Only the preview changes: pictures, movies and playback stay as recorded. HDMI is not desqueezed.
+- **Anamorphic > Playback** (ON by default): photos and movies are desqueezed in playback too, with the same squeeze.
+- Only what you see changes: the files stay as recorded. The LiveView on HDMI is not desqueezed.
+
+### Prefs > Image review settings > Erase on both cards
+
+- With Canon's *Rec. to multiple*, each clip is on both cards. Turn this on, and erasing a clip in playback erases its copy on the other card too: "Also erased from card 2".
+- The copy goes only if it is the same clip (same name, size and start). A protected copy is kept.
+- One clip at a time: Canon's *Erase images* menu (select, all) still erases on one card.
 
 ### Display > Red display and colour schemes
 
@@ -120,6 +127,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - Choose it, close the menu and wait for the countdown and the beep. A 720x480 `VRAMn.BMP` is saved in the card root.
 - It contains ML's graphics (menu, bars, overlays) and, in LiveView, the LiveView image at ML's lower resolution (in movie mode the 16:9 image, with black bands).
 - Canon's own graphics are not in the file.
+- If it can't be saved, a message says why (memory or card) and no empty file is left.
 
 ## Settings
 
