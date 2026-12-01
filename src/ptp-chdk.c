@@ -213,7 +213,7 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
         /* camera -> host: length bytes from address */
         case PTP_CHDK_GetMemory:
             {
-                if ( length == 0 )
+                if ( length == 0 || length > 0x7FFFFFFF )
                 {
                     msg.id = PTP_RC_GeneralError;
                     break;
@@ -696,7 +696,8 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
                 fio_free(temp_data.str);
                 temp_data_kind = 0;
 
-                if( FIO_GetFileSize( fn, &s ) != 0 )
+                /* sizes are sent as int: 2 GiB or more can't be */
+                if( FIO_GetFileSize( fn, &s ) != 0 || s > 0x7FFFFFFF )
                 {
                     msg.id = PTP_RC_GeneralError;
                     break;

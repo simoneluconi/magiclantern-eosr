@@ -793,10 +793,13 @@ static int erase_both_folder_there(void)
 {
     char dir[FIO_MAX_PATH_LENGTH];
     snprintf(dir, sizeof(dir), "%s", erase_both.path);
-    char * slash = strrchr(dir, '/');
-    if (!slash || slash == dir)
+    int slash = -1;
+    for (int i = 0; dir[i]; i++)
+        if (dir[i] == '/')
+            slash = i;
+    if (slash <= 0)
         return 0;
-    *slash = 0;
+    dir[slash] = 0;
     return is_dir(dir);
 }
 
@@ -3763,7 +3766,8 @@ static int play_asp_state;      /* 0 not yet, 1 installed, -1 refused */
 static void play_asp_step(void)
 {
     if (play_asp_state || !anamorphic_play || !anamorphic_preview) return;
-    if (PLAY_MODE || RECORDING) return;
+    /* not in playback, image review or a Canon dialog over them */
+    if (PLAY_OR_QR_MODE || RECORDING || gui_state != GUISTATE_IDLE) return;
 
     static const uint8_t canon_code[8] = { PLAY_DISP_ASPECT_FUNC_BYTES };
     struct function_hook_patch hook = {
