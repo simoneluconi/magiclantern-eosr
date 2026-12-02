@@ -23,4 +23,4 @@ Open gate 4K, 24.00p, ALL-I
 
     \helplabel{Open gate 4K}\helplabel{24.00p}\helplabel{ALL-I}
 
-From the modules **opengate** (whole sensor height: 4096x2736 in 3:2, 3840x2880 in 4:3), **fps24** (true 24.00p in 4K UHD) and **alli** (Canon's ALL-I up to 30p; V90 card for 4K). Open gate is used alone.
+Modules: **opengate**, the whole sensor in 3:2 or 4:3; **fps24**, true 24.00p; **alli**, Canon's ALL-I.
