@@ -4,12 +4,17 @@ Movie
 MOV/MP4 time limit
 ``````````````````
 
-Longest clip, up to **1:59:59** up to 30p. 50/60p goes up to 59:59, high frame rate up to 29:59. Heat can still stop a clip earlier. Trim long clips on a computer.
+Up to **1:59:59** up to 30p, 59:59 at 50/60p, 29:59 at 100/120p.
 
 Heat timer
 ``````````
 
-**2x / 3x / 4x** slow down Canon's 4K overheat timer. The temperature sensors still stop the camera.
+**2x / 3x / 4x** slow down Canon's 4K heat timer; the sensors still protect.
+
+REC with HDMI + screen
+``````````````````````
+
+Record with the image on the screen and an HDMI monitor at once.
 
 Open gate 4K, 24.00p, ALL-I
 ```````````````````````````
@@ -18,4 +23,4 @@ Open gate 4K, 24.00p, ALL-I
 
     \helplabel{Open gate 4K}\helplabel{24.00p}\helplabel{ALL-I}
 
-From the modules **opengate** (the whole sensor height: 4096x2736 in 3:2, or 3840x2880 in 4:3 for anamorphic lenses), **fps24** (true 24.00p in 4K UHD) and **alli** (Canon's ALL-I up to 30p; V90 card for 4K). Open gate is used alone.
+From the modules **opengate** (whole sensor height: 4096x2736 in 3:2, 3840x2880 in 4:3), **fps24** (true 24.00p in 4K UHD) and **alli** (Canon's ALL-I up to 30p; V90 card for 4K). Open gate is used alone.

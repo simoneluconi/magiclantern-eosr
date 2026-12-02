@@ -22,6 +22,7 @@ fork brings it to the R6, with extra video features.
 | ✂️ | **ALL-I** | Canon's own **For editing (ALL-I)**, hidden on the R6, now in Movie rec. quality: 4K UHD and FHD up to 30p, also in Canon Log. 4K is 470 Mbps, use a V90 card. |
 | ⏱️ | **Clips&nbsp;up&nbsp;to&nbsp;1:59:59** | Record for two hours in one clip up to 30p, and play it back on the camera. 50/60p up to 59:59, high frame rate (100/120p) up to 29:59. |
 | 🌡️ | **Heat&nbsp;timer** | **2x, 3x or 4x**: slows Canon's time-based 4K limit. The real temperature sensors still protect the camera. |
+| 🖥️ | **REC&nbsp;with&nbsp;HDMI&nbsp;+&nbsp;screen** | Record to the card with the image on the camera screen and an HDMI monitor at once. |
 | 💾 | **Format,&nbsp;keep&nbsp;ML** | Format the card from Canon's menu and ML is put back for you ("Format card, keep ML"). |
 | 🗑️ | **Erase&nbsp;on&nbsp;both&nbsp;cards** | Recording to both cards? Erase a clip in playback and its copy on the other card goes too. |
 | 🖼️ | **Cropmarks** | Framing guides on the LiveView, including your own bitmaps. |

@@ -42,6 +42,12 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - The real temperature sensors are not touched: the camera still warns, stops and shuts down on temperature. See [OVERHEAT.md](OVERHEAT.md).
 - Can't be changed while recording.
 
+### Movie > REC with HDMI + screen
+
+- With Canon's HDMI display set to **camera + external monitor**, the image is on both screens. Turn this on to record to the card that way too, 4K 50p included.
+- An external recorder still starts too if Canon's HDMI REC command is on.
+- Unplugging HDMI stops the clip, which is saved normally.
+
 ### Movie > Open gate 4K and 24.00p
 
 - From the modules **opengate** (the whole sensor height: 4096x2736 in 3:2, or 3840x2880 in 4:3 for anamorphic lenses; 25p, 29.97p, 23.98p) and **fps24** (true 24.00p in 4K UHD). Load them in the **Modules** tab, then turn the entry on in the Movie menu. One at a time.
