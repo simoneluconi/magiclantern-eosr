@@ -369,10 +369,33 @@ void mov_time_limit_step(void);
 static CONFIG_INT("movie.hdmi_dual_rec", hdmi_dual_rec, 0);
 static int hdmi_dual_rec_applied = 0;
 
+#ifdef HDMI_DUAL_REC_NOTICE_FLAG
+// With the option ON, Canon's "cannot record to card" notice is wrong, so mark
+// it as already shown. With the option OFF, Canon's own value comes back.
+static void hdmi_dual_rec_update_notice(void)
+{
+    static int saved = -1;
+    if (hdmi_dual_rec)
+    {
+        if (saved < 0)
+            saved = MEM(HDMI_DUAL_REC_NOTICE_FLAG);
+        MEM(HDMI_DUAL_REC_NOTICE_FLAG) = 0;
+    }
+    else if (saved >= 0)
+    {
+        MEM(HDMI_DUAL_REC_NOTICE_FLAG) = saved;
+        saved = -1;
+    }
+}
+#endif
+
 static void hdmi_dual_rec_update_patches(void)
 {
     static const struct { uint32_t addr, old_value, new_value, is_instruction; }
         p[] = HDMI_DUAL_REC_PATCHES;
+#ifdef HDMI_DUAL_REC_NOTICE_FLAG
+    hdmi_dual_rec_update_notice();
+#endif
     if (hdmi_dual_rec == hdmi_dual_rec_applied || RECORDING)
         return;
     for (int i = 0; i < COUNT(p); i++)

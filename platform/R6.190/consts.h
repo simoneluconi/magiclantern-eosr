@@ -544,6 +544,11 @@ extern int winsys_bmp_dirty_bit_neg;
     { 0xE0BD2A88, 0xD1032801, 0xE0032801, 1 }, /* cmp r0,#1; bne -> cmp r0,#1; b */ \
 }
 #define HDMI_DUAL_OUTPUT_ACTIVE() (((int (*)(void)) 0xE07AE3BD)() == 1) /* PROP_DUAL_OUTPUT, Thumb */
+// Canon's once-per-boot notice "Cannot record to card when display is set to
+// [camera+monitor] while connected via HDMI" (MainGuide entry 19, checker
+// 0xE07598D8) shows while this word is 1 and PROP_DUAL_OUTPUT is 1, then
+// Canon sets it to 0 (setter 0xE079BB26: [0x8F00]+0x5C). Initial value 1.
+#define HDMI_DUAL_REC_NOTICE_FLAG 0x8F5C
 
 // Display layers per output (CONFIG_DISP_LAYERS, DISP_Layer* in stubs.S): a requester id
 // asks a layer off on one output; Canon's ids seen: 5, 6, 0x3B, 0x200 (HDMI alone: every
