@@ -641,12 +641,20 @@ struct og_geometry
     uint16_t hout;              /* develop output width; the store keeps the centre 4096 */
     uint16_t vmargin;           /* develop rows above / below the stored frame */
 };
+/* Develop input bands 1448 / 2200: the small band first (research BUFA-DRAM.md 6). Each pipe
+ * reads a band once per H strip (2 strips), and the develop input chases the raw writer
+ * (MvRawPro A row 0). The first strip of band 0 follows the writer; the second re-reads band 0
+ * at full speed, then the first strip of band 1 catches up with the writer, both on DRAM
+ * channel 4 with the raw write. With 2200 / 1448 that ran until ~VD + 21.7 ms (HEAD line ~1010,
+ * the BUF_A window); with 1448 / 2200 it ends at ~14.8 ms (line ~695), and the readout tail sees
+ * only the chased reads. The swap mirrors every band field of the tested 2200 / 1448 set
+ * (pyramid rows 185 / 279, total 464; output bands 1144 / 1738 and 1086 / 1650) */
 /* 3:2: the whole 5472x3648 to 4096x2736 */
-static const struct og_geometry og_geo32 = { 3648, 2736, 2200, 1448, 2886, 2160, 1504, 1382, 4096, 0 };
+static const struct og_geometry og_geo32 = { 3648, 2736, 1448, 2200, 2886, 2160, 1504, 1382, 4096, 0 };
 /* 4:3: 5472x3648 to 4320x2882 (1.2667 both ways), the store 4096x2880 at x 112 (112 + 2048 =
  * 4320 / 2, the tile split on the develop pipe boundary) from row 1: with the offset table, a
  * store from row 0 took a constant light-blue row from above the frame (6L0A8859) */
-static const struct og_geometry og_geo43 = { 3648, 2880, 2200, 1448, 2886, 2160, 1504, 1382, 4320, 1 };
+static const struct og_geometry og_geo43 = { 3648, 2880, 1448, 2200, 2886, 2160, 1504, 1382, 4320, 1 };
 static uint32_t og_post_ofs[3];     /* 4:3: MvPostDevelop offset table, format of E1CA7A4C */
 
 /* ------------------------------------------------------------------------
