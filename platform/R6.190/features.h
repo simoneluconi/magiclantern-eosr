@@ -43,6 +43,10 @@
 // not open while recording anyway.
 #define FEATURE_OVERRIDE_MOVIE_30_MIN_LIMIT
 
+// Movie menu: REC to the card also with Canon's HDMI display "camera +
+// external monitor" (HDMI_DUAL_REC_PATCHES in consts.h). Opt-in, saved.
+#define FEATURE_HDMI_DUAL_REC
+
 // ML's LV overlays, with Canon's FaceYuv as the LV image (CONFIG_FACEYUV_LV).
 // They draw only while get_global_draw() allows it: in LV, in Canon's
 // LV_OVERLAYS_MODE 3 (the clean INFO screen, in photo and movie mode on

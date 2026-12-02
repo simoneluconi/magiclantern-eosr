@@ -362,6 +362,66 @@ static int wait_for_lv_err_msg(int wait) // 1 = msg appeared, 0 = did not appear
 void mov_time_limit_step(void);
 #endif
 
+#ifdef FEATURE_HDMI_DUAL_REC
+// REC to the card while Canon shows LV on the camera screen and on HDMI
+// together (HDMI_DUAL_REC_PATCHES, consts.h). Canon reads the patched code
+// only at REC start, so the patches go in or out whenever not recording.
+static CONFIG_INT("movie.hdmi_dual_rec", hdmi_dual_rec, 0);
+static int hdmi_dual_rec_applied = 0;
+
+static void hdmi_dual_rec_update_patches(void)
+{
+    static const struct { uint32_t addr, old_value, new_value, is_instruction; }
+        p[] = HDMI_DUAL_REC_PATCHES;
+    if (hdmi_dual_rec == hdmi_dual_rec_applied || RECORDING)
+        return;
+    for (int i = 0; i < COUNT(p); i++)
+        unpatch_memory(p[i].addr);
+    hdmi_dual_rec_applied = 0;
+    if (!hdmi_dual_rec)
+        return;
+    struct patch patches[COUNT(p)];
+    for (int i = 0; i < COUNT(p); i++)
+        patches[i] = (struct patch) {
+            .addr = (uint8_t *)p[i].addr,
+            .old_value = p[i].old_value,
+            .new_value = p[i].new_value,
+            .size = 4,
+            .is_instruction = p[i].is_instruction,
+            .description = "REC with HDMI + screen",
+        };
+    int err = 0;
+#ifdef CONFIG_MMU_RUNTIME_PAGES_MAX
+    for (int attempt = 0; attempt < 2; attempt++)
+    {
+        mmu_reserve_pages_for_patches(patches, COUNT(p));
+        err = apply_patches(patches, COUNT(p));
+        if (!(err & E_PATCH_BAD_MMU_PAGE))
+            break;
+    }
+#else
+    err = apply_patches(patches, COUNT(p));
+#endif
+    if (err)
+    {
+        hdmi_dual_rec = 0;
+        NotifyBox(5000, "HDMI + screen REC patch failed (0x%x)", err);
+        return;
+    }
+    hdmi_dual_rec_applied = 1;
+}
+
+static MENU_UPDATE_FUNC(hdmi_dual_rec_display)
+{
+    if (hdmi_dual_rec && hdmi_dual_rec != hdmi_dual_rec_applied)
+        MENU_SET_WARNING(MENU_WARN_INFO, "Takes effect after this recording.");
+    else if (HDMI_DUAL_OUTPUT_ACTIVE())
+        MENU_SET_WARNING(MENU_WARN_INFO, hdmi_dual_rec
+            ? "Camera screen + HDMI now: REC goes to the card too."
+            : "Camera screen + HDMI now: Canon records nothing to the card.");
+}
+#endif
+
 void movtweak_step()
 {
     #ifdef FEATURE_MOVIE_REC_KEY
@@ -370,6 +430,10 @@ void movtweak_step()
 
     #if defined(FEATURE_OVERRIDE_MOVIE_30_MIN_LIMIT) && defined(MVR_WRITER_PATCHES_LIGHT)
     mov_time_limit_step();
+    #endif
+
+    #ifdef FEATURE_HDMI_DUAL_REC
+    hdmi_dual_rec_update_patches();
     #endif
 
     #ifdef FEATURE_MOVIE_RESTART
@@ -1428,6 +1492,17 @@ static struct menu_entry mov_menus[] = {
         .max = 180,
         .help = "Change or remove the 29:59 limit (7:29 at high frame rate).",
         .help2 = "Canon's overheat stop and the card speed still apply.",
+    },
+    #endif
+    #ifdef FEATURE_HDMI_DUAL_REC
+    {
+        .name = "REC with HDMI + screen",
+        .priv = &hdmi_dual_rec,
+        .max = 1,
+        .update = hdmi_dual_rec_display,
+        .help = "Record to the card also with HDMI display 'camera + external monitor'.",
+        .help2 = "The HDMI REC command, if on, still starts an external recorder.",
+        .depends_on = DEP_MOVIE_MODE,
     },
     #endif
     #ifdef FEATURE_GRADUAL_EXPOSURE

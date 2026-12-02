@@ -518,6 +518,30 @@ extern int winsys_bmp_dirty_bit_neg;
     { 0xE060B778, 0x460AEC9A, 0xBF00BF00, 1 }, /* ..divmod; mov r2,r1 -> nop; nop */ \
 }
 
+// REC to the card with Canon's HDMI display "camera + external monitor"
+// (FEATURE_HDMI_DUAL_REC, movtweaks.c). PROP_DUAL_OUTPUT (0x8002005E, read
+// by 0xE07AE3BC from the GUI property cache) is 1 while the LCD/EVF and HDMI
+// show LV together. Canon then allows REC only with HDMI timecode and the
+// HDMI REC command on, and records nothing: the REC only starts an external
+// recorder.
+// - IsEnableCommonMovieStart (0xE08CD066): with PROP_DUAL_OUTPUT == 1, REC
+//   needs HDMI connected + timecode HDMI + REC command, else refused
+//   ("IsEnableHDMIDualProhibitREC");
+// - IsAvailMovieRecTime (0xE08CD134): with PROP_DUAL_OUTPUT == 1 the card
+//   free-time check is skipped ("HDMI Dual Prohibit REC");
+// - BeginMovieRecSequenceReplyLvDrivingMode (0xE0BD280A): with
+//   PROP_DUAL_OUTPUT == 1 the Main / Proxy card destinations passed to
+//   MVR_StartRecord are cleared (0xE0BD2A8C / 0xE0BD2A90).
+// The patches make these three reads take the "not dual" path. Every other
+// reader of PROP_DUAL_OUTPUT (GUI, display, power save) is untouched, so both
+// screens stay on. Pages 0xE08C0000, 0xE0BD0000.
+#define HDMI_DUAL_REC_PATCHES { \
+    { 0xE08CD0A8, 0xF988F6E1, 0xBF002000, 1 }, /* bl PROP_DUAL_OUTPUT -> movs r0,#0; nop */ \
+    { 0xE08CD138, 0xF940F6E1, 0xBF002000, 1 }, /* bl PROP_DUAL_OUTPUT -> movs r0,#0; nop */ \
+    { 0xE0BD2A88, 0xD1032801, 0xE0032801, 1 }, /* cmp r0,#1; bne -> cmp r0,#1; b */ \
+}
+#define HDMI_DUAL_OUTPUT_ACTIVE() (((int (*)(void)) 0xE07AE3BD)() == 1) /* PROP_DUAL_OUTPUT, Thumb */
+
 // Longest limits, given MVR_WRITER_PATCHES (216000 frames): 2 h (1:59:59)
 // up to 30p, 1 h (59:59) at 50p / 59.94p (60:03 at 59.94p).
 #define MVR_TIME_LIMIT_MAX_SEC          (2 * 60 * 60)
