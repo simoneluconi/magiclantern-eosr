@@ -194,35 +194,6 @@ static const struct og_edit og_rec_edits[] =
 #define OG_ST8_KNOTS_STOCK 96
 #define OG_ST8_KNOTS    120
 
-/* ---- SAP stage 1 (Defmark) defect list (QUALITY.md 2; dump OGDFMK.BIN, 2026-11-29) ----
- * Getter E0180E08: calibration block *(0x389A4), modes 9/10/16/17 list at +0x50, size in
- * bytes at +0x68. Entries of 4 bytes: bits 31-16 the distance in pixels from the previous
- * one, counted along the rows of the 5648 x 3000 stock frame (they add up to 5648 x 3000 - 1),
- * bits 15-0 the kind (bits 3-0: 1, 2, 7, 0; 0xF the last). The first 96 rows are OB: they stay
- * at the top in the open gate frame, whose image starts 384 sensor rows higher */
-#define OG_DFMK_BLK_PTR 0x389A4
-#define OG_DFMK_LIST    0x50
-#define OG_DFMK_SIZE    0x68
-#define OG_DFMK_W       5648
-#define OG_DFMK_H       3000
-#define OG_DFMK_OB      96
-#define OG_DFMK_SHIFT   384
-#define OG_DFMK_MAX     0x40000     /* bytes; stock 126416 */
-#define OG_DFMK_STEP    0x7FFF      /* longest distance written (stock at most 5913) */
-#define OG_DFMK_FILL    0xFF81      /* filler kind: the commonest single-pixel entry */
-#define OG_DFMK_END     0x000F      /* the last entry's kind, at the frame's last pixel */
-#define OG_DFMK_FRAME_H 3768        /* open gate readout rows (96 OB + 3672) */
-/* The 6 magnify (mode 11) lists, {addr, word} at +0x18 + 8 i, at most 48000 bytes each, use
- * the same 5648-wide coordinates in windows of the sensor that start with the 96 OB rows:
- * list 0 covers the open gate image rows 96..503 (sensor rows above the stock frame), list 5
- * stock rows 2136.. (OG_DFMK_L5_ROW) down to sensor rows below it. They hold about a quarter
- * of the defects: in the overlaps every entry of theirs is in the mode 9 list, same pixel
- * and kind (dump of 2026-11-29: 58 of 236 and 1788 of 7800) */
-#define OG_DFMK_L0      0x18
-#define OG_DFMK_L5      0x40
-#define OG_DFMK_LMAX    48000
-#define OG_DFMK_L5_ROW  2136
-
 /* ---- ROM words (code or data), each with its stock value ---- */
 struct og_word { uint32_t addr, stock, val; uint8_t insn; const char * what; };
 
