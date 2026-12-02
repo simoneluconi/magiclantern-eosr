@@ -372,19 +372,26 @@ static int hdmi_dual_rec_applied = 0;
 #ifdef HDMI_DUAL_REC_NOTICE_FLAG
 // With the option ON, Canon's "cannot record to card" notice is wrong, so mark
 // it as already shown. With the option OFF, Canon's own value comes back.
+// The notice can show right after power-on, before the config is read, so
+// hdmi_dual_rec_hide_notice() also runs from movtweak_init(); the first step
+// after config_load() puts Canon's value back if the option is OFF.
+static int hdmi_dual_rec_notice_saved = -1;
+
+static void hdmi_dual_rec_hide_notice(void)
+{
+    if (hdmi_dual_rec_notice_saved < 0)
+        hdmi_dual_rec_notice_saved = MEM(HDMI_DUAL_REC_NOTICE_FLAG);
+    MEM(HDMI_DUAL_REC_NOTICE_FLAG) = 0;
+}
+
 static void hdmi_dual_rec_update_notice(void)
 {
-    static int saved = -1;
     if (hdmi_dual_rec)
+        hdmi_dual_rec_hide_notice();
+    else if (hdmi_dual_rec_notice_saved >= 0)
     {
-        if (saved < 0)
-            saved = MEM(HDMI_DUAL_REC_NOTICE_FLAG);
-        MEM(HDMI_DUAL_REC_NOTICE_FLAG) = 0;
-    }
-    else if (saved >= 0)
-    {
-        MEM(HDMI_DUAL_REC_NOTICE_FLAG) = saved;
-        saved = -1;
+        MEM(HDMI_DUAL_REC_NOTICE_FLAG) = hdmi_dual_rec_notice_saved;
+        hdmi_dual_rec_notice_saved = -1;
     }
 }
 #endif
@@ -1753,6 +1760,9 @@ struct menu_entry expo_override_menus[] = {
 static void movtweak_init()
 {
     menu_add("Movie", mov_menus, COUNT(mov_menus));
+    #if defined(FEATURE_HDMI_DUAL_REC) && defined(HDMI_DUAL_REC_NOTICE_FLAG)
+    hdmi_dual_rec_hide_notice();
+    #endif
     #ifdef FEATURE_EXPO_OVERRIDE
     bv_sem = create_named_semaphore("bv", SEM_CREATE_UNLOCKED);
     #endif
