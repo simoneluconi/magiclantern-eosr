@@ -6,10 +6,10 @@ for anamorphic lenses), at 25p, 29.97p or 23.98p. HEVC 4:2:2 10-bit with
 Canon Log, or H.264.
 
 - Set 4K 25p, 29.97p or 23.98p, movie crop off.
-- Choose 3:2 or 4:3, go to photo mode once, then back to movie.
+- Choose 3:2 or 4:3: it is on when the menu closes.
 - The entry is OFF after every restart.
 - FHD, 50p or more, or crop pause it. Back in 4K 25p, 29.97p or 23.98p,
-  go to photo mode once: a box reminds you.
+  open the menu once: a box reminds you.
 - Change size or frame rate in Canon's MENU. Turn it OFF before using
   the Q menu for them.
 - No HDMI while recording.

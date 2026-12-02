@@ -13,7 +13,9 @@
  * in one all-or-nothing call and then the RAM words; og_remove() is the only undo.
  *
  * Changes are applied only at a safe point: photo LiveView, where path 3 (4K movie)
- * is not running and the MemoryNavigator 4K maps are not active. The movie setting comes
+ * is not running and the MemoryNavigator 4K maps are not active, or a menu (Canon's or
+ * ML's) that has stopped the LiveView, sensor off, for OG_MENU_STOP_MS: nothing reads the
+ * changed tables until Canon's LiveView starts again (og_menu_stop). The movie setting comes
  * from Canon's PROP_MOVIE_CONTROL_PARAM (kept by the core from boot) and is confirmed by
  * Canon's own 4K <= 30p LiveView (capture mode 0x1B, sensor slot 10). A change of the
  * size, rate, crop or recording setup removes the patches from the property handler,
@@ -260,12 +262,68 @@ static int og_photo_lv(void)
     return p == OG_PATH_PHOTO || p == OG_PATH_PHOTO_SMOOTH;
 }
 
-/* a safe point: no 4K movie LV running, no 4K MemoryNavigator map active */
+/* ------------------------------------------------------------------------
+ * menu LV stop (research APPLY-MOVIE.md). Canon's MENU, and ML's menu (Canon's menu mode,
+ * GUIMODE_ML_MENU), stop the LiveView: CondStop suspends the LV conductor and
+ * SDRV_ShutdownDevice turns the sensor off, within 25 ms in every Canon ring; closing the
+ * menu starts it again (LibCond Init / Start, a full setup). In between no LiveView job runs,
+ * so nothing reads a table the open gate changes:
+ * - the sensor lists, timing cells, SAP / develop / post-develop tables and the ROM words
+ *   are read by the next setup;
+ * - the MemoryNavigator entries are read by the LV jobs' getters (E04C2082 / E04C2110 /
+ *   E04C2168 / E04C22E2). The stop does not rebuild the map: only MEMNAVI_Reset (E04C10F8,
+ *   imager close) and a change of the map mode (MEMNAVI_SetMemoryMap E04C0F98) run its
+ *   builder E04C193C, and no Canon ring shows either at a menu stop or start. The start
+ *   selects the sub-map again (SetLiveViewWorkType E04C100A copies the region bases), so the
+ *   deferred words may change here although the 4K sub-map 7 stays selected (it is also the
+ *   FHD one: the stop cannot release it).
+ * Only a stop that began in a running LiveView counts (not playback, whose memory map is
+ * not checked), only with the LV map mode (2) and after OG_MENU_STOP_MS. The worker samples
+ * it every step; og_menu_stop() re-checks it live.
+ * ------------------------------------------------------------------------ */
+
+#define OG_MENU_STOP_MS 500
+#define OG_MNAV_MODE_LV 2               /* MEMNAVI_SetMemoryMap(2) at each LiveView start */
+#define OG_SDRV_SENSOR  0x11E2C         /* SensorDrive sensor mode, 0x14 = none (log only) */
+#define OG_GUI_MODE     0x8D70          /* CURRENT_GUI_MODE, platform/R6.190/consts.h (log only) */
+static volatile int og_menu_stop_since; /* time the stop was first seen, 0 none */
+static volatile int og_stop_from_lv;    /* the last state before it was a running LiveView */
+static volatile int og_lv_starts;       /* PROP_LV_ACTION 0 postings: LiveView start requests */
+
+static int og_menu_stop_now(void)
+{
+    return !RECORDING && !lv && og_stop_from_lv && is_menu_mode() && og_lv_suspended()
+        && og_rd(og_rd(OG_MEMNAV)) == OG_MNAV_MODE_LV;
+}
+
+/* the worker, every step */
+static void og_menu_stop_sample(void)
+{
+    if (lv && !RECORDING) og_stop_from_lv = 1;
+    else if (is_play_or_qr_mode()) og_stop_from_lv = 0;
+    if (!og_menu_stop_now()) og_menu_stop_since = 0;
+    else if (!og_menu_stop_since) og_menu_stop_since = get_ms_clock() | 1;
+}
+
+static int og_menu_stop(void)
+{
+    int since = og_menu_stop_since;
+    return since && og_menu_stop_now() && get_ms_clock() - since >= OG_MENU_STOP_MS;
+}
+
+/* a safe point: no 4K movie LV running, no 4K MemoryNavigator map active; or a menu LV stop */
 static int og_safe_point(void)
 {
     if (RECORDING) return 0;
+    if (og_menu_stop()) return 1;
     if (lv && !og_photo_lv()) return 0;
     return !og_in_4k_map();
+}
+
+/* which safe point, for the log */
+static const char * og_safe_point_name(void)
+{
+    return og_menu_stop() ? "menu LV stop" : lv ? "photo LV" : "no LV";
 }
 
 /* ------------------------------------------------------------------------
@@ -392,7 +450,9 @@ static void og_set(uint32_t addr, int size, uint32_t v)
     else RD32(addr) = v;
 }
 
-/* deferred = may stay applied until the next safe point (MemoryNavigator entries) */
+/* deferred = may stay applied until the next safe point (MemoryNavigator entries, marked
+ * OG_DEFER_MAP, and the stage 8 table slots) */
+#define OG_DEFER_MAP 2
 static void og_add_ram(uint32_t addr, int size, uint32_t stock, uint32_t val, int deferred)
 {
     if (og_n_ram >= OG_MAX_RAM) { og_list_error = 1; return; }
@@ -621,7 +681,8 @@ static int og_prepare(const struct og_rate * r, int mode)
         || RD32(OG_TIMING_INFO + 0x20) != OG_TIMING_TABLE)
         FAIL("Canon sensor tables moved");
 
-    /* raw ring: both 4K MemoryNavigator sub-maps (applied only outside them) */
+    /* raw ring: both 4K MemoryNavigator sub-maps (applied only while no LV job uses them:
+     * photo LV, or a menu LV stop) */
     uint32_t mnav = og_rd(OG_MEMNAV);
     if (!og_ram_ok(mnav, 0x1000)) FAIL("MemoryNavigator not found");
     static const uint32_t subs[2] = { OG_MNAV_SUB_A, OG_MNAV_SUB_B };
@@ -629,15 +690,15 @@ static int og_prepare(const struct og_rate * r, int mode)
     {
         uint32_t e = mnav + subs[k] + OG_MNAV_RAW;
         if (RD32(e) != 5 || RD32(e + 4) != 0) FAIL("MemoryNavigator raw entry unexpected");
-        og_add_ram(e + 8, 4, OG_RAW_SLOT_STOCK, OG_RAW_SLOT, 1);
-        og_add_ram(e + 12, 4, OG_RAW_N_STOCK, OG_RAW_N, 1);
+        og_add_ram(e + 8, 4, OG_RAW_SLOT_STOCK, OG_RAW_SLOT, OG_DEFER_MAP);
+        og_add_ram(e + 12, 4, OG_RAW_N_STOCK, OG_RAW_N, OG_DEFER_MAP);
         if (m43)
         {
             /* LV YUV slots: deferred like the raw entry */
             uint32_t y = mnav + subs[k] + 0x10 * OG_MNAV_YUV;
             if (RD32(y) != 6 || RD32(y + 4) != 0) FAIL("MemoryNavigator YUV entry unexpected");
-            og_add_ram(y + 8, 4, OG_YUV_SLOT_STOCK, OG_YUV_SLOT_43, 1);
-            og_add_ram(y + 12, 4, OG_YUV_N_STOCK, OG_YUV_N_43, 1);
+            og_add_ram(y + 8, 4, OG_YUV_SLOT_STOCK, OG_YUV_SLOT_43, OG_DEFER_MAP);
+            og_add_ram(y + 12, 4, OG_YUV_N_STOCK, OG_YUV_N_43, OG_DEFER_MAP);
         }
     }
 
@@ -914,7 +975,18 @@ static void og_remove(void)
     int left = og_restore_ram(safe);
     og_pending_deferred = left > 0;
     og_last_left = left;
-    og_log("remove: %s, %d words left", safe ? "safe point" : "LV running", left);
+    og_log("remove: %s, %d words left", safe ? og_safe_point_name() : "not a safe point", left);
+}
+
+/* the MemoryNavigator words still hold ours. Canon's map builder (E04C193C, run by
+ * MEMNAVI_Reset at an imager close or by a map mode change) writes the stock entries back:
+ * a movie LV started then would put the open gate raw frames into the stock slots */
+static int og_map_intact(void)
+{
+    for (int i = 0; i < og_n_ram; i++)
+        if (og_ram[i].deferred == OG_DEFER_MAP && og_get(og_ram[i].addr, og_ram[i].size) != og_ram[i].val)
+            return 0;
+    return 1;
 }
 
 static void og_finish_deferred(void)
@@ -1795,6 +1867,11 @@ PROP_HANDLER(PROP_LV_ACTION)
     og_in_handler = 1;
     og_event(PROP_LV_ACTION, buf[0], og_lost_pending, og_lv_suspended(), 0, 0, 0);
     og_lv_action = buf[0];
+    if (buf[0] == 0)
+    {
+        og_lv_starts++;             /* a menu stop ends here: no apply from now on */
+        og_menu_stop_since = 0;
+    }
     if (buf[0] == 1 && og_removal_needed() && og_lost_pending && !RECORDING
         && take_semaphore(og_lock, 1000) == 0)
     {
@@ -1992,6 +2069,13 @@ static void og_check_live(void)
              * read back (HD - 1 / HD = 23f / 240; the CMOS side cannot be read back) */
             og_log("line time: HD cell %d, live HD us %d, D2408198 %x, D240819C %x",
                    RD16(OG_TCELL(0xA00, lc)), og_rd(OG_TIMING_INFO + 0x30), RD32(0xD2408198), RD32(0xD240819C));
+            /* the raw entries the LV runs with: ours (1e70000 x 2) unless Canon rebuilt the map
+             * between the apply and this start (it must not: og_menu_stop) */
+            uint32_t mn = og_rd(OG_MEMNAV);
+            og_log("memory map: mode %d, work type %d, raw entries %x x %d / %x x %d",
+                   og_rd(mn), og_rd(OG_MEMNAV + 8),
+                   og_rd(mn + OG_MNAV_SUB_A + OG_MNAV_RAW + 8), og_rd(mn + OG_MNAV_SUB_A + OG_MNAV_RAW + 12),
+                   og_rd(mn + OG_MNAV_SUB_B + OG_MNAV_RAW + 8), og_rd(mn + OG_MNAV_SUB_B + OG_MNAV_RAW + 12));
             NotifyBox(2000, "Open gate ON: %s %s", og_mode_size[og_mode], og_rate->name);
         }
         return;
@@ -2007,7 +2091,7 @@ static void og_check_live(void)
     og_log("live check failed (%s): capmode %x slot %d VD %d",
            og_state == OG_ACTIVE ? "active" : "after start", cap, slot, vd);
     og_reason = og_state == OG_ACTIVE ? "Unexpected movie mode" : "Not taking effect";
-    NotifyBox(6000, "Open gate: %s.\nTurned off: switch to photo mode once.", og_reason);
+    NotifyBox(6000, "Open gate: %s.\nTurned off: open the menu once.", og_reason);
     og_ui = 0;
     og_state = OG_REMOVING;
     og_bad_samples = 0;
@@ -2133,9 +2217,27 @@ static void og_rec_log(void)
     }
 }
 
+/* debug log: each LV stop, whether it is a menu LV stop (a safe point), and its end */
+static void og_menu_stop_log(void)
+{
+    static int shown;       /* 0 LV not stopped, 1 stopped, 2 menu LV stop */
+    int now = og_menu_stop() ? 2 : !lv && og_lv_suspended() ? 1 : 0;
+    if (now == shown) return;
+    uint32_t mn = og_rd(OG_MEMNAV);
+    if (now)
+        og_log("LV stopped%s: gui state %d mode %x, from LV %d, sensor mode %x, map mode %d, work type %d, regions %d",
+               now == 2 ? ", menu LV stop (a safe point)" : "", gui_state, og_rd(OG_GUI_MODE), og_stop_from_lv,
+               og_rd(OG_SDRV_SENSOR), og_rd(mn), og_rd(OG_MEMNAV + 8), og_rd(OG_MEMNAV + 0xC));
+    else
+        og_log("LV stop ended (LV start requests %d)", og_lv_starts);
+    shown = now;
+}
+
 static void og_step(void)
 {
+    og_menu_stop_sample();
     og_debug_step();
+    og_menu_stop_log();
     og_rec_log();
     og_decide_posting();
     if (og_ready_shown)
@@ -2170,7 +2272,7 @@ static void og_step(void)
                 const char * wait =
                     og_pending_deferred ? "deferred restore" : og_hdmi ? "HDMI" :
                     og_fps24_in() ? "fps24 module on" :
-                    !lv ? "no LV" : !og_safe_point() ? "not a safe point" :
+                    !lv && !og_menu_stop() ? "no LV" : !og_safe_point() ? "not a safe point" :
                     og_pend_since ? "setting posted" :
                     !r ? "setting unknown" : og_setting_seq != og_setting_changes ? "setting changed" :
                     !og_prop_ok(col) ? "movie setting" : 0;
@@ -2180,28 +2282,40 @@ static void og_step(void)
                     logged_wait = wait;
                     if (wait) og_log("waiting: %s (path %x, col %d)", wait, og_path(), col);
                 }
-                /* in the movie LV with a known, supported setting only the photo-mode visit is
-                 * missing (a safe point: no 4K movie LV, no 4K memory map): say so, once each
-                 * time this is reached */
+                /* in the movie LV with a known, supported setting only a safe point is missing
+                 * (a menu that stops the LV, or photo mode): say so, once each time this is
+                 * reached */
                 static int hint_shown;
-                int need_photo = r && lv && og_path() == OG_PATH_MOVIE && !RECORDING
+                int need_stop = r && lv && og_path() == OG_PATH_MOVIE && !RECORDING
                     && (wait == 0 || !strcmp(wait, "not a safe point") || !strcmp(wait, "deferred restore"))
                     && og_setting_seq == og_setting_changes && og_prop_ok(col)
                     && !og_hdmi && !og_pend_since && !og_fps24_in();
-                if (!need_photo) hint_shown = 0;
+                if (!need_stop) hint_shown = 0;
                 else if (!hint_shown)
                 {
                     hint_shown = 1;
-                    og_log("hint: photo mode once to apply %s %s", og_mode_size[og_ui], r->name);
+                    og_log("hint: open the menu once to apply %s %s", og_mode_size[og_ui], r->name);
                     if (og_reason && og_reason[0])
-                        NotifyBox(6000, "Open gate off: %s.\nSwitch to photo mode once to apply 4K %s.", og_reason, r->name);
+                        NotifyBox(6000, "Open gate off: %s.\nOpen the menu once to apply 4K %s.", og_reason, r->name);
                     else
-                        NotifyBox(5000, "Open gate: switch to photo mode once\nto apply 4K %s.", r->name);
+                        NotifyBox(5000, "Open gate: open the menu once\nto apply 4K %s.", r->name);
                 }
                 if (wait) break;
                 if (!og_alloc_copies()) { og_reason = "Not enough memory"; og_ui = 0; og_state = OG_OFF; break; }
                 int mode = og_ui;
-                if (!og_prepare(r, mode) || !og_commit())
+                /* a menu stop ends when the menu closes, and Canon's LV setup then reads what
+                 * the commit writes: prepare (no Canon write) first, then check again; the
+                 * commit itself is a few ms once the MMU pages are in (first apply ~45 ms) */
+                int menu = og_menu_stop();
+                const char * where = og_safe_point_name();
+                int ok = og_prepare(r, mode);
+                if (ok && menu && !og_menu_stop())
+                {
+                    og_log("apply: the menu stop ended while preparing, nothing written");
+                    break;
+                }
+                int starts = og_lv_starts;
+                if (!ok || !og_commit())
                 {
                     og_log("apply refused: %s", og_reason);
                     NotifyBox(5000, "Open gate refused:\n%s", og_reason);
@@ -2209,15 +2323,23 @@ static void og_step(void)
                     og_state = OG_OFF;
                     break;
                 }
+                /* not expected: the LiveView start that follows the menu came during the
+                 * commit (the live check still follows it) */
+                if (menu && (og_lv_starts != starts || !og_lv_suspended()))
+                    og_log("apply: the LiveView started during the commit");
                 og_mode = mode;
                 og_rate = r;
                 og_active_since = 0;
                 og_bad_samples = 0;
                 og_state = OG_APPLIED;
-                og_log("applied: %s 4K %s, Canon 24.00p setting %d", og_mode_size[mode], r->name, og_24p_stored());
+                og_log("applied (%s): %s 4K %s, Canon 24.00p setting %d", where, og_mode_size[mode], r->name, og_24p_stored());
                 og_env_log("apply");
-                NotifyBox(OG_READY_MS, "Open gate ready (%s %s):\nswitch to movie mode.", og_mode_size[mode], r->name);
-                og_ready_shown = get_ms_clock() | 1;
+                /* in a menu the entry shows "Ready"; the box would cover Canon's menu */
+                if (!menu)
+                {
+                    NotifyBox(OG_READY_MS, "Open gate ready (%s %s):\nswitch to movie mode.", og_mode_size[mode], r->name);
+                    og_ready_shown = get_ms_clock() | 1;
+                }
             }
             break;
 
@@ -2226,6 +2348,15 @@ static void og_step(void)
         case OG_APPLIED:
         case OG_ACTIVE:
             if (og_ui != og_mode) { og_state = OG_REMOVING; break; }
+            /* Canon rebuilt the memory map since the apply (e.g. a menu function that closes
+             * the imager): apply again while it is still safe, before the movie LV starts */
+            if (og_safe_point() && !og_map_intact())
+            {
+                og_log("memory map rebuilt by Canon: applying again");
+                og_remove();
+                og_state = OG_ARMED;
+                break;
+            }
             og_check_live();
             break;
 
@@ -2268,12 +2399,14 @@ static MENU_UPDATE_FUNC(og_update)
         case OG_APPLIED:
             MENU_SET_VALUE("Ready");
             MENU_SET_RINFO("%s", og_mode_size[og_mode]);
-            MENU_SET_WARNING(MENU_WARN_INFO, "Ready: switch to movie mode (4K %s).", og_rate ? og_rate->name : "");
+            MENU_SET_WARNING(MENU_WARN_INFO, og_path() == OG_PATH_MOVIE ? "Ready: on when the menu closes (4K %s)."
+                                                                        : "Ready: switch to movie mode (4K %s).",
+                             og_rate ? og_rate->name : "");
             break;
         case OG_REMOVING:
             MENU_SET_VALUE(og_ui ? "Changing" : "Turning off");
-            MENU_SET_WARNING(MENU_WARN_INFO, og_ui ? "Switch to photo mode once to change the size."
-                                                   : "Switch to photo mode once to finish turning off.");
+            MENU_SET_WARNING(MENU_WARN_INFO, og_ui ? "Changing the size: a moment with the menu open."
+                                                   : "Turning off: a moment with the menu open.");
             break;
         case OG_ARMED:
         {
@@ -2290,7 +2423,7 @@ static MENU_UPDATE_FUNC(og_update)
             else if (og_setting_bad || !og_setting_col)
                 MENU_SET_WARNING(MENU_WARN_ADVICE, "Set Canon movie size to 4K 25/29.97/23.98p, crop OFF.");
             else
-                MENU_SET_WARNING(MENU_WARN_ADVICE, "Switch to photo mode once to apply.");
+                MENU_SET_WARNING(MENU_WARN_ADVICE, "Applies while this menu is open.");
             break;
         }
         default:
@@ -2319,7 +2452,7 @@ static struct menu_entry og_menu[] =
         .choices = CHOICES("OFF", "3:2 4096x2736", "4:3 3840x2880"),
         .update  = og_update,
         .help    = "Full sensor height in 4K: 3:2 4096x2736 or 4:3 3840x2880.",
-        .help2   = "4K 25/29.97/23.98p, crop OFF; then photo mode once.",
+        .help2   = "4K 25/29.97/23.98p, crop OFF. On when this menu closes.",
         .submenu_width = 650,
         .children = (struct menu_entry[]) {
             {
