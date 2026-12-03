@@ -2619,11 +2619,35 @@ static void og_step(void)
     }
 }
 
+/* the defect list copy (og_dfmk_build), allocated soon after boot: each LCD <-> EVF switch
+ * makes Canon reallocate display memory elsewhere in the AllocateMemory pool, and after ~15
+ * of them its largest free region was ~100 K of 4.3 MB free (camera, 2026-12-03), so a copy
+ * allocated at the first apply then failed (Canon's list kept). Same size rule as the build;
+ * the build still allocates itself if this did not happen */
+static void og_dfmk_reserve(void)
+{
+    static int done, tries;
+    if (done || og_dfmk) return;
+    if (++tries > 600) { done = 1; return; }    /* ~60 s of the task loop */
+    uint32_t blk = og_rd(OG_DFMK_BLK_PTR);
+    if (!og_ram_ok(blk, 0x100)) return;
+    uint32_t src = RD32(blk + OG_DFMK_LIST), size = RD32(blk + OG_DFMK_SIZE);
+    if (!size || (size & 3) || size > OG_DFMK_MAX || !og_ram_ok(src, size)) return;
+    uint32_t len0 = og_dfmk_len(RD32(blk + OG_DFMK_L0), OG_DFMK_LMAX / 4);
+    uint32_t len5 = og_dfmk_len(RD32(blk + OG_DFMK_L5), OG_DFMK_LMAX / 4);
+    uint32_t cap = size + 4 * (len0 + len5 + OG_DFMK_FRAME_H * OG_DFMK_W / OG_DFMK_STEP + 8);
+    uint32_t b = (uint32_t) malloc(cap + 0xFFF);
+    if (b) { og_dfmk = (uint32_t *) ((b + 0xFFF) & ~0xFFF); og_dfmk_cap = cap; }
+    og_log("defect list copy reserved at boot: %d bytes%s", cap, b ? "" : ", not enough memory");
+    done = 1;
+}
+
 static void og_task(void * unused)
 {
     TASK_LOOP
     {
         msleep(100);
+        og_dfmk_reserve();
         if (take_semaphore(og_lock, 500) != 0) continue;
         og_step();
         give_semaphore(og_lock);
