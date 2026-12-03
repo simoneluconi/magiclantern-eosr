@@ -1575,14 +1575,30 @@ extern int bv_auto;
     #define CONFIG_MOVIE_EXPO_OVERRIDE_DISABLE_SYNC_WITH_PROPS
 #endif
 
+/* Raw ISO from PROP_ISO (0 = auto). With CONFIG_EXPO_CODE768 it is Code768 Sv
+ * in the low 2 bytes (ISO 100 = 0x0F00; seen on camera, 4 bytes long). */
+static uint32_t iso_prop_to_raw(const uint32_t * buf, int len)
+{
+#ifdef CONFIG_EXPO_CODE768
+    if (len < 2) return 0;
+    const int16_t code = *(const int16_t *) buf;
+    if (code == 0) return 0;
+    int r = CODE768_TO_RAW_SV(code);
+    return (r > 0 && r <= 0xFF) ? r : 0;
+#else
+    return buf[0];
+#endif
+}
+
 static int iso_ack = -1;
 PROP_HANDLER( PROP_ISO )
 {
-    if (!CONTROL_BV) lensinfo_set_iso(buf[0]);
+    const uint32_t raw_iso = iso_prop_to_raw(buf, len);
+    if (!CONTROL_BV) lensinfo_set_iso(raw_iso);
     #ifdef FEATURE_EXPO_OVERRIDE
-    else if 
+    else if
         (
-            buf[0] && !gui_menu_shown()
+            raw_iso && !gui_menu_shown()
             #if defined(ISO_ADJUSTMENT_ACTIVE) || defined(CONFIG_MOVIE_EXPO_OVERRIDE_DISABLE_SYNC_WITH_PROPS)
             && ISO_ADJUSTMENT_ACTIVE
             #endif
@@ -1591,12 +1607,12 @@ PROP_HANDLER( PROP_ISO )
         /* when you adjust ISO from Canon menu, sync expo override too */
         /* this should work even on cameras without manual exposure control, since it's safeguarded by ISO_ADJUSTMENT_ACTIVE */
         /* (that's why ISO_ADJUSTMENT_ACTIVE is mandatory for cameras with CONFIG_NO_MANUAL_EXPOSURE_MOVIE, and optional on others) */
-        bv_set_rawiso(buf[0]);
+        bv_set_rawiso(raw_iso);
     }
     bv_auto_update();
     #endif
     lens_display_set_dirty();
-    iso_ack = buf[0];
+    iso_ack = raw_iso;
 }
 
 void iso_auto_restore_hack()

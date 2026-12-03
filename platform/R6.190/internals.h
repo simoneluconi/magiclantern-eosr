@@ -140,6 +140,9 @@
  * raw codes; seen on camera: f/1.4 = 0x0300, 1/125 = 0x1500, 1 s = 0,
  * 4 s = 0xFA00. The lens data uses the same unit: Canon converts the
  * lens' raw apertures with (raw - 8) * 96 (0xE05702F4).
+ * PROP_ISO is Code768 Sv in its low 2 bytes (4 bytes long, 0 = auto): seen on
+ * camera, movie mode M, 0x2300 = ISO 10000. Photo and movie mode use the same
+ * exposure properties (Canon swaps the values on the switch).
  * The R5 may well be the same; not checked. */
 #define CONFIG_EXPO_CODE768
 

@@ -361,6 +361,7 @@ static inline int raw_steps_to_code768(int steps)
 
 #define CODE768_TO_RAW_TV(code) (56 + code768_to_raw_steps(code))  /* 0 = 1 s, see APEX_TV */
 #define CODE768_TO_RAW_AV(code) (8 + code768_to_raw_steps(code))   /* 0 = f/1.0, see APEX_AV */
+#define CODE768_TO_RAW_SV(code) (32 + code768_to_raw_steps(code))  /* 0x0F00 = ISO 100, see APEX_SV */
 #define RAW_TV_TO_CODE768(raw)  raw_steps_to_code768((int)(raw) - 56)
 #define RAW_AV_TO_CODE768(raw)  raw_steps_to_code768((int)(raw) - 8)
 
