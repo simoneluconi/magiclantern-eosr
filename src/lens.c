@@ -267,19 +267,22 @@ float raw2shutterf(int raw_shutter)
     return powf(2.0, (56.0 - raw_shutter)/8.0);
 }
 
+/* Canon's names of the 1/3 EV ISOs above 6400 (ISO 6400 = raw 120), for raw2iso:
+ * the formula alone gives e.g. 33200 for 32000 */
+static const struct { uint8_t raw; uint32_t iso; } iso_names_high[] = {
+    { 123, 8000 }, { 125, 10000 }, { 128, 12800 }, { 131, 16000 }, { 133, 20000 },
+    { 136, 25600 }, { 139, 32000 }, { 141, 40000 }, { 144, 51200 }, { 147, 64000 },
+    { 149, 80000 }, { 152, 102400 }, { 160, 204800 },
+};
+
 int raw2iso(int raw_iso)
 {
     int iso = (int) roundf(100.0f * powf(2.0f, (raw_iso - 72.0f)/8.0f));
+    for (int i = 0; i < COUNT(iso_names_high); i++)
+        if (raw_iso == iso_names_high[i].raw)
+            return iso_names_high[i].iso;
     if (iso >= 100 && iso <= 6400)
         iso = values_iso[raw2index_iso(raw_iso)];
-    else if (raw_iso == 123)
-        iso = 8000;
-    else if (raw_iso == 125)
-        iso = 10000;
-    else if (raw_iso == 131)
-        iso = 16000;
-    else if (raw_iso == 133)
-        iso = 20000;
     else if (iso > 100000)
         iso = ((iso+500)/1000) * 1000;
     else if (iso > 10000)
@@ -1510,7 +1513,9 @@ RAWVAL_FUNC(aperture)
 static void lensinfo_set_iso(int raw)
 {
     lens_info.raw_iso = raw;
-    lens_info.iso = RAW2VALUE(iso, raw);
+    /* raw2iso: the same as RAW2VALUE up to 6400, Canon's 1/3 EV names above (values_iso
+     * has only 12800 and 25600 there, so ISO 10000 showed as 12800) */
+    lens_info.iso = raw ? raw2iso(raw) : 0;
     update_stuff();
 }
 
