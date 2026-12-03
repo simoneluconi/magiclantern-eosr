@@ -365,7 +365,8 @@ static const struct og_alt og_words43[] =
 {
     { 0xE0FFA778, 2880 },           /* memmap rec 3 heights */
     { 0xE0FFA784, 2880 },
-    { 0xE01310C4, 0x20029015 },     /* movs r0,#2: aspect 2, the 4:3 photo window */
+    /* no aspect 2 (E01310C4 movs r0,#2, the stills 4:3 view): 2160p HDMI has no record for
+     * it. The 4:3 frame goes through the 3:2 records, which the core sizes (consts.h) */
     /* encoder 3840x2880, ring depth 5. Canon's frame rule: stride align1024(2.5 w) = 10240 B,
      * rows align64(h) = 2880. At 2880 rows the Sitter ME mode (h16 > 2880 -> 2) and the ARM CME
      * mode (w > 4096 -> 2) both stay 1 (L3-FREEZE-ENC.md 5). Each value disassembled over the
@@ -402,16 +403,11 @@ static const struct og_word og_enc43_words[] =
 #define OG_YUV_SLOT_43      0x2200000
 #define OG_YUV_N_43         3
 
-/* 4:3: LCD / EVF window records (.data 0x245C8, 0x30 B: panel W,H; VRAM W,H; area W,H; window
- * W,H; x,y in area; x,y in VRAM). ORCA sizes the resizer output from the AREA and the display
- * places it at the VRAM x,y: the 4:3 records 2 / 0xC have the 4:3 window with the 3:2 area
- * (og43-L2b: area W = window W gave the pillarboxed 4:3 picture). The core writes them
- * (lv_display_window_set_frame, CONFIG_LV_DISPLAY_WINDOW); their stock values are checked here */
-#define OG_WIN_RECS         0x245C8
-#define OG_WIN_LCD43        (OG_WIN_RECS + 0x30 * 0x2)
-#define OG_WIN_EVF43        (OG_WIN_RECS + 0x30 * 0xC)
-static const uint32_t og_win_lcd43[12] = { 900, 600, 928, 600, 900, 600, 800, 600, 50, 0, 50, 0 };
-static const uint32_t og_win_evf43[12] = { 1280, 960, 1280, 854, 1280, 854, 1136, 854, 72, 0, 72, 0 };
+/* 4:3: the LCD / EVF / HDMI window records (.data 0x245C8, 0x30 B: panel W,H; VRAM W,H; area
+ * W,H; window W,H; x,y in area; x,y in VRAM). ORCA sizes the resizer output from the AREA and
+ * the display places it at x,y (og43-L2b: area W = window W gives the pillarboxed 4:3 picture).
+ * The core owns and checks them (lv_display_window_set_frame, CONFIG_LV_DISPLAY_WINDOW,
+ * LV_DISP_WIN_FRAME_RECORDS): the 3:2 records of each output, sized to the 4:3 frame */
 
 /* runtime MMU pages: E0130000 E0320000 E0360000 E0370000 E0380000 E0390000 E03B0000
  * E07F0000 E0C70000 E0FF0000 E1F10000 (11) in sections E01 E03 E07 E0C E0F E1F (6).

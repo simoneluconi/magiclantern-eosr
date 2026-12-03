@@ -1115,13 +1115,10 @@ static int og_prepare(const struct og_rate * r, int mode)
     if (m43)
     {
         og_add_words(og_enc43_words, COUNT(og_enc43_words));
-        /* LCD / EVF 4:3 window: the core owns the window records (Display > Anamorphic,
-         * CONFIG_LV_DISPLAY_WINDOW) and sizes the image box of records 2 / 0xC for a 4:3
-         * frame at the commit; ORCA reads them at the movie LV setup. Stock here: the last
-         * removal gave them back */
-        for (int i = 0; i < 12; i++)
-            if (RD32(OG_WIN_LCD43 + 4 * i) != og_win_lcd43[i] || RD32(OG_WIN_EVF43 + 4 * i) != og_win_evf43[i])
-                FAIL("display window records unexpected");
+        /* 4:3 window: the core owns the window records (Display > Anamorphic,
+         * CONFIG_LV_DISPLAY_WINDOW), checks them against the ROM and sizes the 3:2 records
+         * of the LCD, EVF and HDMI to the 4:3 frame at the commit; ORCA reads them at the
+         * movie LV setup */
         og_win_frame = 1;
     }
 

@@ -3568,17 +3568,33 @@ struct lv_disp_win
 
 static const uint8_t lv_win_ids[] = LV_DISP_WIN_RECORDS;
 static const uint8_t lv_win_frame_ids[] = LV_DISP_WIN_FRAME_RECORDS;
-#define LV_WIN_N (COUNT(lv_win_ids) + COUNT(lv_win_frame_ids))
+#define LV_WIN_MAX (COUNT(lv_win_ids) + COUNT(lv_win_frame_ids))
 
-static struct lv_disp_win lv_win_ours[LV_WIN_N];   /* last values written */
+/* every record once (a record can be in both lists: the frame wins, squeezed when the
+ * anamorphic preview is on), built at the first check */
+#define LV_WIN_ANAM  1
+#define LV_WIN_FRAME 2
+static struct { uint8_t id, use; } lv_win_all[LV_WIN_MAX];
+static int lv_win_n;
+
+static struct lv_disp_win lv_win_ours[LV_WIN_MAX]; /* last values written */
 static int lv_win_state;            /* 0 not checked, 1 stock checked, -1 unknown table */
 static int lv_win_applied = -1;     /* anamorphic_preview written, -1 nothing yet */
 static int lv_win_frame_num, lv_win_frame_den;      /* module frame (0 = none) */
 static int lv_win_frame_applied;    /* frame aspect written (num << 16 | den) */
 
+static void lv_win_add(int id, int use)
+{
+    for (int i = 0; i < lv_win_n; i++)
+        if (lv_win_all[i].id == id) { lv_win_all[i].use |= use; return; }
+    lv_win_all[lv_win_n].id = id;
+    lv_win_all[lv_win_n].use = use;
+    lv_win_n++;
+}
+
 static int lv_win_id(int i)
 {
-    return i < COUNT(lv_win_ids) ? lv_win_ids[i] : lv_win_frame_ids[i - COUNT(lv_win_ids)];
+    return lv_win_all[i].id;
 }
 
 static volatile struct lv_disp_win * lv_win_ram(int i)
@@ -3613,7 +3629,9 @@ static void lv_win_layout(const struct lv_disp_win * s, int fn, int fd, int rn, 
     r->area_w = r->win_w = w;
     r->area_h = r->win_h = h;
     r->off_x = r->off_y = 0;
-    r->pos_x = (aw - w) / 2;
+    /* x is on the panel: HDMI records have a narrower VRAM than the panel (R6 1080p:
+     * buffer 1632, Canon's 4:3 image 1440 at x 240 of 1920); LCD / EVF are the same */
+    r->pos_x = (s->panel_w - w) / 2;
     r->pos_y = (ah - h) / 2;
 }
 
@@ -3632,7 +3650,9 @@ static void lv_win_write(int i, const struct lv_disp_win * v)
 static int lv_win_check(void)
 {
     if (lv_win_state) return lv_win_state > 0;
-    for (int i = 0; i < LV_WIN_N; i++)
+    for (int i = 0; i < COUNT(lv_win_ids); i++) lv_win_add(lv_win_ids[i], LV_WIN_ANAM);
+    for (int i = 0; i < COUNT(lv_win_frame_ids); i++) lv_win_add(lv_win_frame_ids[i], LV_WIN_FRAME);
+    for (int i = 0; i < lv_win_n; i++)
     {
         if (!lv_win_equal(lv_win_ram(i), lv_win_rom(i)))
         {
@@ -3658,12 +3678,15 @@ static void lv_win_update(void)
     uint32_t old = cli();
     int fn = lv_win_frame_num, fd = lv_win_frame_den;
     struct lv_disp_win v;
-    for (int i = 0; i < LV_WIN_N; i++)
+    for (int i = 0; i < lv_win_n; i++)
     {
-        int frame_rec = i >= COUNT(lv_win_ids);
-        if (frame_rec && !fn) v = *lv_win_rom(i);       /* no module frame: stock */
-        else if (!frame_rec && !want) v = *lv_win_rom(i);
-        else lv_win_layout(lv_win_rom(i), frame_rec ? fn : 0, frame_rec ? fd : 0, rn, rd, &v);
+        int use = lv_win_all[i].use;
+        if ((use & LV_WIN_FRAME) && fn)                 /* the module's frame, squeezed if on */
+            lv_win_layout(lv_win_rom(i), fn, fd, rn, rd, &v);
+        else if ((use & LV_WIN_ANAM) && want)           /* the stock image, squeezed */
+            lv_win_layout(lv_win_rom(i), 0, 0, rn, rd, &v);
+        else
+            v = *lv_win_rom(i);
         lv_win_write(i, &v);
     }
     lv_win_applied = want;
