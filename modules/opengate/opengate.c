@@ -2006,12 +2006,16 @@ PROP_HANDLER(PROP_MOVIE_CROP_MODE)
     og_in_handler = 0;
 }
 
+/* HDMI connected / disconnected (Canon's connection status, posted at the hot-plug): only
+ * noted. Open gate works over HDMI (3:2 and 4:3 seen on a capture card, LV on HDMI from the
+ * boot and plugged in under the running LV), and removing the patches here, under the running
+ * movie LV, froze the whole camera at every plug-in (2026-12-03, Canon's hot-plug callback
+ * E0169691 called over PTP, open gate 3:2 and 4:3) */
 PROP_HANDLER(PROP_HDMI_CHANGE)
 {
     og_in_handler = 1;
     og_event(PROP_HDMI_CHANGE, buf[0], 0, 0, 0, 0, 0);
     og_hdmi = buf[0];
-    if (og_hdmi) og_setting_lost("HDMI connected");
     og_in_handler = 0;
 }
 
@@ -2516,7 +2520,7 @@ static void og_step(void)
                 int col = og_setting_col;   /* read once: the handler may zero it */
                 const struct og_rate * r = og_rate_of_col(col);
                 const char * wait =
-                    og_pending_deferred ? "deferred restore" : og_hdmi ? "HDMI" :
+                    og_pending_deferred ? "deferred restore" :
                     og_fps24_in() ? "fps24 module on" :
                     !lv && !og_menu_stop() ? "no LV" : !og_safe_point() ? "not a safe point" :
                     og_pend_since ? "setting posted" :
@@ -2535,7 +2539,7 @@ static void og_step(void)
                 int need_stop = r && lv && og_path() == OG_PATH_MOVIE && !RECORDING
                     && (wait == 0 || !strcmp(wait, "not a safe point") || !strcmp(wait, "deferred restore"))
                     && og_setting_seq == og_setting_changes && og_prop_ok(col)
-                    && !og_hdmi && !og_pend_since && !og_fps24_in();
+                    && !og_pend_since && !og_fps24_in();
                 if (!need_stop) hint_shown = 0;
                 else if (!hint_shown)
                 {
@@ -2682,9 +2686,7 @@ static MENU_UPDATE_FUNC(og_update)
         {
             MENU_SET_VALUE("Waiting");
             MENU_SET_RINFO("%s", og_mode_size[og_ui]);
-            if (og_hdmi)
-                MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Disconnect HDMI.");
-            else if (og_fps24_in())
+            if (og_fps24_in())
                 MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Turn 24.00p (fps24) OFF first.");
             else if (og_setting_bad == 2)
                 MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Turn Canon movie cropping OFF.");
