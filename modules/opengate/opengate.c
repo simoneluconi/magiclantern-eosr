@@ -1040,8 +1040,12 @@ static int og_prepare(const struct og_rate * r, int mode)
     *(uint32_t *) (post + 0xC0) = vdev / gcd;
     *(uint32_t *) (post + 0xC8) = g->vin / gcd;
     *(uint32_t *) (post + 0xAC) = (uint32_t) crop;
-    *(uint32_t *) (crop + 0x04) = (vdev - g->stock_vout) / 2;
-    *(uint32_t *) (crop + 0x2C) = (vdev - g->stock_vout) / 2;
+    /* the PC live view window (the post-develop resizer, the crop table's only reader) is
+     * placed on the two stored tiles, Vout rows, not on the develop frame: centred on vdev
+     * (4:3 y 361) the tiles gave it 1079 / 1081 rows and a bad row at mid-height of the
+     * PC live view (research pclv-row) */
+    *(uint32_t *) (crop + 0x04) = (g->vout - g->stock_vout) / 2;
+    *(uint32_t *) (crop + 0x2C) = (g->vout - g->stock_vout) / 2;
     if (g->hout != OG_HOUT_STOCK)
     {
         /* input / frame width = the develop output, H ratio hout:5472, the centre 4096 stored
