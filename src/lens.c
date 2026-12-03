@@ -1651,6 +1651,12 @@ PROP_HANDLER( PROP_BV ) // camera-specific
 }
 #endif
 
+/* Canon's last Tv while the shooting mode made it ignored (P / Av). At boot the R6 posts
+ * PROP_SHUTTER before PROP_SHOOTING_MODE_2, while shooting_mode is still 0 (= P): ML kept
+ * its default 1/125 in M until the first Tv change (seen on camera). Applied when the mode
+ * becomes one with a manual Tv. */
+static uint32_t shutter_prop_pending;
+
 PROP_HANDLER( PROP_SHUTTER )
 {
     uint32_t raw;
@@ -1660,7 +1666,14 @@ PROP_HANDLER( PROP_SHUTTER )
     if (!CONTROL_BV)
     {
         if (shooting_mode != SHOOTMODE_AV && shooting_mode != SHOOTMODE_P)
+        {
             lensinfo_set_shutter(raw);
+            shutter_prop_pending = 0;
+        }
+        else
+        {
+            shutter_prop_pending = raw;
+        }
     }
     #ifdef FEATURE_EXPO_OVERRIDE
     else if (raw  // sync expo override to Canon values
@@ -1682,6 +1695,18 @@ PROP_HANDLER( PROP_SHUTTER )
     }
     bv_auto_update();
     #endif
+    lens_display_set_dirty();
+}
+
+/* a second handler (src/propvalues.c sets shooting_mode): the mode is read from buf, so the
+ * order of the two does not matter */
+PROP_HANDLER( PROP_SHOOTING_MODE_2 )
+{
+    const int mode = buf[0];
+    if (!shutter_prop_pending || CONTROL_BV) return;
+    if (mode == SHOOTMODE_AV || mode == SHOOTMODE_P) return;
+    lensinfo_set_shutter(shutter_prop_pending);
+    shutter_prop_pending = 0;
     lens_display_set_dirty();
 }
 
