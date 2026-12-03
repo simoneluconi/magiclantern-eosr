@@ -882,6 +882,7 @@ static int og_prepare(const struct og_rate * r, int mode)
     og_add_ram(OG_POST_PTR, 4, OG_POST_REC, (uint32_t) post, 0);
     og_add_words(og_memmap_words, COUNT(og_memmap_words));
     og_add_words(og_ae_words, COUNT(og_ae_words));
+    og_log("AE window: whole frame, ends at the last line");
     og_add_words(og_canvas_words, COUNT(og_canvas_words));
 
     /* SAP stage 8 per-row tables: 120-knot copies of the 26 VIR and 4 V offset tables */

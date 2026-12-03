@@ -213,12 +213,21 @@ static const struct og_word og_knot_words[] =
 };
 
 /* AE window of the 4K entry (AeitgCombatPrm table E104B230, entry 1 = 5496x2904 @ (144, y),
- * readout coordinates; its block grid E104B45C is relative to it): y 96 -> 480 = sensor row
- * 506 - 26, the stock sensor area, so the meter covers what the AF and the faces do instead
- * of the top 79 % of the open gate frame (AF-AE.md set A1). Page 0xE1040000 */
+ * readout coordinates; its block grid E104B45C is relative to it) and its 24 x 16 grid on the
+ * whole open gate frame (AF-AE.md set B): the window ends at the last image line (readout row
+ * 3761 of 3767). With the stock height it ended inside the frame (crop row 2898, or 3282 with
+ * y 480), and the HEAD buffer overflowed in the readout lines that followed (BUF_A, Err 70;
+ * 2026-12-03 camera A/B: only this change of three kept 4:3 LV clean). The grid stays 16 rows
+ * of blocks (228 rows each, 16 x 228 = 3648 from y 6). Page 0xE1040000 */
 static const struct og_word og_ae_words[] =
 {
-    { 0xE104B264, 0x60, 0x1E0, 0, "OG AE window y (4K)" },
+    { 0xE104B254, 0xB58, 0xE4C, 0, "OG AE window H 3660 (4K)" },
+    { 0xE104B264, 0x60, 0x66, 0, "OG AE window y 102 (4K)" },
+    { 0xE104B460, 0x0C, 0x06, 0, "OG AE grid y 6" },
+    { 0xE104B468, 0xB40, 0xE40, 0, "OG AE grid H 3648" },
+    { 0xE104B47C, 0xB4, 0xE4, 0, "OG AE block H first" },
+    { 0xE104B480, 0xB4, 0xE4, 0, "OG AE block H middle" },
+    { 0xE104B484, 0xB4, 0xE4, 0, "OG AE block H last" },
 };
 
 /* Canon's AF area / AF frame / face and eye frames come in FaceYuv coordinates and are put
