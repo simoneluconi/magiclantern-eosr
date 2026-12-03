@@ -2311,6 +2311,43 @@ static void og_check_live(void)
 #define OG_READY_MS 2500
 static int og_ready_shown;     /* time the "ready" box was shown: hidden on leaving photo mode */
 
+/* debug log only: a LiveView that stops without an assert (seen once after an LCD -> EVF
+ * switch, open gate active: frames stopped, ML and PTP alive, no ring dump). Canon's FaceYuv
+ * frame counters (3-entry ring, platform/R6.190/faceyuv.c FY_RING) move every LV frame; when
+ * none moved for OG_STALL_MS while active, the sensor running and no menu, Canon's ring goes to
+ * OGSTALL.BIN once per boot, with the display outputs ([[0xEA40] + 0x18]: 1 LCD, 0x10 EVF) */
+#define OG_FY_RING      0x164614
+#define OG_DISP_DEV_PTR 0xEA40
+#define OG_STALL_MS     3000
+
+static void og_stall_step(void)
+{
+    static uint32_t last_sum;
+    static int last_change, dumped;
+    if (dumped) return;
+    if (og_state != OG_ACTIVE || !lv || og_lv_suspended() || gui_menu_shown())
+    {
+        last_change = 0;
+        return;
+    }
+    uint32_t sum = og_rd(OG_FY_RING + 4) + og_rd(OG_FY_RING + 12) + og_rd(OG_FY_RING + 20);
+    int now = get_ms_clock();
+    if (!last_change || sum != last_sum)
+    {
+        last_sum = sum;
+        last_change = now;
+        return;
+    }
+    if (now - last_change < OG_STALL_MS) return;
+    dumped = 1;
+    uint32_t dev = og_rd(OG_DISP_DEV_PTR);
+    og_log("LV stalled for %d ms (no assert): FaceYuv %d, display outputs %x, capmode %x slot %d path %x%s",
+           now - last_change, og_rd(OG_FY_RING + 4), og_ram_ok(dev, 0x1C) ? RD32(dev + 0x18) : 0xFFFFFFFF,
+           og_capmode(), og_slot(), og_path(), RECORDING ? ", recording" : "");
+    og_env_log("stall");
+    og_log("Canon ring to OGSTALL.BIN: %d blocks", og_dm_dump("ML/LOGS/OGSTALL.BIN"));
+}
+
 static void og_debug_step(void)
 {
     if (!og_debug) return;
@@ -2340,6 +2377,7 @@ static void og_debug_step(void)
     og_assert_ctx[1] = lv;
     og_assert_ctx[2] = og_path();
     og_assert_ctx[3] = og_capmode();
+    og_stall_step();
 
     /* property postings, with the LiveView state seen by the handler and now */
     while (og_ev_r != og_ev_w)
