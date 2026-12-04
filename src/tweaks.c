@@ -4604,10 +4604,14 @@ static void hdmi_info_step(void)
     static int t = 0;
     if (page && should_run_polling_action(RECORDING ? 250 : 500, &t))
     {
-        /* full redraws at the start (ML's overlays stop and clear the screen once, see
-         * livev_hipriority_task) and now and then: Canon or ML may have cleared the layer */
+        /* the whole page lies on ML's black: on the panel it is a dark gray, while the empty
+         * (cleared) layer shows the panel's pure black, so each cell stood out as a box
+         * (camera 12-04). Filled at the start, and again when a pixel in the gap between the
+         * cells is no longer ML's black (ML's overlays clear the screen once at LV start, see
+         * livev_hipriority_task; Canon may clear the layer too) */
+        if (ticks && bmp_vram() && bmp_getpixel(240, 205) != COLOR_BLACK) ticks = 0;
         int full = ticks < 4;
-        if (ticks == 0) BMP_LOCK( clrscr(); )
+        if (ticks == 0) BMP_LOCK( bmp_fill(COLOR_BLACK, 0, 0, 720, 480); )
         ticks++;
         BMP_LOCK( if (hdmi_info_page_wanted()) hdmi_info_draw(full); )
     }
