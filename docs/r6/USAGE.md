@@ -101,9 +101,9 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - Shows the image desqueezed for anamorphic lenses: **5:4 (1.25)** to **2:1**. It works on the screen and in the viewfinder, in photo and movie mode, at full resolution and frame rate, also while recording.
 - Canon's display does the stretch itself, and ML's overlays follow the desqueezed image.
 - The change shows when the ML menu closes. A change made while recording applies after the clip.
-- With open gate 4:3 the 4:3 frame is shown desqueezed too.
+- With open gate (3:2 or 4:3) the whole frame is shown desqueezed, on HDMI too.
 - **Anamorphic > Playback** (ON by default): photos and movies are desqueezed in playback too, with the same squeeze.
-- Only what you see changes: the files stay as recorded. The LiveView on HDMI is not desqueezed.
+- Only what you see changes: the files stay as recorded. Without open gate, the LiveView on HDMI is not desqueezed.
 
 ### Prefs > Image review settings > Erase on both cards
 
