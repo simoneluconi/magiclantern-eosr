@@ -4360,7 +4360,9 @@ static int hdmi_info_wanted(void)
 
 static int hdmi_info_page_wanted(void)
 {
-    return hdmi_info_layers && lv && DISPLAY_IS_ON && !gui_menu_shown() && !LV_PAUSED
+    /* hdmi_info_wanted() too: the layers follow 2 s later (hdmi_info_step), the page goes at
+     * once (eye to the EVF: the page is in the GUI layer, which the EVF shows) */
+    return hdmi_info_layers && hdmi_info_wanted() && lv && DISPLAY_IS_ON && !gui_menu_shown() && !LV_PAUSED
         #ifdef LV_OVERLAYS_MODE
         && LV_OVERLAYS_MODE == LV_OVERLAYS_MODE_CLEAN
         #endif
