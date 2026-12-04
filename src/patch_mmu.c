@@ -636,6 +636,7 @@ static void init_mmu_globals(void)
 #include "tasks.h"
 extern void *_AllocateMemory(size_t size);
 extern void _FreeMemory(void *ptr);
+extern int GetSizeOfMaxRegion(int *max_region);
 
 static uint32_t free_runtime_L2_tables(void)
 {
@@ -783,11 +784,31 @@ int mmu_reserve_pages_for_patches(const struct patch *patches, uint32_t count)
         return -5;
 
     // in blocks of at most MMU_RUNTIME_PAGES_PER_BLOCK pages, the L2
-    // tables with the first one
+    // tables with the first one. Each block must fit Canon's largest free
+    // region: AllocateMemory asked for more did not return on R6 (12-04: the
+    // pool fragmented to a 183 kB largest region after many LCD / EVF / HDMI
+    // switches, a 4-page block request never came back), so smaller blocks
+    // are used, and nothing is asked for when not even one page fits.
     while (n_pages || n_L2)
     {
         uint32_t n = n_pages < MMU_RUNTIME_PAGES_PER_BLOCK ? n_pages
                                                            : MMU_RUNTIME_PAGES_PER_BLOCK;
+        int max_region = 0;
+        if (GetSizeOfMaxRegion(&max_region) != 0)
+            max_region = 0;
+        for (;;)
+        {
+            uint32_t align = n ? MMU_PAGE_SIZE : MMU_L2_TABLE_SIZE;
+            uint32_t need = n * MMU_PAGE_SIZE + n_L2 * MMU_L2_TABLE_SIZE + align;
+            if ((int)(need + 4096) <= max_region)
+                break;
+            if (n <= 1)
+            {
+                qprintf("MMU runtime pages: largest free region %d, %d needed\n", max_region, need);
+                return -6;
+            }
+            n--;
+        }
         int err = mmu_add_runtime_pages(n, n_L2);
         if (err)
             return err;
