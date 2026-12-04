@@ -3620,12 +3620,32 @@ static int lv_win_equal(volatile struct lv_disp_win * a, const struct lv_disp_wi
 static void lv_win_layout(const struct lv_disp_win * s, int fn, int fd, int rn, int rd, struct lv_disp_win * r)
 {
     *r = *s;
-    int an = (fn ? fn : (int) s->area_w) * rn;
-    int ad = (fd ? fd : (int) s->area_h) * rd;
     int aw = MIN(s->panel_w, s->buf_w), ah = MIN(s->panel_h, s->buf_h);
-    int w = aw, h = (aw * ad + an / 2) / an;
-    if (h > ah) { h = ah; w = (ah * an + ad / 2) / ad; }
-    w &= ~3; h &= ~1;
+    int w, h;
+    if (fn && rn == rd && ABS((int) s->area_w * fd - (int) s->area_h * fn) <= 2 * fn)
+    {
+        /* Canon's image in this record already has the frame aspect (within 2 rows; R6: the
+         * 3:2 photo window for the open gate 3:2 frame): its own size */
+        w = s->area_w;
+        h = s->area_h;
+    }
+    else
+    {
+        int an = (fn ? fn : (int) s->area_w) * rn;
+        int ad = (fd ? fd : (int) s->area_h) * rd;
+        w = aw; h = (aw * ad + an / 2) / an;
+        if (h > ah) { h = ah; w = (ah * an + ad / 2) / ad; }
+        w &= ~3; h &= ~1;
+    }
+    /* HDMI records (a VRAM narrower than the panel; R6: 1632 of 1920, 3264 of 3840): the
+     * resizer writes the image centred in its width rounded up to 32 px, the output shows
+     * it from the left, so any other width leaves unwritten columns, green, at the left edge
+     * (R6 2160p: Canon's 3:2 window 3240 -> 12 px; 3232 / 3264 / 2880 clean, 3248 -> 8 px).
+     * The nearest multiple of 32 within the VRAM */
+    if (s->buf_w < s->panel_w)
+        w = MIN((w + 16) & ~31, (aw & ~31));
+    if (w == (int) s->area_w && h == (int) s->area_h)
+        return;                                     /* Canon's record as it is */
     r->area_w = r->win_w = w;
     r->area_h = r->win_h = h;
     r->off_x = r->off_y = 0;
@@ -3706,7 +3726,8 @@ static void lv_win_step(void)
 }
 
 /* for modules that change the recorded frame shown through
- * LV_DISP_WIN_FRAME_RECORDS (opengate 4:3): (num, den) at their apply, (0, 0)
+ * LV_DISP_WIN_FRAME_RECORDS (opengate 4:3, and 3:2: Canon's 3:2 records, with the HDMI
+ * width fix of lv_win_layout): (num, den) at their apply, (0, 0)
  * at their removal. Written at once: the module calls it at its own safe
  * point, before the LV setup that reads the records. 1 = written */
 int lv_display_window_set_frame(int num, int den)

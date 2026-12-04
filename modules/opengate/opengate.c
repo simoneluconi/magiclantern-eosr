@@ -849,7 +849,7 @@ static uint32_t og_post_ofs[3];     /* 4:3: MvPostDevelop offset table, format o
 
 #define FAIL(why) do { og_reason = (why); og_log("prepare: %s", why); return 0; } while (0)
 
-static int og_win_frame;        /* the prepared mode shows a 4:3 frame (core window records) */
+static int og_win_num, og_win_den;  /* the frame the prepared mode shows (core window records) */
 
 /* platform/R6.190/faceyuv.c: the centred part of the shown image's height the 16:9 movie
  * FaceYuv holds (ML's overlays read it). With the shrink on the stock sensor rows that is
@@ -861,7 +861,7 @@ static int og_prepare(const struct og_rate * r, int mode)
 {
     og_n_ram = og_n_rom = 0;
     og_list_error = 0;
-    og_win_frame = 0;
+    og_win_num = og_win_den = 0;
     og_prep_mode = mode;
     int m43 = mode == OG_MODE_43;
     const struct og_geometry * g = m43 ? &og_geo43 : &og_geo32;
@@ -1113,14 +1113,15 @@ static int og_prepare(const struct og_rate * r, int mode)
     og_add_words(og_enc_words, COUNT(og_enc_words));
 
     if (m43)
-    {
         og_add_words(og_enc43_words, COUNT(og_enc43_words));
-        /* 4:3 window: the core owns the window records (Display > Anamorphic,
-         * CONFIG_LV_DISPLAY_WINDOW), checks them against the ROM and sizes the 3:2 records
-         * of the LCD, EVF and HDMI to the 4:3 frame at the commit; ORCA reads them at the
-         * movie LV setup */
-        og_win_frame = 1;
-    }
+
+    /* the frame's window: the core owns the window records (Display > Anamorphic,
+     * CONFIG_LV_DISPLAY_WINDOW), checks them against the ROM and sizes the 3:2 records of
+     * the LCD, EVF and HDMI to the frame at the commit; ORCA reads them at the movie LV
+     * setup. 3:2 keeps Canon's records, but for the HDMI width (2160p: 3240 left a green
+     * column at the left edge of the picture, 3232 does not) */
+    og_win_num = m43 ? 4 : 3;
+    og_win_den = m43 ? 3 : 2;
 
     if (og_list_error) FAIL("internal: change list full");
     if (!og_check_ram()) FAIL("a Canon value is not stock");
@@ -1156,10 +1157,11 @@ static int og_commit(void)
         return 0;
     }
     for (int i = 0; i < og_n_ram; i++) og_set(og_ram[i].addr, og_ram[i].size, og_ram[i].val);
-    /* the 4:3 frame for the LCD / EVF window, before the movie LV setup that reads it
+    /* the frame for the LCD / EVF / HDMI window, before the movie LV setup that reads it
      * (also desqueezed when Display > Anamorphic is on) */
-    if (og_win_frame)
-        og_log("display window 4:3: %s", lv_display_window_set_frame(4, 3) ? "set" : "refused by the core");
+    if (og_win_num)
+        og_log("display window %d:%d: %s", og_win_num, og_win_den,
+               lv_display_window_set_frame(og_win_num, og_win_den) ? "set" : "refused by the core");
     lv_faceyuv_band(og_band_num, og_band_den);
     og_log("commit: done");
     return 1;
