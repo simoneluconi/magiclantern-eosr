@@ -4370,21 +4370,21 @@ static int hdmi_info_page_wanted(void)
 /* one value, centred in a cell; the cell is cleared only when its text changes, so
  * drawing the same text again does not flicker */
 struct hdmi_info_cell { char text[24]; int fg, bg, scale; };
-static struct hdmi_info_cell hdmi_info_cells[16];
+static struct hdmi_info_cell hdmi_info_cells[24];   /* values 0..10, labels 11..19 */
 
 static void hdmi_info_cell_draw(int idx, int cx, int y, int cw, int ch, int font, int scale,
                                 const char * text, int fg, int bg)
 {
     struct hdmi_info_cell * c = &hdmi_info_cells[idx];
     int tw = bmp_string_width(font, text) * scale;
-    while (scale > 1 && tw > cw - 16)
+    while (scale > 1 && tw > cw - 4)
     {
         scale--;
         tw = bmp_string_width(font, text) * scale;
     }
     int th = fontspec_height(font) * scale;
     int ty = y + (ch - th) / 2;
-    int pad = (bg != COLOR_BLACK) ? 8 : 0;
+    int pad = (bg != COLOR_BLACK) ? MIN(8, (cw - tw) / 2) : 0;     /* inside the cell */
 
     if (strcmp(c->text, text) || c->fg != fg || c->bg != bg || c->scale != scale)
     {
@@ -4398,13 +4398,10 @@ static void hdmi_info_cell_draw(int idx, int cx, int y, int cw, int ch, int font
         bmp_puts_scaled(FONT(font, fg, bg), cx - tw / 2, ty, scale, text);
 }
 
-/* a small gray label under a cell (empty: cleared) */
-static void hdmi_info_label(int cx, int y, const char * text)
+/* a small gray label under a cell, in its own cell (cleared when it changes) */
+static void hdmi_info_label(int idx, int cx, int y, const char * text)
 {
-    if (text[0])
-        bmp_printf(FONT(FONT_MED, COLOR_GRAY(60), COLOR_BLACK) | FONT_ALIGN_CENTER, cx, y, "%s", text);
-    else
-        bmp_fill(COLOR_BLACK, cx - 116, y, 232, fontspec_height(FONT_MED) + 2);
+    hdmi_info_cell_draw(idx, cx, y, 236, fontspec_height(FONT_MED) + 2, FONT_MED, 1, text, COLOR_GRAY(60), COLOR_BLACK);
 }
 
 /* an info bar item (lens.c), with its own colors; white on black if it has none */
@@ -4427,7 +4424,10 @@ static void hdmi_info_draw(int full)
 
     char s[24];
     int fg, bg;
-    const int L = 120, M = 360, R = 600, CW = 232;
+    /* three columns of 240 on ML's 720x480; rows spread over the whole height. Values in
+     * the large font at 2x (64 px), smaller only if one does not fit its column */
+    const int L = 120, M = 360, R = 600, CW = 236;
+    const int Y1 = 10, Y2 = 86, Y3 = 221, Y4 = 356, VH = 72, LY = 74;
 
     /* row 1: REC and its time, card. The right end stays free: Canon's REC indicator */
     if (RECORDING)
@@ -4435,20 +4435,20 @@ static void hdmi_info_draw(int full)
         int t = (get_ms_clock() - hdmi_info_rec_start) / 1000;
         if (t >= 3600) snprintf(s, sizeof(s), "REC %d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
         else snprintf(s, sizeof(s), "REC %d:%02d", t / 60, t % 60);
-        hdmi_info_cell_draw(0, L + 40, 12, CW + 80, 40, FONT_LARGE, 1, s, COLOR_WHITE, COLOR_RED);
+        hdmi_info_cell_draw(0, L + 40, Y1, CW + 80, 40, FONT_LARGE, 1, s, COLOR_WHITE, COLOR_RED);
     }
     #ifdef FEATURE_HDMI_DUAL_REC
     else if (is_movie_mode() && !hdmi_dual_rec_active())
-        hdmi_info_cell_draw(0, L + 40, 12, CW + 80, 40, FONT_LARGE, 1, "NO CARD REC", COLOR_WHITE, COLOR_ORANGE);
+        hdmi_info_cell_draw(0, L + 40, Y1, CW + 80, 40, FONT_LARGE, 1, "NO CARD REC", COLOR_WHITE, COLOR_ORANGE);
     #endif
     else
-        hdmi_info_cell_draw(0, L + 40, 12, CW + 80, 40, FONT_LARGE, 1, is_movie_mode() ? "STBY" : "PHOTO", COLOR_GRAY(70), COLOR_BLACK);
+        hdmi_info_cell_draw(0, L + 40, Y1, CW + 80, 40, FONT_LARGE, 1, is_movie_mode() ? "STBY" : "PHOTO", COLOR_GRAY(70), COLOR_BLACK);
 
     int free_32k = get_free_space_32k(get_shooting_card());
     snprintf(s, sizeof(s), "%d.%d GB", free_32k >> 15, ((free_32k & 0x7FFF) * 10) >> 15);
-    hdmi_info_cell_draw(1, M + 80, 12, CW - 40, 40, FONT_LARGE, 1, s, COLOR_WHITE, COLOR_BLACK);
+    hdmi_info_cell_draw(1, M + 80, Y1, CW - 40, 40, FONT_LARGE, 1, s, COLOR_WHITE, COLOR_BLACK);
 
-    /* row 2: exposure, large */
+    /* row 2: exposure */
     static const char * const big[] = { "Shutter", "Aperture", "ISO" };
     static const char * const big_label[] = { "SHUTTER", "APERTURE", "ISO" };
     for (int i = 0; i < 3; i++)
@@ -4457,39 +4457,38 @@ static void hdmi_info_draw(int full)
         const char * v = s;
         if (i == 2 && (unsigned char) v[0] == (unsigned char) SYM_ISO[0]) v++;  /* the label says ISO */
         if (!v[0]) v = "--";        /* e.g. a lens that does not report its aperture */
-        hdmi_info_cell_draw(2 + i, L + i * 240, 78, CW, 72, FONT_LARGE, 2, v, fg, bg);
-        hdmi_info_label(L + i * 240, 154, big_label[i]);
+        hdmi_info_cell_draw(2 + i, L + i * 240, Y2, CW, VH, FONT_LARGE, 2, v, fg, bg);
+        hdmi_info_label(11 + i, L + i * 240, Y2 + LY, big_label[i]);
     }
 
-    /* row 3: white balance, frame rate, battery */
+    /* row 3: white balance, frame rate (the size in its label), battery */
     hdmi_info_item("White Balance", s, sizeof(s), &fg, &bg);
-    hdmi_info_cell_draw(5, L, 214, CW, 44, FONT_LARGE, 1, s, fg, bg);
-    hdmi_info_label(L, 262, "WB");
+    hdmi_info_cell_draw(5, L, Y3, CW, VH, FONT_LARGE, 2, strcmp(s, "AutoWB") ? s : "AWB", fg, bg);
+    hdmi_info_label(14, L, Y3 + LY, "WB");
 
-    /* movie size and frame rate, as Canon's menu: 4K 25p, FHD 23.98p */
     s[0] = 0;
+    const char * size_label = "MOVIE";
     if (is_movie_mode())
     {
         #ifdef CONFIG_PROP_MOVIE_CONTROL_PARAM
         int f100 = video_mode_fps_x100;
-        const char * size = video_mode_size_code == 5 ? "4K " : video_mode_size_code == 0 ? "FHD " : "";
+        size_label = video_mode_size_code == 5 ? "4K MOVIE" : video_mode_size_code == 0 ? "FHD MOVIE" : "MOVIE";
         #else
         int f100 = (fps_get_current_x1000() + 5) / 10;
-        const char * size = "";
         #endif
         if (!f100) f100 = video_mode_fps * 100;
-        if (f100 % 100 == 0) snprintf(s, sizeof(s), "%s%dp", size, f100 / 100);
-        else if (f100) snprintf(s, sizeof(s), "%s%d.%02dp", size, f100 / 100, f100 % 100);
+        if (f100 % 100 == 0) snprintf(s, sizeof(s), "%dp", f100 / 100);
+        else if (f100) snprintf(s, sizeof(s), "%d.%02dp", f100 / 100, f100 % 100);
     }
-    hdmi_info_cell_draw(6, M, 214, CW, 44, FONT_LARGE, 1, s, COLOR_WHITE, COLOR_BLACK);
-    hdmi_info_label(M, 262, s[0] ? "MOVIE" : "");
+    hdmi_info_cell_draw(6, M, Y3, CW, VH, FONT_LARGE, 2, s, COLOR_WHITE, COLOR_BLACK);
+    hdmi_info_label(15, M, Y3 + LY, s[0] ? size_label : "");
 
     #ifdef CONFIG_BATTERY_INFO
     int bat = GetBatteryLevel();
     snprintf(s, sizeof(s), "%d%%", bat);
-    hdmi_info_cell_draw(7, R, 214, CW, 44, FONT_LARGE, 1, s,
+    hdmi_info_cell_draw(7, R, Y3, CW, VH, FONT_LARGE, 2, s,
         bat <= 10 ? COLOR_RED : bat <= 30 ? COLOR_YELLOW : COLOR_WHITE, COLOR_BLACK);
-    hdmi_info_label(R, 262, "BATTERY");
+    hdmi_info_label(16, R, Y3 + LY, "BATTERY");
     #endif
 
     /* row 4: ML's heat info (empty where it does not apply, e.g. Full HD) */
@@ -4498,8 +4497,8 @@ static void hdmi_info_draw(int full)
     for (int i = 0; i < 3; i++)
     {
         hdmi_info_item(heat[i], s, sizeof(s), &fg, &bg);
-        hdmi_info_cell_draw(8 + i, L + i * 240, 322, CW, 44, FONT_LARGE, 1, s, fg, bg);
-        hdmi_info_label(L + i * 240, 370, s[0] ? heat_label[i] : "");
+        hdmi_info_cell_draw(8 + i, L + i * 240, Y4, CW, VH, FONT_LARGE, 2, s, fg, bg);
+        hdmi_info_label(17 + i, L + i * 240, Y4 + LY, s[0] ? heat_label[i] : "");
     }
 }
 
