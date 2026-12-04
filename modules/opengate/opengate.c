@@ -2648,6 +2648,44 @@ static void og_dfmk_reserve(void)
     done = 1;
 }
 
+/* the MMU pages of the ROM patches, reserved soon after boot when the entry is saved ON:
+ * after many LCD / EVF / HDMI switches Canon's AllocateMemory pool fragments (largest region
+ * 183 K of 4.2 MB free, camera 2026-12-04) and the first apply could not get its pages
+ * (before the core's block check the request never returned; now "Not enough memory").
+ * Nothing is reserved when the entry is OFF (enabled later: the pages come at the apply, as
+ * before). og_prepare only computes the words and fills the module's own copies (no Canon
+ * write, nothing applied); both sizes, so a size change later needs no new page. The pages
+ * stay in the core's pool: any later patch reuses them. Called with og_lock held. */
+static void og_pages_reserve(void)
+{
+    static int done, tries;
+    static struct patch p[OG_MAX_ROM];          /* only .addr is read: which 64 KB pages */
+    if (done) return;
+    if (!og_ui || og_state > OG_ARMED || og_n_rom_patch) { done = 1; return; }
+    if (++tries > 600) { done = 1; return; }    /* ~60 s of the task loop */
+    if (tries % 10) return;                     /* once a second (a failed prepare logs a line) */
+    if (!og_alloc_copies()) { done = 1; return; }
+    const struct og_rate * r = og_rate_of_col(og_saved_col);
+    if (!r) r = &og_rates[0];
+    const char * reason = og_reason;
+    for (int mode = OG_MODE_32; mode <= OG_MODE_43; mode++)
+    {
+        /* Canon's tables not ready yet: try again on the next round */
+        if (!og_prepare(r, mode)) { og_reason = reason; og_n_ram = og_n_rom = 0; return; }
+        for (int i = 0; i < og_n_rom; i++)
+            p[i] = (struct patch) { .addr = (uint8_t *) og_rom[i].addr, .size = 4 };
+        int mem0 = og_mem_free();
+        int e = mmu_reserve_pages_for_patches(p, og_n_rom);
+        og_log("pages reserved at boot for %s: %d, AllocateMemory free %d -> %d",
+               og_mode_size[mode], e, mem0, og_mem_free());
+        if (e) break;
+    }
+    og_n_ram = og_n_rom = 0;
+    og_win_num = og_win_den = 0;
+    og_reason = reason;
+    done = 1;
+}
+
 static void og_task(void * unused)
 {
     TASK_LOOP
@@ -2655,6 +2693,7 @@ static void og_task(void * unused)
         msleep(100);
         og_dfmk_reserve();
         if (take_semaphore(og_lock, 500) != 0) continue;
+        og_pages_reserve();
         og_step();
         give_semaphore(og_lock);
     }
