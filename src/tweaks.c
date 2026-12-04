@@ -4454,8 +4454,9 @@ static void hdmi_info_draw(int full)
     for (int i = 0; i < 3; i++)
     {
         hdmi_info_item(big[i], s, sizeof(s), &fg, &bg);
-        char * v = s;
+        const char * v = s;
         if (i == 2 && (unsigned char) v[0] == (unsigned char) SYM_ISO[0]) v++;  /* the label says ISO */
+        if (!v[0]) v = "--";        /* e.g. a lens that does not report its aperture */
         hdmi_info_cell_draw(2 + i, L + i * 240, 78, CW, 72, FONT_LARGE, 2, v, fg, bg);
         hdmi_info_label(L + i * 240, 154, big_label[i]);
     }
@@ -4465,15 +4466,23 @@ static void hdmi_info_draw(int full)
     hdmi_info_cell_draw(5, L, 214, CW, 44, FONT_LARGE, 1, s, fg, bg);
     hdmi_info_label(L, 262, "WB");
 
+    /* movie size and frame rate, as Canon's menu: 4K 25p, FHD 23.98p */
     s[0] = 0;
     if (is_movie_mode())
     {
-        int f = fps_get_current_x1000();
-        if (f % 1000 == 0) snprintf(s, sizeof(s), "%dp", f / 1000);
-        else snprintf(s, sizeof(s), "%d.%02dp", f / 1000, (f % 1000 + 5) / 10);
+        #ifdef CONFIG_PROP_MOVIE_CONTROL_PARAM
+        int f100 = video_mode_fps_x100;
+        const char * size = video_mode_size_code == 5 ? "4K " : video_mode_size_code == 0 ? "FHD " : "";
+        #else
+        int f100 = (fps_get_current_x1000() + 5) / 10;
+        const char * size = "";
+        #endif
+        if (!f100) f100 = video_mode_fps * 100;
+        if (f100 % 100 == 0) snprintf(s, sizeof(s), "%s%dp", size, f100 / 100);
+        else if (f100) snprintf(s, sizeof(s), "%s%d.%02dp", size, f100 / 100, f100 % 100);
     }
     hdmi_info_cell_draw(6, M, 214, CW, 44, FONT_LARGE, 1, s, COLOR_WHITE, COLOR_BLACK);
-    hdmi_info_label(M, 262, s[0] ? "FRAME RATE" : "");
+    hdmi_info_label(M, 262, s[0] ? "MOVIE" : "");
 
     #ifdef CONFIG_BATTERY_INFO
     int bat = GetBatteryLevel();

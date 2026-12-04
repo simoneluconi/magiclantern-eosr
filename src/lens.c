@@ -3455,10 +3455,14 @@ static LVINFO_UPDATE_FUNC(tv_update)
     {
         snprintf(buffer, sizeof(buffer), "BULB");
     }
+    #ifdef FEATURE_FPS_OVERRIDE
+    /* the exact value: FPS override changes the real shutter */
     else if (is_movie_mode())
     {
         snprintf(buffer, sizeof(buffer), "%s", lens_format_shutter_reciprocal(get_current_shutter_reciprocal_x1000(), 2));
     }
+    #endif
+    /* else Canon's names (1/80, not the exact 1/82), as Canon shows them */
     else if (lens_info.raw_shutter)
     {
         snprintf(buffer, sizeof(buffer), "%s", lens_format_shutter(lens_info.raw_shutter));
