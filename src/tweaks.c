@@ -4437,24 +4437,11 @@ static void hdmi_info_draw(int full)
     char s[24];
     int fg, bg;
 
-    /* a red frame around the screen while recording (drawn every time: cells clear their
-     * own area when their text changes); black again once, at the stop */
-    static int frame_on = 0;
-    if (RECORDING || frame_on)
-    {
-        int c = RECORDING ? COLOR_RED : COLOR_BLACK;
-        const int F = 6;
-        bmp_fill(c, 0, 0, 720, F);
-        bmp_fill(c, 0, 480 - F, 720, F);
-        bmp_fill(c, 0, F, F, 480 - 2 * F);
-        bmp_fill(c, 720 - F, F, F, 480 - 2 * F);
-        frame_on = RECORDING;
-    }
-
     /* three columns of 240 on ML's 720x480; rows spread over the whole height. Values in
-     * the large font at 2x (64 px), smaller only if one does not fit its column */
+     * the large font at 2x (64 px), smaller only if one does not fit its column. Row 1
+     * stays clear of the 12 px REC frame (drawn last, see the end) */
     const int L = 120, M = 360, R = 600, CW = 236;
-    const int Y1 = 10, Y2 = 86, Y3 = 221, Y4 = 356, VH = 72, LY = 74;
+    const int Y1 = 22, Y2 = 86, Y3 = 221, Y4 = 356, VH = 72, LY = 74;
 
     /* row 1: REC and its time, card. The right end stays free: Canon's REC indicator */
     if (RECORDING)
@@ -4462,14 +4449,14 @@ static void hdmi_info_draw(int full)
         int t = (get_ms_clock() - hdmi_info_rec_start) / 1000;
         if (t >= 3600) snprintf(s, sizeof(s), "REC %d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
         else snprintf(s, sizeof(s), "REC %d:%02d", t / 60, t % 60);
-        hdmi_info_cell_draw(0, L + 40, Y1, CW + 80, 40, FONT_LARGE, 1, s, COLOR_WHITE, COLOR_RED);
+        hdmi_info_cell_draw(0, L + 46, Y1, CW + 56, 40, FONT_LARGE, 1, s, COLOR_WHITE, COLOR_RED);
     }
     #ifdef FEATURE_HDMI_DUAL_REC
     else if (is_movie_mode() && !hdmi_dual_rec_active())
-        hdmi_info_cell_draw(0, L + 40, Y1, CW + 80, 40, FONT_LARGE, 1, "NO CARD REC", COLOR_WHITE, COLOR_ORANGE);
+        hdmi_info_cell_draw(0, L + 46, Y1, CW + 56, 40, FONT_LARGE, 1, "NO CARD REC", COLOR_WHITE, COLOR_ORANGE);
     #endif
     else
-        hdmi_info_cell_draw(0, L + 40, Y1, CW + 80, 40, FONT_LARGE, 1, is_movie_mode() ? "STBY" : "PHOTO", COLOR_GRAY(70), COLOR_BLACK);
+        hdmi_info_cell_draw(0, L + 46, Y1, CW + 56, 40, FONT_LARGE, 1, is_movie_mode() ? "STBY" : "PHOTO", COLOR_GRAY(70), COLOR_BLACK);
 
     int free_32k = get_free_space_32k(get_shooting_card());
     snprintf(s, sizeof(s), "%d.%d GB", free_32k >> 15, ((free_32k & 0x7FFF) * 10) >> 15);
@@ -4563,6 +4550,20 @@ static void hdmi_info_draw(int full)
     if (tbg != COLOR_BLACK) bg = tbg;
     hdmi_info_cell_draw(10, R, Y4, CW, VH, FONT_LARGE, 2, s, fg, bg);
     hdmi_info_label(19, R, Y4 + LY, s[0] ? "HEAT BUDGET" : "");
+
+    /* a 12 px red frame around the screen while recording; last, so a cell cleared for its
+     * new text (the REC time, every second) never cuts it. Black again once, at the stop */
+    static int frame_on = 0;
+    if (RECORDING || frame_on)
+    {
+        int c = RECORDING ? COLOR_RED : COLOR_BLACK;
+        const int F = 12;
+        bmp_fill(c, 0, 0, 720, F);
+        bmp_fill(c, 0, 480 - F, 720, F);
+        bmp_fill(c, 0, F, F, 480 - 2 * F);
+        bmp_fill(c, 720 - F, F, F, 480 - 2 * F);
+        frame_on = RECORDING;
+    }
 }
 
 static void hdmi_info_step(void)
