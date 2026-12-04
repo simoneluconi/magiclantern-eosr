@@ -474,10 +474,10 @@ static void shutter_angle_step(void)
 {
     int want = shutter_angle_get_x10() && lv && is_movie_mode() && shooting_mode == SHOOTMODE_M;
     int lines = want ? shutter_angle_lines() : 0;
-    /* not while recording a change of the angle in the menu (the ML menu does not open in REC
-     * anyway); the frame rate and sensor mode cannot change during a clip */
-    if (RECORDING && FRAME_SHUTTER_LINES_OVERRIDE && lines && lines != (int) FRAME_SHUTTER_LINES_OVERRIDE)
-        return;
+    /* also while recording: the line time may change at the REC start (R6: Canon's low
+     * resolution standby LV, 42.22 us lines, then the recording sensor mode); the angle itself
+     * cannot change during a clip (the ML menu does not open). This task runs every 50 ms in
+     * REC, so at most the clip's first frames can have the standby count (to check on camera) */
     if ((int) FRAME_SHUTTER_LINES_OVERRIDE != lines)
         FRAME_SHUTTER_LINES_OVERRIDE = lines;
 }

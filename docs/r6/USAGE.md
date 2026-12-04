@@ -48,6 +48,14 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - An external recorder still starts too if Canon's HDMI REC command is on.
 - Unplugging HDMI stops the clip, which is saved normally.
 
+### Movie > Shutter angle
+
+- Set the shutter as an angle of the frame, as on cinema cameras: **360°, 270°, 180°, 172.8°, 144°, 90°, 45°**.
+- 180° is 1/50 at 25p, 1/47.95 at 23.98p, 1/100 at 50p. The angle stays the same when you change the frame rate.
+- Exact to one sensor line (about 0.1 %): 180° at 25p measured 1/49.97 on the camera. 360° gives 359°, the longest the sensor allows.
+- Movie mode **M**. While an angle is set, Canon's shutter setting is not used; ML's bars and the HDMI info screen show the angle in cyan. OFF gives Canon's shutter back at once.
+- An exact angle can show bands under 50 Hz lights (180° at 23.98p, for example); at 25p and 50p, 180° is flicker-free.
+
 ### Movie > Open gate 4K and 24.00p
 
 - From the modules **opengate** (the whole sensor height: 4096x2736 in 3:2, or 3840x2880 in 4:3 for anamorphic lenses; 25p, 29.97p, 23.98p) and **fps24** (true 24.00p in 4K UHD). Load them in the **Modules** tab, then turn the entry on in the Movie menu. One at a time.
