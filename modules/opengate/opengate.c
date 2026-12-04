@@ -2648,25 +2648,25 @@ static void og_dfmk_reserve(void)
     done = 1;
 }
 
-/* the MMU pages of the ROM patches, reserved soon after boot when the entry is saved ON:
- * after many LCD / EVF / HDMI switches Canon's AllocateMemory pool fragments (largest region
- * 183 K of 4.2 MB free, camera 2026-12-04) and the first apply could not get its pages
- * (before the core's block check the request never returned; now "Not enough memory").
- * Nothing is reserved when the entry is OFF (enabled later: the pages come at the apply, as
- * before). og_prepare only computes the words and fills the module's own copies (no Canon
- * write, nothing applied); both sizes, so a size change later needs no new page. The pages
- * stay in the core's pool: any later patch reuses them. Called with og_lock held. */
+/* the MMU pages of the ROM patches, reserved soon after boot when open gate was used before
+ * (a saved last-session setting; the entry itself always starts OFF): after many LCD / EVF /
+ * HDMI switches Canon's AllocateMemory pool fragments (largest region 183 K of 4.2 MB free,
+ * camera 2026-12-04) and the first apply could not get its pages (before the core's block
+ * check the request never returned; now "Not enough memory"). Never used: nothing reserved
+ * (the pages come at the first apply, as before). og_prepare only computes the words and fills
+ * the module's own copies (no Canon write, nothing applied); both sizes, so either size later
+ * needs no new page. The pages stay in the core's pool: any later patch reuses them. Called
+ * with og_lock held. */
 static void og_pages_reserve(void)
 {
     static int done, tries;
     static struct patch p[OG_MAX_ROM];          /* only .addr is read: which 64 KB pages */
     if (done) return;
-    if (!og_ui || og_state > OG_ARMED || og_n_rom_patch) { done = 1; return; }
+    const struct og_rate * r = og_rate_of_col(og_saved_col);
+    if (!r || og_state > OG_ARMED || og_n_rom_patch) { done = 1; return; }
     if (++tries > 600) { done = 1; return; }    /* ~60 s of the task loop */
     if (tries % 10) return;                     /* once a second (a failed prepare logs a line) */
     if (!og_alloc_copies()) { done = 1; return; }
-    const struct og_rate * r = og_rate_of_col(og_saved_col);
-    if (!r) r = &og_rates[0];
     const char * reason = og_reason;
     for (int mode = OG_MODE_32; mode <= OG_MODE_43; mode++)
     {
