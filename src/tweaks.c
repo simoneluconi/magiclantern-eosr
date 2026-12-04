@@ -4519,15 +4519,50 @@ static void hdmi_info_draw(int full)
     hdmi_info_label(16, R, Y3 + LY, "BATTERY");
     #endif
 
-    /* row 4: ML's heat info (empty where it does not apply, e.g. Full HD) */
-    static const char * const heat[] = { "Temperature", "Heat timer", "Heat budget" };
-    static const char * const heat_label[] = { "TEMP", "HEAT TIMER", "HEAT BUDGET" };
-    for (int i = 0; i < 3; i++)
+    /* row 4: temperature, ML's frame mode (open gate, anamorphic), heat budget (the heat
+     * timer's minutes say the same as the budget; empty where it does not apply) */
+    hdmi_info_item("Temperature", s, sizeof(s), &fg, &bg);
+    hdmi_info_cell_draw(8, L, Y4, CW, VH, FONT_LARGE, 2, s, fg, bg);
+    hdmi_info_label(17, L, Y4 + LY, s[0] ? "TEMP" : "");
+
+    const char * mode_label = "";
+    s[0] = 0;
+    #ifdef FEATURE_ANAMORPHIC_PREVIEW
+    static const char * const squeeze[] = { "1.25x", "1.33x", "1.4x", "1.5x", "1.66x", "1.8x", "2x" };
+    const char * sq = (anamorphic_preview >= 1 && anamorphic_preview <= COUNT(squeeze)) ? squeeze[anamorphic_preview - 1] : "";
+    #else
+    const char * sq = "";
+    #endif
+    #if defined(CONFIG_LV_DISPLAY_WINDOW) && defined(FEATURE_ANAMORPHIC_PREVIEW)
+    if (lv_win_frame_num)
     {
-        hdmi_info_item(heat[i], s, sizeof(s), &fg, &bg);
-        hdmi_info_cell_draw(8 + i, L + i * 240, Y4, CW, VH, FONT_LARGE, 2, s, fg, bg);
-        hdmi_info_label(17 + i, L + i * 240, Y4 + LY, s[0] ? heat_label[i] : "");
+        /* a frame declared by a module: open gate's 3:2 or 4:3 (lv_display_window_set_frame) */
+        snprintf(s, sizeof(s), "%d:%d%s%s", lv_win_frame_num, lv_win_frame_den, sq[0] ? " " : "", sq);
+        mode_label = "OPEN GATE";
     }
+    else
+    #endif
+    if (sq[0])
+    {
+        snprintf(s, sizeof(s), "%s", sq);
+        mode_label = "ANAMORPHIC";
+    }
+    else if (is_movie_mode())
+    {
+        snprintf(s, sizeof(s), "OFF");
+        mode_label = "OPEN GATE";
+    }
+    hdmi_info_cell_draw(9, M, Y4, CW, VH, FONT_LARGE, 2, s, COLOR_WHITE, COLOR_BLACK);
+    hdmi_info_label(18, M, Y4 + LY, mode_label);
+
+    /* the budget, with the heat timer's warning colours (orange <= 10 min, red < 5) */
+    char t[16];
+    int tfg, tbg;
+    hdmi_info_item("Heat timer", t, sizeof(t), &tfg, &tbg);
+    hdmi_info_item("Heat budget", s, sizeof(s), &fg, &bg);
+    if (tbg != COLOR_BLACK) bg = tbg;
+    hdmi_info_cell_draw(10, R, Y4, CW, VH, FONT_LARGE, 2, s, fg, bg);
+    hdmi_info_label(19, R, Y4 + LY, s[0] ? "HEAT BUDGET" : "");
 }
 
 static void hdmi_info_step(void)

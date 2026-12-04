@@ -108,7 +108,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 ### Display > Info screen with HDMI
 
 - With an HDMI monitor or recorder, the camera screen shows your shooting info in large type on black, and HDMI gets the clean image.
-- On the page: REC and its time (or STBY), free space on the card, shutter, aperture and ISO, white balance, movie size and frame rate, battery %, temperature, heat timer and heat budget, all in large type, with the same warning colours as ML's bars. While recording, a red frame goes around the screen.
+- On the page: REC and its time (or STBY), free space on the card, shutter, aperture and ISO, white balance, movie size and frame rate, battery %, temperature, open gate and anamorphic mode (e.g. 4:3 1.33x), and the heat budget, all in large type, with the same warning colours as ML's bars (the budget turns orange and red as the heat timer runs out). While recording, a red frame goes around the screen.
 - Set Canon's **HDMI display** (Shooting menu 8) to **camera + external monitor**, then turn this on. The page is on Canon's clean INFO screen; the other INFO screens show Canon's own info on black.
 - "NO CARD REC" means Canon would record nothing to the card in this mode: turn on **Movie > REC with HDMI + screen**.
 - The viewfinder shows the image as usual. Unplug HDMI and the image is back on the screen at once.
