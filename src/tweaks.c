@@ -4392,13 +4392,22 @@ static void hdmi_info_cell_draw(int idx, int cx, int y, int cw, int ch, int font
     if (strcmp(c->text, text) || c->fg != fg || c->bg != bg || c->scale != k)
     {
         bmp_fill(COLOR_BLACK, cx - cw / 2, y, cw, ch);
-        if (pad && text[0])
-            bmp_fill(bg, cx - tw / 2 - pad, ty - 4, tw + 2 * pad, th + 8);
         snprintf(c->text, sizeof(c->text), "%s", text);
         c->fg = fg; c->bg = bg; c->scale = k;
     }
-    if (text[0])
-        bmp_puts_scaled(FONT(font, fg, bg), cx - tw / 2, ty, sizes[k][0], sizes[k][1], text);
+    if (!text[0])
+        return;
+    if (pad)
+    {
+        /* the coloured box around the text, every time (the screen may have been cleared);
+         * only its margins, so the text itself is never covered: no flicker */
+        int bx = cx - tw / 2 - pad, by = ty - 4;
+        bmp_fill(bg, bx, by, tw + 2 * pad, 4);
+        bmp_fill(bg, bx, ty + th, tw + 2 * pad, 4);
+        bmp_fill(bg, bx, ty, pad, th);
+        bmp_fill(bg, cx - tw / 2 + tw, ty, pad, th);
+    }
+    bmp_puts_scaled(FONT(font, fg, bg), cx - tw / 2, ty, sizes[k][0], sizes[k][1], text);
 }
 
 /* a small gray label under a cell, in its own cell (cleared when it changes) */
