@@ -61,9 +61,9 @@ the clips play back on the camera with the whole picture.
 - **Red display** for night and astro, motion detect, screenshots, Lua scripts, file manager.
 - **USB file transfer** (PTP) on builds that enable it.
 
-Zebras, focus peaking, the histogram, the intervalometer and the bulb timer are left to Canon,
-which already does them well. Not available yet: RAW / MLV video, dual ISO, silent pictures, and
-Lua scripts that change camera settings.
+Zebras, focus peaking, the histogram, the intervalometer, the bulb timer and silent shooting
+(Canon's electronic shutter) are left to Canon, which already does them well. Not available yet:
+RAW / MLV video, dual ISO, and Lua scripts that change camera settings.
 
 ## Getting started
 
