@@ -4432,6 +4432,15 @@ static void hdmi_info_draw(int full)
         /* every cell is cleared and drawn again */
         memset(hdmi_info_cells, 0, sizeof(hdmi_info_cells));
         for (int i = 0; i < COUNT(hdmi_info_cells); i++) hdmi_info_cells[i].scale = -1;
+
+        /* light 1 px lines between the cells: under row 1, between rows 2 to 4 and their three
+         * columns. In the gaps between the cells (never cleared by them), inside the REC frame */
+        const int G = COLOR_GRAY(20);
+        bmp_fill(G, 16, 74, 688, 1);
+        bmp_fill(G, 16, 203, 688, 1);
+        bmp_fill(G, 16, 338, 688, 1);
+        bmp_fill(G, 240, 74, 1, 390);
+        bmp_fill(G, 480, 74, 1, 390);
     }
 
     char s[24];
@@ -4609,7 +4618,7 @@ static void hdmi_info_step(void)
          * (camera 12-04). Filled at the start, and again when a pixel in the gap between the
          * cells is no longer ML's black (ML's overlays clear the screen once at LV start, see
          * livev_hipriority_task; Canon may clear the layer too) */
-        if (ticks && bmp_vram() && bmp_getpixel(240, 205) != COLOR_BLACK) ticks = 0;
+        if (ticks && bmp_vram() && bmp_getpixel(360, 194) != COLOR_BLACK) ticks = 0;
         int full = ticks < 4;
         if (ticks == 0) BMP_LOCK( bmp_fill(COLOR_BLACK, 0, 0, 720, 480); )
         ticks++;
