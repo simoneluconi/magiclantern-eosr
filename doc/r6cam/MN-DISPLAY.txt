@@ -6,6 +6,11 @@ Anamorphic
 
 Your anamorphic lens desqueezed, **1.25x to 2x**, on the screen and in the viewfinder, also while recording. With open gate 4:3 too. It applies when the menu closes. **Playback** desqueezes your photos and movies too. The files don't change.
 
+Info screen with HDMI
+````````````````````
+
+With an HDMI monitor or recorder, the camera screen becomes a large, clear info screen: REC and its time, card, shutter, aperture, ISO, WB, movie size, battery, temperature and heat timer. HDMI gets the clean image. Set Canon's **HDMI display** to camera + monitor, and use Canon's clean INFO screen. The viewfinder and HDMI unplugged give the image back at once.
+
 Red display
 ```````````
 

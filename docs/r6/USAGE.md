@@ -105,6 +105,16 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - **Anamorphic > Playback** (ON by default): photos and movies are desqueezed in playback too, with the same squeeze.
 - Only what you see changes: the files stay as recorded. Without open gate, the LiveView on HDMI is not desqueezed.
 
+### Display > Info screen with HDMI
+
+- With an HDMI monitor or recorder, the camera screen shows your shooting info in large type on black, and HDMI gets the clean image.
+- On the page: REC and its time (or STBY), free space on the card, shutter, aperture and ISO in large type, white balance, movie size and frame rate, battery %, temperature, heat timer and heat budget, with the same warning colours as ML's bars.
+- Set Canon's **HDMI display** (Shooting menu 8) to **camera + external monitor**, then turn this on. The page is on Canon's clean INFO screen; the other INFO screens show Canon's own info on black.
+- "NO CARD REC" means Canon would record nothing to the card in this mode: turn on **Movie > REC with HDMI + screen**.
+- The viewfinder shows the image as usual. Unplug HDMI and the image is back on the screen at once.
+- With Canon's camera + external monitor mode, the ML menu opens on the HDMI monitor (with this option off too).
+- Only what you see changes: the recorded files and Canon's settings stay as they are.
+
 ### Prefs > Image review settings > Erase on both cards
 
 - With Canon's *Rec. to multiple*, each clip is on both cards. Turn this on, and erasing a clip in playback erases its copy on the other card too: "Also erased from card 2".
