@@ -4581,8 +4581,20 @@ static void hdmi_info_step(void)
     if (RECORDING && !prev_rec) hdmi_info_rec_start = get_ms_clock();
     prev_rec = RECORDING;
 
+    /* the layers change only while Canon's display is settled: the outputs unchanged for
+     * 2 s and, to hide the image, LiveView running for 2 s. Switching them during Canon's
+     * display type change (HDMI just plugged in: "OCC_IsCompleteDisplayTypeChange: FALSE")
+     * left a frame in EvfCap's display queue and Canon asserted 125 ms later
+     * (EvfCapState.c:578, Err 70; camera 12-04, also once at a boot with HDMI in) */
+    int now = get_ms_clock();
+    static int stable_out = -1, out_since = 0, lv_since = 0;
+    int out = lv_display_outputs();
+    if (out != stable_out) { stable_out = out; out_since = now; }
+    if (!lv || LV_PAUSED) lv_since = 0;
+    else if (!lv_since) lv_since = now;
     int want = hdmi_info_wanted();
-    if (want != hdmi_info_layers)
+    int settled = now - out_since >= 2000 && (!want || (lv_since && now - lv_since >= 2000));
+    if (want != hdmi_info_layers && settled)
     {
         if (want)
         {

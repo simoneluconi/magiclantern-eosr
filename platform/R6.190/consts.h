@@ -523,10 +523,14 @@ extern int winsys_bmp_dirty_bit_neg;
 
 // REC to the card with Canon's HDMI display "camera + external monitor"
 // (FEATURE_HDMI_DUAL_REC, movtweaks.c). PROP_DUAL_OUTPUT (0x8002005E, read
-// by 0xE07AE3BC from the GUI property cache) is 1 while the LCD/EVF and HDMI
-// show LV together. Canon then allows REC only with HDMI timecode and the
-// HDMI REC command on, and records nothing: the REC only starts an external
-// recorder.
+// by 0xE07AE3BC from the GUI property cache) is Canon's saved setting Shoot 8 >
+// HDMI display: 1 = camera + external monitor, 0 = monitor only (camera
+// 12-04: writing 0 changed the menu). It is 1 with or without a cable; the
+// live state (LCD/EVF and HDMI together) is JudgeDualOutput 0xE05124E2, posted
+// by PostDualOutputStatus 0xE05124B2 (copy at 0xEFA8). With the setting 1,
+// Canon allows REC only with HDMI connected, timecode HDMI and the REC command
+// on, and records nothing: the REC only starts an external recorder. Without a
+// cable it refuses REC ("PHYSICAL_CONNECT"), and its REC indicator reads HDMI.
 // - IsEnableCommonMovieStart (0xE08CD066): with PROP_DUAL_OUTPUT == 1, REC
 //   needs HDMI connected + timecode HDMI + REC command, else refused
 //   ("IsEnableHDMIDualProhibitREC");
@@ -543,7 +547,9 @@ extern int winsys_bmp_dirty_bit_neg;
     { 0xE08CD138, 0xF940F6E1, 0xBF002000, 1 }, /* bl PROP_DUAL_OUTPUT -> movs r0,#0; nop */ \
     { 0xE0BD2A88, 0xD1032801, 0xE0032801, 1 }, /* cmp r0,#1; bne -> cmp r0,#1; b */ \
 }
-#define HDMI_DUAL_OUTPUT_ACTIVE() (((int (*)(void)) 0xE07AE3BD)() == 1) /* PROP_DUAL_OUTPUT, Thumb */
+/* Canon's HDMI display setting is camera + monitor (PROP_DUAL_OUTPUT, Thumb). Not the live state:
+ * callers also check the display outputs (tweaks.c hdmi_info_wanted) */
+#define HDMI_DUAL_OUTPUT_ACTIVE() (((int (*)(void)) 0xE07AE3BD)() == 1)
 // Canon's once-per-boot notice "Cannot record to card when display is set to
 // [camera+monitor] while connected via HDMI" (MainGuide entry 19, checker
 // 0xE07598D8) shows while this word is 1 and PROP_DUAL_OUTPUT is 1, then

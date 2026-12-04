@@ -451,10 +451,10 @@ static MENU_UPDATE_FUNC(hdmi_dual_rec_display)
 {
     if (hdmi_dual_rec && hdmi_dual_rec != hdmi_dual_rec_applied)
         MENU_SET_WARNING(MENU_WARN_INFO, "Takes effect after this recording.");
-    else if (HDMI_DUAL_OUTPUT_ACTIVE())
+    else if (HDMI_DUAL_OUTPUT_ACTIVE())     /* Canon's HDMI display setting, cable or not */
         MENU_SET_WARNING(MENU_WARN_INFO, hdmi_dual_rec
-            ? "Camera screen + HDMI now: REC goes to the card too."
-            : "Camera screen + HDMI now: Canon records nothing to the card.");
+            ? "HDMI display camera + monitor: REC goes to the card (Canon shows HDMI)."
+            : "HDMI display camera + monitor: Canon records nothing to the card.");
 }
 #endif
 
