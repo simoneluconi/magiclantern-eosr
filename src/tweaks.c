@@ -4436,6 +4436,21 @@ static void hdmi_info_draw(int full)
 
     char s[24];
     int fg, bg;
+
+    /* a red frame around the screen while recording (drawn every time: cells clear their
+     * own area when their text changes); black again once, at the stop */
+    static int frame_on = 0;
+    if (RECORDING || frame_on)
+    {
+        int c = RECORDING ? COLOR_RED : COLOR_BLACK;
+        const int F = 6;
+        bmp_fill(c, 0, 0, 720, F);
+        bmp_fill(c, 0, 480 - F, 720, F);
+        bmp_fill(c, 0, F, F, 480 - 2 * F);
+        bmp_fill(c, 720 - F, F, F, 480 - 2 * F);
+        frame_on = RECORDING;
+    }
+
     /* three columns of 240 on ML's 720x480; rows spread over the whole height. Values in
      * the large font at 2x (64 px), smaller only if one does not fit its column */
     const int L = 120, M = 360, R = 600, CW = 236;
