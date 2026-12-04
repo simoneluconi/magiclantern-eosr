@@ -1,7 +1,7 @@
 Magic Lantern for the Canon EOS R6
 ==================================
 
-**Open gate 4K in 3:2 and 4:3, anamorphic preview, ALL-I, true 24.00p, two-hour clips and more, on the original EOS R6 (firmware 1.9.0).**
+**Open gate 4K in 3:2 and 4:3, anamorphic preview, shutter angle, ALL-I, true 24.00p, two-hour clips and more, on the original EOS R6 (firmware 1.9.0).**
 
 Magic Lantern (ML) runs next to Canon's firmware, straight from the memory card. This unofficial
 fork brings it to the R6, with extra video features.
@@ -17,12 +17,14 @@ fork brings it to the R6, with extra video features.
 | | Feature | What you get |
 |---|---|---|
 | 🎞️ | **Open&nbsp;gate&nbsp;4K** | Record the **whole sensor height**: 4096x2736 in 3:2, or 3840x2880 in 4:3 for anamorphic lenses. HEVC 4:2:2 10-bit with Canon Log, or H.264. 25p, 29.97p, 23.98p. The clips play on the camera too, whole picture. *Module, experimental.* |
-| 🔭 | **Anamorphic&nbsp;preview** | See your anamorphic lens **desqueezed** on the screen and in the viewfinder, sharp and smooth, also while recording, and in playback. 1.25x to 2x, with open gate 4:3 too. |
+| 🔭 | **Anamorphic&nbsp;preview** | See your anamorphic lens **desqueezed** on the screen and in the viewfinder, sharp and smooth, also while recording, and in playback. 1.25x to 2x, with open gate 4:3 too, and on HDMI with open gate. |
+| 📐 | **Shutter&nbsp;angle** | Set the shutter as on cinema cameras: **360° to 45°**, 180° and 172.8° included. It follows the frame rate, exact to one sensor line, also while recording and with open gate. |
 | 🎬 | **True&nbsp;24.00p** | Cinema 24.00 fps in 4K UHD, with Canon's own 24.00p setting. *Module, experimental.* |
 | ✂️ | **ALL-I** | Canon's own **For editing (ALL-I)**, hidden on the R6, now in Movie rec. quality: 4K UHD and FHD up to 30p, also in Canon Log. 4K is 470 Mbps, use a V90 card. |
 | ⏱️ | **Clips&nbsp;up&nbsp;to&nbsp;1:59:59** | Record for two hours in one clip up to 30p, and play it back on the camera. 50/60p up to 59:59, high frame rate (100/120p) up to 29:59. |
 | 🌡️ | **Heat&nbsp;timer** | **2x, 3x or 4x**: slows Canon's time-based 4K limit. The real temperature sensors still protect the camera. |
 | 🖥️ | **REC&nbsp;with&nbsp;HDMI&nbsp;+&nbsp;screen** | Record to the card with the image on the camera screen and an HDMI monitor at once. |
+| 📋 | **Info&nbsp;screen&nbsp;with&nbsp;HDMI** | The HDMI monitor gets the clean picture, the camera screen your settings in big text: REC time, exposure, format, battery, temperature, heat budget. A red frame while recording. |
 | 💾 | **Format,&nbsp;keep&nbsp;ML** | Format the card from Canon's menu and ML is put back for you ("Format card, keep ML"). |
 | 🗑️ | **Erase&nbsp;on&nbsp;both&nbsp;cards** | Recording to both cards? Erase a clip in playback and its copy on the other card goes too. |
 | 🖼️ | **Cropmarks** | Framing guides on the LiveView, including your own bitmaps. |
@@ -42,13 +44,16 @@ the clips play back on the camera with the whole picture.
 
 ### On the camera
 
+<p align="center"><img src="docs/r6/img/info-screen.png" alt="Info screen with HDMI on the R6 camera screen while recording: REC 0:07, card space, shutter angle 180°, ISO, white balance, 4K 25p, battery, temperature, open gate off, heat budget, red frame" width="720"><br>
+<em>The info screen while recording: the camera screen shows your settings, the HDMI monitor the clean picture.</em></p>
+
 <table>
 <tr>
-<td width="50%"><img src="docs/r6/img/movie-menu.png" alt="ML Movie menu on the R6: time limit 59:59, heat timer, 24.00p, open gate 4K"></td>
+<td width="50%"><img src="docs/r6/img/movie-menu.png" alt="ML Movie menu on the R6: time limit 59:59, REC with HDMI + screen, shutter angle 180°, heat timer, ALL-I, 24.00p, open gate 4K"></td>
 <td width="50%"><img src="docs/r6/img/internal-temp.png" alt="Debug > Internal Temp: the R6's temperature sensors, heat timer and heat budget"></td>
 </tr>
 <tr>
-<td align="center"><em>The Movie menu: clip length, heat timer, 24.00p and open gate.</em></td>
+<td align="center"><em>The Movie menu: clip length, HDMI + screen, shutter angle, heat timer, ALL-I, 24.00p and open gate.</em></td>
 <td align="center"><em>Internal Temp: every sensor, the heat timer and the heat budget, live.</em></td>
 </tr>
 </table>
