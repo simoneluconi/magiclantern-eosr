@@ -90,6 +90,10 @@ static uint8_t *runtime_pages[MMU_RUNTIME_PAGES_MAX];
 //
 // A cam can set CONFIG_MMU_REMAP_PAGES in internals.h when its patches
 // touch more than one 64kB page.  Each page costs about 65kB of RAM.
+//
+// Its own section, first in .bss (magiclantern.lds.S): in this file's .bss, its
+// 64 kB alignment padded both the file's other variables and the array to 64 kB
+// boundaries (R6: 50 + 53 + 65 kB of padding, taken from DryOS user_mem).
 #ifndef CONFIG_MMU_REMAP_PAGES
 #define CONFIG_MMU_REMAP_PAGES 1
 #endif
@@ -101,7 +105,7 @@ static uint8_t generic_mmu_space[CONFIG_MMU_REMAP_PAGES * (MMU_PAGE_SIZE
                                                            + sizeof(struct mmu_L2_page_info))
                                  + MMU_RUNTIME_L2_TABLES * sizeof(struct mmu_L2_page_info)
                                  + MMU_L1_TABLE_SIZE + 0x300]
-               __attribute__((aligned(0x10000)));
+               __attribute__((aligned(0x10000), section(".bss.mmu_space")));
 #endif
 
 #include "platform/mmu_patches.h"

@@ -118,7 +118,9 @@ SECTIONS
     /* BSS segment to be zeroed */
     . = ALIGN(64);
     _bss_start = .;
-    .bss : { *(.bss) }
+    /* the 64 kB aligned MMU remap space first (patch_mmu.c), so only the start of .bss
+     * is padded to 64 kB, not also the variables around it */
+    .bss : { *(.bss.mmu_space) *(.bss) }
     . = ALIGN(64);
     _bss_end = .;
 
