@@ -4375,27 +4375,30 @@ static struct hdmi_info_cell hdmi_info_cells[24];   /* values 0..10, labels 11..
 static void hdmi_info_cell_draw(int idx, int cx, int y, int cw, int ch, int font, int scale,
                                 const char * text, int fg, int bg)
 {
+    /* the largest size that fits the cell: 2x, 1.5x, 1x (scale 2), or 1x */
+    static const int sizes[][2] = { { 2, 1 }, { 3, 2 }, { 1, 1 } };
     struct hdmi_info_cell * c = &hdmi_info_cells[idx];
-    int tw = bmp_string_width(font, text) * scale;
-    while (scale > 1 && tw > cw - 4)
+    int k = (scale >= 2) ? 0 : 2;
+    int tw = bmp_string_width_scaled(font, text, sizes[k][0], sizes[k][1]);
+    while (k < 2 && tw > cw - 4)
     {
-        scale--;
-        tw = bmp_string_width(font, text) * scale;
+        k++;
+        tw = bmp_string_width_scaled(font, text, sizes[k][0], sizes[k][1]);
     }
-    int th = fontspec_height(font) * scale;
+    int th = fontspec_height(font) * sizes[k][0] / sizes[k][1];
     int ty = y + (ch - th) / 2;
     int pad = (bg != COLOR_BLACK) ? MIN(8, (cw - tw) / 2) : 0;     /* inside the cell */
 
-    if (strcmp(c->text, text) || c->fg != fg || c->bg != bg || c->scale != scale)
+    if (strcmp(c->text, text) || c->fg != fg || c->bg != bg || c->scale != k)
     {
         bmp_fill(COLOR_BLACK, cx - cw / 2, y, cw, ch);
         if (pad && text[0])
             bmp_fill(bg, cx - tw / 2 - pad, ty - 4, tw + 2 * pad, th + 8);
         snprintf(c->text, sizeof(c->text), "%s", text);
-        c->fg = fg; c->bg = bg; c->scale = scale;
+        c->fg = fg; c->bg = bg; c->scale = k;
     }
     if (text[0])
-        bmp_puts_scaled(FONT(font, fg, bg), cx - tw / 2, ty, scale, text);
+        bmp_puts_scaled(FONT(font, fg, bg), cx - tw / 2, ty, sizes[k][0], sizes[k][1], text);
 }
 
 /* a small gray label under a cell, in its own cell (cleared when it changes) */
@@ -4466,22 +4469,23 @@ static void hdmi_info_draw(int full)
     hdmi_info_cell_draw(5, L, Y3, CW, VH, FONT_LARGE, 2, strcmp(s, "AutoWB") ? s : "AWB", fg, bg);
     hdmi_info_label(14, L, Y3 + LY, "WB");
 
+    /* movie size and frame rate together, as Canon's menu: 4K 25p, FHD 23.98p */
     s[0] = 0;
-    const char * size_label = "MOVIE";
     if (is_movie_mode())
     {
         #ifdef CONFIG_PROP_MOVIE_CONTROL_PARAM
         int f100 = video_mode_fps_x100;
-        size_label = video_mode_size_code == 5 ? "4K MOVIE" : video_mode_size_code == 0 ? "FHD MOVIE" : "MOVIE";
+        const char * size = video_mode_size_code == 5 ? "4K " : video_mode_size_code == 0 ? "FHD " : "";
         #else
         int f100 = (fps_get_current_x1000() + 5) / 10;
+        const char * size = "";
         #endif
         if (!f100) f100 = video_mode_fps * 100;
-        if (f100 % 100 == 0) snprintf(s, sizeof(s), "%dp", f100 / 100);
-        else if (f100) snprintf(s, sizeof(s), "%d.%02dp", f100 / 100, f100 % 100);
+        if (f100 % 100 == 0) snprintf(s, sizeof(s), "%s%dp", size, f100 / 100);
+        else if (f100) snprintf(s, sizeof(s), "%s%d.%02dp", size, f100 / 100, f100 % 100);
     }
     hdmi_info_cell_draw(6, M, Y3, CW, VH, FONT_LARGE, 2, s, COLOR_WHITE, COLOR_BLACK);
-    hdmi_info_label(15, M, Y3 + LY, s[0] ? size_label : "");
+    hdmi_info_label(15, M, Y3 + LY, s[0] ? "MOVIE" : "");
 
     #ifdef CONFIG_BATTERY_INFO
     int bat = GetBatteryLevel();

@@ -351,45 +351,50 @@ static void FAST font_draw_char_shadow(font *rbf_font, int x, int y, char *cdata
 }
 
 //-------------------------------------------------------------------
-/* one line of text, every font pixel drawn as a scale x scale block (large text from
- * the largest font); background blocks too, unless NO_BG_ERASE. Returns the width */
-int rbf_draw_string_scaled(font *rbf_font, int x, int y, const char *str, int fontspec, int scale)
+/* one line of text enlarged num/den times (e.g. 2/1, 3/2), nearest pixel: large text
+ * from the largest font; the background too, unless NO_BG_ERASE. Returns the width */
+int rbf_draw_string_scaled(font *rbf_font, int x, int y, const char *str, int fontspec, int num, int den)
 {
     int fg = FG_COLOR(fontspec);
     int bg = BG_COLOR(fontspec);
-    int height = rbf_font->hdr.height;
+    int oh = rbf_font->hdr.height * num / den;
     int x0 = x;
 
-    if (!rbf_font->cTable || scale < 1)
+    if (!rbf_font->cTable || num < 1 || den < 1)
         return 0;
 
     for (; *str && *str != '\n'; str++)
     {
         int ch = (unsigned char) *str;
         char * cdata = rbf_font_char(rbf_font, ch);
-        int pw = rbf_font->wTable[ch];
+        int ow = rbf_font->wTable[ch] * num / den;
         if (cdata)
         {
-            for (int yy = 0; yy < height; yy++)
+            for (int oy = 0; oy < oh; oy++)
             {
-                if (y + yy * scale <= BMP_H_MINUS || y + (yy + 1) * scale >= BMP_H_PLUS)
+                if (y + oy <= BMP_H_MINUS || y + oy >= BMP_H_PLUS)
                     continue;
-                /* runs of the same colour: one fill each */
-                int xx = 0;
-                while (xx < pw)
+                const char * row = cdata + (oy * den / num) * rbf_font->width / 8;
+                /* runs of the same colour on this output row: one fill each */
+                int ox = 0;
+                while (ox < ow)
                 {
-                    int on = cdata[yy * rbf_font->width / 8 + xx / 8] & (1 << (xx % 8));
+                    int xx = ox * den / num;
+                    int on = row[xx / 8] & (1 << (xx % 8));
                     int run = 1;
-                    while (xx + run < pw
-                        && !(cdata[yy * rbf_font->width / 8 + (xx + run) / 8] & (1 << ((xx + run) % 8))) == !on)
+                    while (ox + run < ow)
+                    {
+                        int x2 = (ox + run) * den / num;
+                        if (!(row[x2 / 8] & (1 << (x2 % 8))) != !on) break;
                         run++;
+                    }
                     if (on || bg != NO_BG_ERASE)
-                        bmp_fill(on ? fg : bg, x + xx * scale, y + yy * scale, run * scale, scale);
-                    xx += run;
+                        bmp_fill(on ? fg : bg, x + ox, y + oy, run, 1);
+                    ox += run;
                 }
             }
         }
-        x += pw * scale;
+        x += ow;
     }
     ml_refresh_display_needed = 1;
     return x - x0;

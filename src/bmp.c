@@ -720,10 +720,23 @@ int bmp_string_width(int fontspec, const char* str)
     return rbf_str_width((void*)font_dynamic[FONT_ID(fontspec)].bitmap, str);
 }
 
-int bmp_puts_scaled(uint32_t fontspec, int x, int y, int scale, const char* str)
+int bmp_puts_scaled(uint32_t fontspec, int x, int y, int num, int den, const char* str)
 {
     return rbf_draw_string_scaled((void*)font_dynamic[FONT_ID(fontspec)].bitmap, x, y, str,
-                                  FONT(fontspec, fontspec_fg(fontspec), fontspec_bg(fontspec)), scale);
+                                  FONT(fontspec, fontspec_fg(fontspec), fontspec_bg(fontspec)), num, den);
+}
+
+int bmp_string_width_scaled(int fontspec, const char* str, int num, int den)
+{
+    /* as drawn: each character's width scaled and rounded down */
+    int w = 0;
+    char c[2] = { 0, 0 };
+    for (; *str && *str != '\n'; str++)
+    {
+        c[0] = *str;
+        w += bmp_string_width(fontspec, c) * num / den;
+    }
+    return w;
 }
 
 int bmp_strlen_clipped(int fontspec, const char* str, int maxwidth)
