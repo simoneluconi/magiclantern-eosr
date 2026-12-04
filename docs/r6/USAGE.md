@@ -47,6 +47,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - With Canon's HDMI display set to **camera + external monitor**, the image is on both screens. Turn this on to record to the card that way too, 4K 50p included.
 - An external recorder still starts too if Canon's HDMI REC command is on.
 - Unplugging HDMI stops the clip, which is saved normally.
+- In this mode Canon's REC indicator reads **HDMI**, also without the cable: the clip still goes to the card. With this option off, Canon's camera + external monitor setting does not record to the card even with the cable out: set HDMI display back to monitor only.
 
 ### Movie > Shutter angle
 
@@ -120,7 +121,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - On the page: REC and its time (or STBY), free space on the card, shutter, aperture and ISO, white balance, movie size and frame rate, battery %, temperature, open gate and anamorphic mode (e.g. 4:3 1.33x), and the heat budget, all in large type, with the same warning colours as ML's bars (the budget turns orange and red as the heat timer runs out). While recording, a red frame goes around the screen.
 - Set Canon's **HDMI display** (Shooting menu 8) to **camera + external monitor**, then turn this on. The page is on Canon's clean INFO screen; the other INFO screens show Canon's own info on black.
 - "NO CARD REC" means Canon would record nothing to the card in this mode: turn on **Movie > REC with HDMI + screen**.
-- The viewfinder shows the image as usual. Unplug HDMI and the image is back on the screen at once.
+- The page comes up about 2 seconds after you plug HDMI in. The viewfinder shows the image as usual. Unplug HDMI and the image is back on the screen within about 2 seconds.
 - With Canon's camera + external monitor mode, the ML menu opens on the HDMI monitor (with this option off too).
 - Only what you see changes: the recorded files and Canon's settings stay as they are.
 
