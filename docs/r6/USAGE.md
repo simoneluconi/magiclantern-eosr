@@ -55,6 +55,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - Exact to one sensor line (about 0.1 %): 180° at 25p measured 1/49.97 on the camera. 360° gives 359°, the longest the sensor allows.
 - Movie mode **M**. While an angle is set, Canon's shutter setting is not used; ML's bars and the HDMI info screen show the angle (e.g. 180°) instead of the shutter speed. OFF gives Canon's shutter back at once.
 - An exact angle can show bands under 50 Hz lights (180° at 23.98p, for example); at 25p and 50p, 180° is flicker-free.
+- It works while recording and with open gate. The clip's metadata keeps Canon's shutter setting (e.g. 1/80), not the angle.
 
 ### Movie > Open gate 4K and 24.00p
 
