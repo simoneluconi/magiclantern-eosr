@@ -1119,7 +1119,7 @@ static int og_prepare(const struct og_rate * r, int mode)
      * CONFIG_LV_DISPLAY_WINDOW), checks them against the ROM and sizes the 3:2 records of
      * the LCD, EVF and HDMI to the frame at the commit; ORCA reads them at the movie LV
      * setup. 3:2 keeps Canon's records, but for the HDMI width (2160p: 3240 left a green
-     * column at the left edge of the picture, 3232 does not) */
+     * column at the left edge of the picture, 3264 does not) */
     og_win_num = m43 ? 4 : 3;
     og_win_den = m43 ? 3 : 2;
 

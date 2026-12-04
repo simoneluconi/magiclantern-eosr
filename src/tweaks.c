@@ -3638,12 +3638,16 @@ static void lv_win_layout(const struct lv_disp_win * s, int fn, int fd, int rn, 
         w &= ~3; h &= ~1;
     }
     /* HDMI records (a VRAM narrower than the panel; R6: 1632 of 1920, 3264 of 3840): the
-     * resizer writes the image centred in its width rounded up to 32 px, the output shows
-     * it from the left, so any other width leaves unwritten columns, green, at the left edge
-     * (R6 2160p: Canon's 3:2 window 3240 -> 12 px; 3232 / 3264 / 2880 clean, 3248 -> 8 px).
-     * The nearest multiple of 32 within the VRAM */
+     * resizer writes the image centred in its width rounded up to 64 px at 2160p, the output
+     * shows it from the left, so other widths leave unwritten columns, green, at the left edge
+     * (R6 2160p, captured: Canon's 3:2 window 3240 -> 12 px, 3248 -> 8 px; 3200 / 3264 / 2880
+     * clean; 3232, a multiple of 32 only, gives a broken picture: half noise).
+     * The nearest multiple of 64 within the VRAM; at 1080p 32 (Canon's own 4:3 is 1440) */
     if (s->buf_w < s->panel_w)
-        w = MIN((w + 16) & ~31, (aw & ~31));
+    {
+        int al = s->panel_w > 1920 ? 64 : 32;
+        w = MIN((w + al / 2) & ~(al - 1), aw & ~(al - 1));
+    }
     if (w == (int) s->area_w && h == (int) s->area_h)
         return;                                     /* Canon's record as it is */
     r->area_w = r->win_w = w;
