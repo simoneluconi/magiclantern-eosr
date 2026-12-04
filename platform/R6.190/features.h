@@ -43,6 +43,11 @@
 // not open while recording anyway.
 #define FEATURE_OVERRIDE_MOVIE_30_MIN_LIMIT
 
+// Movie > Shutter angle: the exposure set as an angle of the frame (cinema style),
+// exact to one sensor line, kept when the frame rate changes; movie M only
+// (CONFIG_FRAME_SHUTTER_LINES in internals.h). Opt-in, saved.
+#define FEATURE_SHUTTER_ANGLE
+
 // Movie menu: REC to the card also with Canon's HDMI display "camera +
 // external monitor" (HDMI_DUAL_REC_PATCHES in consts.h). Opt-in, saved.
 #define FEATURE_HDMI_DUAL_REC

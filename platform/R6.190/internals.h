@@ -129,6 +129,11 @@
  * DISP_OUTPUT_* in consts.h, lv_display_outputs() in faceyuv.c. */
 #define CONFIG_DISP_LAYERS
 
+/** The movie exposure can be read and set in sensor lines (FRAME_SHUTTER_LINES,
+ * FRAME_LINE_TIME_X100, FRAME_SHUTTER_LINES_OVERRIDE in consts.h): the real shutter for
+ * ML's displays, and Movie > Shutter angle. */
+#define CONFIG_FRAME_SHUTTER_LINES
+
 /** PTP (only used when building with CONFIG_PTP=y):
  * send_data() is asynchronous, (handle, buf, size, total, callback, cb_priv, 0).
  * Canon's GetDeviceInfo (0xE02B4780) passes callback 0xE02B4761, which stores

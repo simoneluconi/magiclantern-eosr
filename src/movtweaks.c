@@ -428,6 +428,80 @@ static MENU_UPDATE_FUNC(hdmi_dual_rec_display)
 }
 #endif
 
+#ifdef FEATURE_SHUTTER_ANGLE
+/* Movie > Shutter angle: the exposure as an angle of the frame, kept when the frame rate
+ * changes, exact to one sensor line. The platform gives the frame's exposure in lines, the
+ * line time and a line count that replaces Canon's in every frame while it is not 0
+ * (CONFIG_FRAME_SHUTTER_LINES; R6: Canon's lv_debug_acc word). Movie M only: Canon's AE
+ * does not know the override, so in other modes it would fight it; Canon's shutter setting
+ * has no effect while an angle is set. The override is cleared outside movie M, outside
+ * LiveView and when OFF, so photos and other modes are never affected. */
+#ifndef CONFIG_FRAME_SHUTTER_LINES
+#error FEATURE_SHUTTER_ANGLE needs CONFIG_FRAME_SHUTTER_LINES
+#endif
+static CONFIG_INT("movie.shutter.angle", shutter_angle_idx, 0);
+static const int shutter_angles_x10[] = { 0, 3600, 2700, 1800, 1728, 1440, 900, 450 };
+
+/* shutter angle in tenths of a degree that ML keeps, or 0 */
+int shutter_angle_get_x10(void)
+{
+    if (shutter_angle_idx <= 0 || shutter_angle_idx >= COUNT(shutter_angles_x10)) return 0;
+    return shutter_angles_x10[shutter_angle_idx];
+}
+
+/* 1 while ML's angle replaces Canon's shutter */
+int shutter_angle_active(void)
+{
+    return FRAME_SHUTTER_LINES_OVERRIDE != 0;
+}
+
+static int shutter_angle_lines(void)
+{
+    int a = shutter_angle_get_x10();
+    int fps = fps_get_current_x1000();
+    int line_x100 = FRAME_LINE_TIME_X100;           /* 10 ns units */
+    int vd = FRAME_VD_LINES;
+    if (!a || fps <= 0 || line_x100 <= 0 || vd <= 0)
+        return 0;
+    /* exposure = angle / 360 / fps; in lines: s * 1e8 / line_x100 */
+    float s = (a / 3600.0f) * 1000.0f / fps;
+    int lines = (int) roundf(s * 1e8f / line_x100);
+    /* at most the frame, less 2 lines (360 deg: Canon rounds anything over its VD) */
+    return COERCE(lines, 1, vd - 2);
+}
+
+static void shutter_angle_step(void)
+{
+    int want = shutter_angle_get_x10() && lv && is_movie_mode() && shooting_mode == SHOOTMODE_M;
+    int lines = want ? shutter_angle_lines() : 0;
+    /* not while recording a change of the angle in the menu (the ML menu does not open in REC
+     * anyway); the frame rate and sensor mode cannot change during a clip */
+    if (RECORDING && FRAME_SHUTTER_LINES_OVERRIDE && lines && lines != (int) FRAME_SHUTTER_LINES_OVERRIDE)
+        return;
+    if ((int) FRAME_SHUTTER_LINES_OVERRIDE != lines)
+        FRAME_SHUTTER_LINES_OVERRIDE = lines;
+}
+
+static MENU_UPDATE_FUNC(shutter_angle_display)
+{
+    if (!shutter_angle_get_x10())
+        return;
+    if (!is_movie_mode() || shooting_mode != SHOOTMODE_M)
+        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Movie mode M only.");
+    else
+    {
+        int lines = shutter_angle_lines();
+        int line_x100 = FRAME_LINE_TIME_X100;
+        if (lines && line_x100 > 0)
+        {
+            int r_x100 = (int) (1e10f / ((float) lines * line_x100));   /* 1 / exposure, x100 */
+            MENU_SET_WARNING(MENU_WARN_INFO, "Exposure 1/%d.%02d s (%d lines). Canon's shutter setting is not used.",
+                             r_x100 / 100, r_x100 % 100, lines);
+        }
+    }
+}
+#endif
+
 void movtweak_step()
 {
     #ifdef FEATURE_MOVIE_REC_KEY
@@ -440,6 +514,10 @@ void movtweak_step()
 
     #ifdef FEATURE_HDMI_DUAL_REC
     hdmi_dual_rec_update_patches();
+    #endif
+
+    #ifdef FEATURE_SHUTTER_ANGLE
+    shutter_angle_step();
     #endif
 
     #ifdef FEATURE_MOVIE_RESTART
@@ -1508,6 +1586,19 @@ static struct menu_entry mov_menus[] = {
         .update = hdmi_dual_rec_display,
         .help = "Record to the card also with HDMI display 'camera + external monitor'.",
         .help2 = "The HDMI REC command, if on, still starts an external recorder.",
+        .depends_on = DEP_MOVIE_MODE,
+    },
+    #endif
+    #ifdef FEATURE_SHUTTER_ANGLE
+    {
+        .name = "Shutter angle",
+        .priv = &shutter_angle_idx,
+        .max = COUNT(shutter_angles_x10) - 1,
+        .choices = CHOICES("OFF", "360" SYM_DEGREE, "270" SYM_DEGREE, "180" SYM_DEGREE, "172.8" SYM_DEGREE,
+                           "144" SYM_DEGREE, "90" SYM_DEGREE, "45" SYM_DEGREE),
+        .update = shutter_angle_display,
+        .help = "Shutter as an angle of the frame, kept when the frame rate changes.",
+        .help2 = "Exact to one sensor line. Movie mode M; Canon's shutter setting is not used.",
         .depends_on = DEP_MOVIE_MODE,
     },
     #endif

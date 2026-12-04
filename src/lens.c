@@ -3451,10 +3451,25 @@ static LVINFO_UPDATE_FUNC(tv_update)
 {
     LVINFO_BUFFER(16);
 
+    #ifdef FEATURE_SHUTTER_ANGLE
+    /* Movie > Shutter angle replaces Canon's shutter: show the angle (cyan: ML's) */
+    extern int shutter_angle_active(void);
+    extern int shutter_angle_get_x10(void);
+    int angle_x10 = shutter_angle_get_x10();
+    #endif
+
     if (is_bulb_mode())
     {
         snprintf(buffer, sizeof(buffer), "BULB");
     }
+    #ifdef FEATURE_SHUTTER_ANGLE
+    else if (is_movie_mode() && angle_x10 && shutter_angle_active())
+    {
+        if (angle_x10 % 10) snprintf(buffer, sizeof(buffer), "%d.%d" SYM_DEGREE, angle_x10 / 10, angle_x10 % 10);
+        else snprintf(buffer, sizeof(buffer), "%d" SYM_DEGREE, angle_x10 / 10);
+        item->color_fg = COLOR_CYAN;
+    }
+    #endif
     #ifdef FEATURE_FPS_OVERRIDE
     /* the exact value: FPS override changes the real shutter */
     else if (is_movie_mode())

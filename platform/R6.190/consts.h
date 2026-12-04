@@ -550,6 +550,17 @@ extern int winsys_bmp_dirty_bit_neg;
 // panel layer off), 0x83... ML's id is not used in ROM. Layer bits: 0x10 the image,
 // 0x0E Canon's GUI (OSD | IDX | REP), which holds ML's drawing too.
 // lv_display_outputs() (faceyuv.c): 0x1 LCD, 0x10 EVF, 0x1000 HDMI (seen 0x3000 alone).
+// Movie exposure in sensor lines (research/shutter-angle/SHUTTER-ANGLE.md 2.1): SetTgParam
+// (0xE03248A6) copies each frame's parameters to 0x130A68: +0 VD, +0xE AccumH (exposure, in
+// lines). Line time [0x11EE0] in 10 ns units (42.22 us at 4K <= 30p). Canon's debug command
+// lv_debug_acc keeps a line count at 0x11EBC that SetTgParam puts over AccumH when it is not 0.
+// Camera 12-04, 4K 25p, Canon 1/80: AccumH 293 (1/80.84); 0x11EBC = 474 -> AccumH 474,
+// 1/49.97 (180.1 deg), LV brighter; 0 -> 293 again.
+#define FRAME_SHUTTER_LINES             (*(volatile uint16_t *) (0x130A68 + 0xE))
+#define FRAME_VD_LINES                  (*(volatile uint32_t *) 0x130A68)
+#define FRAME_LINE_TIME_X100            (*(volatile uint32_t *) 0x11EE0)
+#define FRAME_SHUTTER_LINES_OVERRIDE    (*(volatile uint32_t *) 0x11EBC)
+
 #define DISP_LAYER_ML_ID        0x3E0
 #define DISP_LAYER_IMG          0x10
 #define DISP_LAYER_GUI          0x0E

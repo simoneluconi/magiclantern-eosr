@@ -653,6 +653,19 @@ int get_current_shutter_reciprocal_x1000()
     /* this might use old FPS timer values updated by fps_task */
     /* it's not thread-safe to re-read them here again */
     return get_shutter_reciprocal_x1000(shutter_r_x1000, fps_timer_a, fps_timer_a_orig, fps_timer_b, fps_timer_b_orig);
+#elif defined(CONFIG_FRAME_SHUTTER_LINES)
+    // the frame's exposure in sensor lines x the line time (consts.h): the real shutter,
+    // also with Movie > Shutter angle (Canon's Tv names are nominal: 1/80 is 1/80.84 on R6)
+    if (lv)
+    {
+        int lines = FRAME_SHUTTER_LINES;
+        int line_x100 = FRAME_LINE_TIME_X100;       // 10 ns units
+        if (lines > 0 && line_x100 > 0)
+            return (int) (1e11f / ((float) lines * line_x100));
+    }
+    if (!lens_info.raw_shutter)
+        return 0;
+    return (int) roundf(powf(2.0f, (lens_info.raw_shutter - 136) / 8.0f) * 1000.0f * 1000.0f);
 #else
     //#warning FIXME: consider defining FRAME_SHUTTER_BLANKING_READ
     // fallback to APEX units
@@ -920,6 +933,11 @@ int fps_get_current_x1000()
     if (!lv)
         return 0;
 #ifndef FPS_REGISTER_B
+    #ifdef CONFIG_PROP_MOVIE_CONTROL_PARAM
+    // no FPS timers, but Canon's exact movie frame rate (propvalues.c): 23976, 25000...
+    if (is_movie_mode() && video_mode_fps_x100 > 0)
+        return video_mode_fps_x100 * 10;
+    #endif
     // FPS timers not known on this camera (get_fps_register_b() is a
     // placeholder): no value rather than a made-up one.
     return 0;
