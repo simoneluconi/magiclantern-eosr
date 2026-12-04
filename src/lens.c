@@ -3452,7 +3452,7 @@ static LVINFO_UPDATE_FUNC(tv_update)
     LVINFO_BUFFER(16);
 
     #ifdef FEATURE_SHUTTER_ANGLE
-    /* Movie > Shutter angle replaces Canon's shutter: show the angle (cyan: ML's) */
+    /* Movie > Shutter angle replaces Canon's shutter: show the angle (the degree sign tells it) */
     extern int shutter_angle_active(void);
     extern int shutter_angle_get_x10(void);
     int angle_x10 = shutter_angle_get_x10();
@@ -3467,7 +3467,6 @@ static LVINFO_UPDATE_FUNC(tv_update)
     {
         if (angle_x10 % 10) snprintf(buffer, sizeof(buffer), "%d.%d" SYM_DEGREE, angle_x10 / 10, angle_x10 % 10);
         else snprintf(buffer, sizeof(buffer), "%d" SYM_DEGREE, angle_x10 / 10);
-        item->color_fg = COLOR_CYAN;
     }
     #endif
     #ifdef FEATURE_FPS_OVERRIDE
