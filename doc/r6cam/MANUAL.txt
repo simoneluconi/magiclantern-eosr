@@ -16,7 +16,7 @@ Every ML feature starts OFF. A gray entry does not work in the current mode: the
 In LiveView
 -----------
 
-ML draws on Canon's clean screen only (press INFO until the icons are gone), with **Overlay > Global Draw** ON. Not on HDMI.
+ML draws on Canon's clean screen only (press INFO until the icons are gone), with **Overlay > Global Draw** ON. The bars show on HDMI too.
 
 * **Top bar**: clock, quality, temperature, free space; in 4K movie mode, the minutes left on Canon's heat timer.
 * **Bottom bar**: exposure settings, focus distance, battery in %.
