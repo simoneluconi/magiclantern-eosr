@@ -109,6 +109,10 @@ void lvinfo_add_item(struct lvinfo_item * item);
 /* called from backend */
 void lvinfo_display(int top, int bottom);
 
+/* text of the item called NAME, as its update function makes it now; fg / bg: its colors,
+ * -1 if it keeps the bar's. 0 if unknown or empty */
+int lvinfo_get_value(const char * name, char * buf, int len, int * fg, int * bg);
+
 /* in lens.c, to be moved */
 extern int get_ml_topbar_pos();
 extern int get_ml_bottombar_pos();

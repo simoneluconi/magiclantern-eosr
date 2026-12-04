@@ -124,6 +124,11 @@
  * frame guides in it. */
 #define CONFIG_LV_IMAGE_RECT
 
+/** Canon's display layers can be switched per output (LCD, EVF, HDMI) with a
+ * requester id: DISP_Layer{On,Off}{Panel,Line} in stubs.S, DISP_LAYER_* and
+ * DISP_OUTPUT_* in consts.h, lv_display_outputs() in faceyuv.c. */
+#define CONFIG_DISP_LAYERS
+
 /** PTP (only used when building with CONFIG_PTP=y):
  * send_data() is asynchronous, (handle, buf, size, total, callback, cb_priv, 0).
  * Canon's GetDeviceInfo (0xE02B4780) passes callback 0xE02B4761, which stores

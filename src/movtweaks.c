@@ -411,6 +411,12 @@ static void hdmi_dual_rec_update_patches(void)
     hdmi_dual_rec_applied = 1;
 }
 
+/* 1 if a REC started now goes to the card too with camera screen + HDMI */
+int hdmi_dual_rec_active(void)
+{
+    return hdmi_dual_rec_applied;
+}
+
 static MENU_UPDATE_FUNC(hdmi_dual_rec_display)
 {
     if (hdmi_dual_rec && hdmi_dual_rec != hdmi_dual_rec_applied)

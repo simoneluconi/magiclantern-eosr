@@ -351,6 +351,51 @@ static void FAST font_draw_char_shadow(font *rbf_font, int x, int y, char *cdata
 }
 
 //-------------------------------------------------------------------
+/* one line of text, every font pixel drawn as a scale x scale block (large text from
+ * the largest font); background blocks too, unless NO_BG_ERASE. Returns the width */
+int rbf_draw_string_scaled(font *rbf_font, int x, int y, const char *str, int fontspec, int scale)
+{
+    int fg = FG_COLOR(fontspec);
+    int bg = BG_COLOR(fontspec);
+    int height = rbf_font->hdr.height;
+    int x0 = x;
+
+    if (!rbf_font->cTable || scale < 1)
+        return 0;
+
+    for (; *str && *str != '\n'; str++)
+    {
+        int ch = (unsigned char) *str;
+        char * cdata = rbf_font_char(rbf_font, ch);
+        int pw = rbf_font->wTable[ch];
+        if (cdata)
+        {
+            for (int yy = 0; yy < height; yy++)
+            {
+                if (y + yy * scale <= BMP_H_MINUS || y + (yy + 1) * scale >= BMP_H_PLUS)
+                    continue;
+                /* runs of the same colour: one fill each */
+                int xx = 0;
+                while (xx < pw)
+                {
+                    int on = cdata[yy * rbf_font->width / 8 + xx / 8] & (1 << (xx % 8));
+                    int run = 1;
+                    while (xx + run < pw
+                        && !(cdata[yy * rbf_font->width / 8 + (xx + run) / 8] & (1 << ((xx + run) % 8))) == !on)
+                        run++;
+                    if (on || bg != NO_BG_ERASE)
+                        bmp_fill(on ? fg : bg, x + xx * scale, y + yy * scale, run * scale, scale);
+                    xx += run;
+                }
+            }
+        }
+        x += pw * scale;
+    }
+    ml_refresh_display_needed = 1;
+    return x - x0;
+}
+
+//-------------------------------------------------------------------
 static int FAST rbf_draw_char(font *rbf_font, int x, int y, int ch, int fontspec) {
     // Get char data pointer
     char* cdata = rbf_font_char(rbf_font, ch);

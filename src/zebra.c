@@ -468,10 +468,16 @@ int get_global_draw() // menu setting, or off if
     if (!global_draw) return 0;
     
     if (PLAY_MODE) return 1; // exception, always draw stuff in play mode
-    
+
     #ifdef CONFIG_CONSOLE
     extern int console_visible;
     if (console_visible && !lv) return 0;
+    #endif
+
+    #ifdef FEATURE_HDMI_INFO_SCREEN
+    /* Display > Info screen with HDMI draws its own page (tweaks.c) */
+    extern int hdmi_info_screen_shown(void);
+    if (hdmi_info_screen_shown()) return 0;
     #endif
     
     if (lv && ZEBRAS_IN_LIVEVIEW)

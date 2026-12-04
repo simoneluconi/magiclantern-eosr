@@ -317,6 +317,7 @@ int bmp_printf( uint32_t fontspec, int x, int y, const char* fmt, ... );    /* r
 int big_bmp_printf( uint32_t fontspec, int x, int y, const char* fmt, ... ); /* this one accepts larger strings */
 int bmp_string_width(int fontspec, const char* str);                  /* string width in pixels, with a given font */
 int bmp_strlen_clipped(int fontspec, const char* str, int maxlen);    /* string len (in chars), if you want to clip at maxlen pix */
+int bmp_puts_scaled(uint32_t fontspec, int x, int y, int scale, const char* str); /* one line, each pixel scale x scale; width = bmp_string_width * scale */
 
 extern void
 bmp_hexdump(

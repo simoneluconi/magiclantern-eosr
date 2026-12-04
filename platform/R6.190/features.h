@@ -74,6 +74,11 @@
 // in Canon's playback (PLAY_DISP_ASPECT_FUNC in consts.h)
 #define FEATURE_ANAMORPHIC_PLAYBACK
 
+// Display > Info screen with HDMI: with Canon's HDMI display "camera + external
+// monitor", the camera screen shows large shooting info on black and HDMI the
+// clean image (Canon's per-output display layers, CONFIG_DISP_LAYERS). Opt-in.
+#define FEATURE_HDMI_INFO_SCREEN
+
 // Shoot > Motion Detect (not native on R6). Reads the FaceYuv image, so it
 // only detects in LV with the LCD or the EVF alone; takes pictures
 // with lens_take_picture(), i.e. SW1 / SW2 through Canon's shutter switch

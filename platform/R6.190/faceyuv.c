@@ -314,6 +314,12 @@ static uint32_t disp_outputs(void)
     return ram_ok(dev, 0x1C) ? RD(dev + 0x18) : 0;
 }
 
+/* CONFIG_DISP_LAYERS: Canon's display outputs (DISP_OUTPUT_* in consts.h), 0 if not known */
+int lv_display_outputs(void)
+{
+    return disp_outputs();
+}
+
 /* CONFIG_LV_IMAGE_RECT: the LV image Canon shows, in ML's BMP coordinates,
  * from its image info for the LCD or the EVF (any window: the 16:9 movie
  * band, the 3:2 or pillarboxed 4:3 open gate frame, Display > Anamorphic).

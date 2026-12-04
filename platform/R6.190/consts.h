@@ -545,6 +545,17 @@ extern int winsys_bmp_dirty_bit_neg;
 }
 #define HDMI_DUAL_OUTPUT_ACTIVE() (((int (*)(void)) 0xE07AE3BD)() == 1) /* PROP_DUAL_OUTPUT, Thumb */
 
+// Display layers per output (CONFIG_DISP_LAYERS, DISP_Layer* in stubs.S): a requester id
+// asks a layer off on one output; Canon's ids seen: 5, 6, 0x3B, 0x200 (HDMI alone: every
+// panel layer off), 0x83... ML's id is not used in ROM. Layer bits: 0x10 the image,
+// 0x0E Canon's GUI (OSD | IDX | REP), which holds ML's drawing too.
+// lv_display_outputs() (faceyuv.c): 0x1 LCD, 0x10 EVF, 0x1000 HDMI (seen 0x3000 alone).
+#define DISP_LAYER_ML_ID        0x3E0
+#define DISP_LAYER_IMG          0x10
+#define DISP_LAYER_GUI          0x0E
+#define DISP_OUTPUT_PANEL       0x0001
+#define DISP_OUTPUT_LINE        0x1000
+
 // Longest limits, given MVR_WRITER_PATCHES (216000 frames): 2 h (1:59:59)
 // up to 30p, 1 h (59:59) at 50p / 59.94p (60:03 at 59.94p).
 #define MVR_TIME_LIMIT_MAX_SEC          (2 * 60 * 60)

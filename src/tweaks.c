@@ -1238,6 +1238,9 @@ static void lv_win_step(void);
 #ifdef FEATURE_ANAMORPHIC_PLAYBACK
 static void play_asp_step(void);
 #endif
+#ifdef FEATURE_HDMI_INFO_SCREEN
+static void hdmi_info_step(void);
+#endif
 
 static void
 tweak_task( void* unused)
@@ -1268,6 +1271,10 @@ tweak_task( void* unused)
 
         #ifdef FEATURE_ANAMORPHIC_PLAYBACK
         play_asp_step();
+        #endif
+
+        #ifdef FEATURE_HDMI_INFO_SCREEN
+        hdmi_info_step();
         #endif
 
         #ifdef FEATURE_ZOOM_TRICK_5D3 // not reliable
@@ -4306,6 +4313,245 @@ void display_filter_step(int k)
 CONFIG_INT("kill.canon.gui", kill_canon_gui_mode, 1);
 #endif
 
+#ifdef FEATURE_HDMI_INFO_SCREEN
+/* Display > Info screen with HDMI. With an HDMI monitor and Canon's HDMI display
+ * "camera + external monitor" (both outputs show LV), ML asks Canon's display layers,
+ * with its own requester id: the image off on the camera screen, Canon's GUI layer
+ * (Canon's info and ML's drawing) off on HDMI. The camera screen then shows its GUI
+ * layer on black, HDMI the clean image. Nothing else changes: the resizer windows, the
+ * recorded file, Canon's settings. On Canon's clean INFO screen ML draws a page of large
+ * shooting info there instead of its bars and overlays. */
+#ifndef CONFIG_DISP_LAYERS
+#error FEATURE_HDMI_INFO_SCREEN needs CONFIG_DISP_LAYERS
+#endif
+#include "fps.h"
+#include "fio-ml.h"
+#ifdef CONFIG_BATTERY_INFO
+#include "battery.h"
+#endif
+extern int DISP_LayerOnPanel(int id, int layer, int a, int b);
+extern int DISP_LayerOffPanel(int id, int layer, int a, int b);
+extern int DISP_LayerOnLine(int id, int layer, int a, int b);
+extern int DISP_LayerOffLine(int id, int layer, int a, int b);
+extern int lv_display_outputs(void);
+#ifdef FEATURE_HDMI_DUAL_REC
+extern int hdmi_dual_rec_active(void);
+#endif
+
+static CONFIG_INT("display.hdmi_info", hdmi_info, 0);
+static int hdmi_info_layers = 0;        /* ML's id holds: camera screen image off, HDMI GUI off */
+static int hdmi_info_page = 0;          /* the page is on the camera screen */
+static int hdmi_info_rec_start = 0;     /* ms clock at the start of the clip */
+
+/* get_global_draw (zebra.c): ML's bars and overlays stay off while the page is shown */
+int hdmi_info_screen_shown(void)
+{
+    return hdmi_info_page;
+}
+
+static int hdmi_info_wanted(void)
+{
+    if (!hdmi_info || PLAY_MODE || !HDMI_DUAL_OUTPUT_ACTIVE())
+        return 0;
+    /* camera screen and HDMI together; the EVF (eye sensor) gets the image back */
+    int out = lv_display_outputs();
+    return (out & DISP_OUTPUT_PANEL) && (out & DISP_OUTPUT_LINE);
+}
+
+static int hdmi_info_page_wanted(void)
+{
+    return hdmi_info_layers && lv && DISPLAY_IS_ON && !gui_menu_shown() && !LV_PAUSED
+        #ifdef LV_OVERLAYS_MODE
+        && LV_OVERLAYS_MODE == LV_OVERLAYS_MODE_CLEAN
+        #endif
+        ;
+}
+
+/* one value, centred in a cell; the cell is cleared only when its text changes, so
+ * drawing the same text again does not flicker */
+struct hdmi_info_cell { char text[24]; int fg, bg, scale; };
+static struct hdmi_info_cell hdmi_info_cells[16];
+
+static void hdmi_info_cell_draw(int idx, int cx, int y, int cw, int ch, int font, int scale,
+                                const char * text, int fg, int bg)
+{
+    struct hdmi_info_cell * c = &hdmi_info_cells[idx];
+    int tw = bmp_string_width(font, text) * scale;
+    while (scale > 1 && tw > cw - 16)
+    {
+        scale--;
+        tw = bmp_string_width(font, text) * scale;
+    }
+    int th = fontspec_height(font) * scale;
+    int ty = y + (ch - th) / 2;
+    int pad = (bg != COLOR_BLACK) ? 8 : 0;
+
+    if (strcmp(c->text, text) || c->fg != fg || c->bg != bg || c->scale != scale)
+    {
+        bmp_fill(COLOR_BLACK, cx - cw / 2, y, cw, ch);
+        if (pad && text[0])
+            bmp_fill(bg, cx - tw / 2 - pad, ty - 4, tw + 2 * pad, th + 8);
+        snprintf(c->text, sizeof(c->text), "%s", text);
+        c->fg = fg; c->bg = bg; c->scale = scale;
+    }
+    if (text[0])
+        bmp_puts_scaled(FONT(font, fg, bg), cx - tw / 2, ty, scale, text);
+}
+
+/* a small gray label under a cell (empty: cleared) */
+static void hdmi_info_label(int cx, int y, const char * text)
+{
+    if (text[0])
+        bmp_printf(FONT(FONT_MED, COLOR_GRAY(60), COLOR_BLACK) | FONT_ALIGN_CENTER, cx, y, "%s", text);
+    else
+        bmp_fill(COLOR_BLACK, cx - 116, y, 232, fontspec_height(FONT_MED) + 2);
+}
+
+/* an info bar item (lens.c), with its own colors; white on black if it has none */
+static void hdmi_info_item(const char * name, char * buf, int len, int * fg, int * bg)
+{
+    *fg = *bg = -1;
+    lvinfo_get_value(name, buf, len, fg, bg);
+    if (*fg < 0) *fg = COLOR_WHITE;
+    if (*bg < 0 || *bg == COLOR_BG_DARK) *bg = COLOR_BLACK;
+}
+
+static void hdmi_info_draw(int full)
+{
+    if (full)
+    {
+        /* every cell is cleared and drawn again */
+        memset(hdmi_info_cells, 0, sizeof(hdmi_info_cells));
+        for (int i = 0; i < COUNT(hdmi_info_cells); i++) hdmi_info_cells[i].scale = -1;
+    }
+
+    char s[24];
+    int fg, bg;
+    const int L = 120, M = 360, R = 600, CW = 232;
+
+    /* row 1: REC and its time, card. The right end stays free: Canon's REC indicator */
+    if (RECORDING)
+    {
+        int t = (get_ms_clock() - hdmi_info_rec_start) / 1000;
+        if (t >= 3600) snprintf(s, sizeof(s), "REC %d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
+        else snprintf(s, sizeof(s), "REC %d:%02d", t / 60, t % 60);
+        hdmi_info_cell_draw(0, L + 40, 12, CW + 80, 40, FONT_LARGE, 1, s, COLOR_WHITE, COLOR_RED);
+    }
+    #ifdef FEATURE_HDMI_DUAL_REC
+    else if (is_movie_mode() && !hdmi_dual_rec_active())
+        hdmi_info_cell_draw(0, L + 40, 12, CW + 80, 40, FONT_LARGE, 1, "NO CARD REC", COLOR_WHITE, COLOR_ORANGE);
+    #endif
+    else
+        hdmi_info_cell_draw(0, L + 40, 12, CW + 80, 40, FONT_LARGE, 1, is_movie_mode() ? "STBY" : "PHOTO", COLOR_GRAY(70), COLOR_BLACK);
+
+    int free_32k = get_free_space_32k(get_shooting_card());
+    snprintf(s, sizeof(s), "%d.%d GB", free_32k >> 15, ((free_32k & 0x7FFF) * 10) >> 15);
+    hdmi_info_cell_draw(1, M + 80, 12, CW - 40, 40, FONT_LARGE, 1, s, COLOR_WHITE, COLOR_BLACK);
+
+    /* row 2: exposure, large */
+    static const char * const big[] = { "Shutter", "Aperture", "ISO" };
+    static const char * const big_label[] = { "SHUTTER", "APERTURE", "ISO" };
+    for (int i = 0; i < 3; i++)
+    {
+        hdmi_info_item(big[i], s, sizeof(s), &fg, &bg);
+        char * v = s;
+        if (i == 2 && (unsigned char) v[0] == (unsigned char) SYM_ISO[0]) v++;  /* the label says ISO */
+        hdmi_info_cell_draw(2 + i, L + i * 240, 78, CW, 72, FONT_LARGE, 2, v, fg, bg);
+        hdmi_info_label(L + i * 240, 154, big_label[i]);
+    }
+
+    /* row 3: white balance, frame rate, battery */
+    hdmi_info_item("White Balance", s, sizeof(s), &fg, &bg);
+    hdmi_info_cell_draw(5, L, 214, CW, 44, FONT_LARGE, 1, s, fg, bg);
+    hdmi_info_label(L, 262, "WB");
+
+    s[0] = 0;
+    if (is_movie_mode())
+    {
+        int f = fps_get_current_x1000();
+        if (f % 1000 == 0) snprintf(s, sizeof(s), "%dp", f / 1000);
+        else snprintf(s, sizeof(s), "%d.%02dp", f / 1000, (f % 1000 + 5) / 10);
+    }
+    hdmi_info_cell_draw(6, M, 214, CW, 44, FONT_LARGE, 1, s, COLOR_WHITE, COLOR_BLACK);
+    hdmi_info_label(M, 262, s[0] ? "FRAME RATE" : "");
+
+    #ifdef CONFIG_BATTERY_INFO
+    int bat = GetBatteryLevel();
+    snprintf(s, sizeof(s), "%d%%", bat);
+    hdmi_info_cell_draw(7, R, 214, CW, 44, FONT_LARGE, 1, s,
+        bat <= 10 ? COLOR_RED : bat <= 30 ? COLOR_YELLOW : COLOR_WHITE, COLOR_BLACK);
+    hdmi_info_label(R, 262, "BATTERY");
+    #endif
+
+    /* row 4: ML's heat info (empty where it does not apply, e.g. Full HD) */
+    static const char * const heat[] = { "Temperature", "Heat timer", "Heat budget" };
+    static const char * const heat_label[] = { "TEMP", "HEAT TIMER", "HEAT BUDGET" };
+    for (int i = 0; i < 3; i++)
+    {
+        hdmi_info_item(heat[i], s, sizeof(s), &fg, &bg);
+        hdmi_info_cell_draw(8 + i, L + i * 240, 322, CW, 44, FONT_LARGE, 1, s, fg, bg);
+        hdmi_info_label(L + i * 240, 370, s[0] ? heat_label[i] : "");
+    }
+}
+
+static void hdmi_info_step(void)
+{
+    static int prev_rec = 0;
+    if (RECORDING && !prev_rec) hdmi_info_rec_start = get_ms_clock();
+    prev_rec = RECORDING;
+
+    int want = hdmi_info_wanted();
+    if (want != hdmi_info_layers)
+    {
+        if (want)
+        {
+            DISP_LayerOffPanel(DISP_LAYER_ML_ID, DISP_LAYER_IMG, 0, 0);
+            DISP_LayerOffLine(DISP_LAYER_ML_ID, DISP_LAYER_GUI, 0, 0);
+        }
+        else
+        {
+            DISP_LayerOnPanel(DISP_LAYER_ML_ID, DISP_LAYER_IMG, 0, 0);
+            DISP_LayerOnLine(DISP_LAYER_ML_ID, DISP_LAYER_GUI, 0, 0);
+        }
+        hdmi_info_layers = want;
+    }
+
+    static int ticks = 0;
+    int page = hdmi_info_page_wanted();
+    if (page != hdmi_info_page)
+    {
+        hdmi_info_page = page;
+        ticks = 0;
+        if (!page && !gui_menu_shown())
+        {
+            /* the page is in the GUI layer: away before Canon's screens and the EVF show it */
+            redraw();
+        }
+    }
+
+    static int t = 0;
+    if (page && should_run_polling_action(RECORDING ? 250 : 500, &t))
+    {
+        /* full redraws at the start (ML's overlays stop and clear the screen once, see
+         * livev_hipriority_task) and now and then: Canon or ML may have cleared the layer */
+        int full = ticks < 4;
+        if (ticks == 0) BMP_LOCK( clrscr(); )
+        ticks++;
+        BMP_LOCK( if (hdmi_info_page_wanted()) hdmi_info_draw(full); )
+    }
+}
+
+static MENU_UPDATE_FUNC(hdmi_info_display)
+{
+    if (!hdmi_info)
+        return;
+    if (!HDMI_DUAL_OUTPUT_ACTIVE())
+        MENU_SET_WARNING(MENU_WARN_INFO, "Works with HDMI and Canon's HDMI display: camera + external monitor.");
+    else
+        MENU_SET_WARNING(MENU_WARN_INFO, "Close the menu; INFO: Canon's clean screen shows the page.");
+}
+#endif /* FEATURE_HDMI_INFO_SCREEN */
+
 extern int clearscreen;
 //~ extern int clearscreen_mode;
 extern int screen_layout_menu_index;
@@ -4481,7 +4727,7 @@ static struct menu_entry display_menus[] = {
         /* Canon's display resizer does it: not an overlay, no INFO screen needed */
         .select = anamorphic_preview_toggle,
         .help = "Desqueezes the LiveView image, for anamorphic lenses.",
-        .help2 = "LCD and EVF, also while recording. Not on HDMI.",
+        .help2 = "LCD and EVF, also while recording. HDMI: with open gate.",
         .depends_on = DEP_LIVEVIEW,
         #else
         .help = "Stretches LiveView image vertically, for anamorphic lenses.",
@@ -4511,6 +4757,16 @@ static struct menu_entry display_menus[] = {
             },
             MENU_EOL
         },*/
+    },
+    #endif
+    #ifdef FEATURE_HDMI_INFO_SCREEN
+    {
+        .name = "Info screen with HDMI",
+        .priv = &hdmi_info,
+        .max = 1,
+        .update = hdmi_info_display,
+        .help = "With an HDMI monitor: large shooting info on the camera screen,",
+        .help2 = "the clean image on HDMI. Canon's HDMI display: camera + monitor.",
     },
     #endif
     #if defined(CONFIG_KILL_FLICKER) || defined(FEATURE_SCREEN_LAYOUT) || defined(FEATURE_COLOR_SCHEME) || defined(FEATURE_IMAGE_POSITION) || defined(FEATURE_UPSIDE_DOWN) || defined(FEATURE_IMAGE_ORIENTATION) || defined(FEATURE_AUTO_MIRRORING_HACK) || defined(FEATURE_FORCE_HDMI_VGA)

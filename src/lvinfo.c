@@ -591,6 +591,47 @@ void lvinfo_display(int top, int bottom)
     give_semaphore(lvinfo_sem);
 }
 
+/* the text of one info item, as its update function makes it now (e.g. for a page that
+ * shows some items larger); colors: the item's own, or -1 where it keeps the bar's.
+ * The item's layout fields are left as they were. Returns 0 if unknown or empty. */
+EXCLUDES(lvinfo_sem)
+int lvinfo_get_value(const char * name, char * buf, int len, int * fg, int * bg)
+{
+    int ok = 0;
+    buf[0] = 0;
+    if (!lvinfo_sem) return 0;
+    take_semaphore(lvinfo_sem, 0);
+    for (int i = 0; i < _info_items_count; i++)
+    {
+        struct lvinfo_item * it = _info_items[i];
+        if (strcmp(it->name, name) != 0) continue;
+        if (it->update)
+        {
+            struct lvinfo_item saved = *it;
+            it->color_fg = it->color_bg = -1;
+            it->custom_drawing = 0;
+            it->update(it, 0);
+            if (fg) *fg = it->color_fg;
+            if (bg) *bg = it->color_bg;
+            if (it->value && !it->custom_drawing)
+                snprintf(buf, len, "%s", it->value);
+            char * value = it->value;
+            *it = saved;
+            it->value = value;
+        }
+        else if (it->value)
+        {
+            snprintf(buf, len, "%s", it->value);
+            if (fg) *fg = -1;
+            if (bg) *bg = -1;
+        }
+        ok = buf[0] != 0;
+        break;
+    }
+    give_semaphore(lvinfo_sem);
+    return ok;
+}
+
 static void lvinfo_init()
 {
     lvinfo_sem = create_named_semaphore("lvinfo_sem", SEM_CREATE_UNLOCKED);

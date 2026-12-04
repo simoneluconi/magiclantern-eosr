@@ -211,6 +211,15 @@ THUMB_FN(0xe07b8d1a,  WINSYS_LockRefresh)                 // winsys_state+0xC ++
 THUMB_FN(0xe07b8cde,  WINSYS_UnlockRefresh)               // (x,y,w,h): winsys_state+0xC --; at 0, 0xE07B8CB4 repaints the 6 root windows in the rect + VMIX transfer. UpdateLiveViewDialog 0xE05E04CC ends with (0,0,0x400,0x21C)
 DATA_PTR(   0x18430,  winsys_state)                       // the two above; +8 transfer deferred, +0xC refresh batch count, +0x10 physical refresh off (DlgLiveView 0xE05DE7C2)
 
+/** Display layers per output (CONFIG_DISP_LAYERS, FEATURE_HDMI_INFO_SCREEN in src/tweaks.c) **/
+// (id, layer, 0, 0): id < 0x3E7 asks the layer off / gives it back on that output; post to DispVramCtrl
+// ([0xEA60], ids at +0x20, Panel masks +0x34, Line +0x64), no wait; 0 ok, 3 bad args. Layers: 0x10 image,
+// 0x0E Canon's GUI (ML's drawing too). Canon: HDMI clean = GUI off on Line (E052F23E); seen on camera 12-04
+THUMB_FN(0xe07b0a76,  DISP_LayerOnPanel)
+THUMB_FN(0xe07b0e58,  DISP_LayerOffPanel)
+THUMB_FN(0xe07b0b1a,  DISP_LayerOnLine)
+THUMB_FN(0xe07b0f04,  DISP_LayerOffLine)
+
 /**
  * Things needed for CONFIG_COMPOSITOR_XCM.
  *
