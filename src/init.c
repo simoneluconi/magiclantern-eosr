@@ -649,6 +649,11 @@ void boot_pre_init_task()
     #ifdef CONFIG_TSKMON
     tskmon_init();
     #endif
+    #if defined(FEATURE_HDMI_DUAL_REC) && defined(HDMI_DUAL_REC_NOTICE_FLAG)
+    /* Canon checks this notice 0.4 s after power-on (movtweaks.c) */
+    extern void hdmi_dual_rec_boot_hide_notice(void);
+    hdmi_dual_rec_boot_hide_notice();
+    #endif
 #endif
 }
 

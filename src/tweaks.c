@@ -3808,7 +3808,7 @@ static void __attribute__((used)) play_asp_hook(int output, int w, int h, int * 
 {
     play_asp_canon(output, w, h, asp_w, asp_h);
     int idx = anamorphic_preview;
-    if (!anamorphic_play || idx < 1 || idx > 7) return;
+    if (!anamorphic_play || idx < 1 || idx > 6) return;
     int a = *asp_w * anamorphic_ratio_den[idx - 1];
     int b = *asp_h * anamorphic_ratio_num[idx - 1];
     if (a <= 0 || b <= 0) return;
