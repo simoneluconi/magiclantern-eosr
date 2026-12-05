@@ -2497,6 +2497,15 @@ static void og_step(void)
         if (get_ms_clock() - og_ready_shown >= OG_READY_MS) og_ready_shown = 0;
         else if (!og_photo_lv()) { og_ready_shown = 0; NotifyBoxHide(); }
     }
+    /* the mode dial on photo: the patches go (kept setting). Leaving them in through the photo
+     * LV froze the camera at the way back: Canon's direct mode change (Mc) into slot 9 with the
+     * patches in (12-05, 3:2 and 4:3, v0.2.11 and v0.2.13 alike; research/opengate/MC-ENTRY.md).
+     * The removal follows at Canon's LV stop (PROP_LV_ACTION) or right here */
+    if (og_removal_needed() && !RECORDING && !is_movie_mode() && !og_lost_pending)
+    {
+        og_lost_note("Photo mode", 1);
+        og_log("photo mode: removal noted (state %d, path %x, lv %d)", og_state, og_path(), lv);
+    }
     og_handle_lost_locked();
     og_recall_setting();
     if (og_removed_notice)
@@ -2524,6 +2533,9 @@ static void og_step(void)
                 const char * wait =
                     og_pending_deferred ? "deferred restore" :
                     og_fps24_in() ? "fps24 module on" :
+                    /* never in photo mode: the photo -> movie entry with the patches in froze
+                     * the camera (see og_step); in movie mode, at a menu stop */
+                    !is_movie_mode() || (lv && og_photo_lv()) ? "photo mode" :
                     !lv && !og_menu_stop() ? "no LV" : !og_safe_point() ? "not a safe point" :
                     og_pend_since ? "setting posted" :
                     !r ? "setting unknown" : og_setting_seq != og_setting_changes ? "setting changed" :
