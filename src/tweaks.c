@@ -3436,7 +3436,10 @@ CONFIG_INT("defish.preview", defish_preview, 0);
 #define defish_preview 0
 #endif
 
-static CONFIG_INT("anamorphic.preview", anamorphic_preview, 0);
+/* the squeezes of today's anamorphic lenses and adapters: 1.25, 1.33, 1.5, 1.6,
+ * 1.8 and 2x. The list changed (7:5 and 5:3 out, 8:5 in), so the setting has a new name:
+ * a value saved with the old list would point at another squeeze */
+static CONFIG_INT("anamorphic.squeeze", anamorphic_preview, 0);
 //~ CONFIG_INT("anamorphic.ratio.idx", anamorphic_ratio_idx, 0);
 #define anamorphic_ratio_idx (anamorphic_preview-1)
 
@@ -3446,8 +3449,8 @@ static CONFIG_INT("anamorphic.preview", anamorphic_preview, 0);
 
 #ifdef FEATURE_ANAMORPHIC_PREVIEW
 
-static int anamorphic_ratio_num[10] = {5, 4, 7, 3, 5, 9, 2};
-static int anamorphic_ratio_den[10] = {4, 3, 5, 2, 3, 5, 1};
+static int anamorphic_ratio_num[10] = {5, 4, 3, 8, 9, 2};
+static int anamorphic_ratio_den[10] = {4, 3, 2, 5, 5, 1};
 
 static MENU_UPDATE_FUNC(anamorphic_preview_display)
 {
@@ -3752,7 +3755,7 @@ int lv_display_window_set_frame(int num, int den)
 
 static MENU_SELECT_FUNC(anamorphic_preview_toggle)
 {
-    menu_numeric_toggle((int *) priv, delta, 0, 7);
+    menu_numeric_toggle((int *) priv, delta, 0, 6);
     lv_win_step();
 }
 #endif /* CONFIG_LV_DISPLAY_WINDOW */
@@ -4526,7 +4529,7 @@ static void hdmi_info_draw(int full)
     const char * mode_label = "";
     s[0] = 0;
     #ifdef FEATURE_ANAMORPHIC_PREVIEW
-    static const char * const squeeze[] = { "1.25x", "1.33x", "1.4x", "1.5x", "1.66x", "1.8x", "2x" };
+    static const char * const squeeze[] = { "1.25x", "1.33x", "1.5x", "1.6x", "1.8x", "2x" };
     const char * sq = (anamorphic_preview >= 1 && anamorphic_preview <= COUNT(squeeze)) ? squeeze[anamorphic_preview - 1] : "";
     #else
     const char * sq = "";
@@ -4820,8 +4823,8 @@ static struct menu_entry display_menus[] = {
         .name = "Anamorphic",
         .priv     = &anamorphic_preview,
         .update = anamorphic_preview_display,
-        .max = 7,
-        .choices = (const char *[]) {"OFF", "5:4 (1.25)", "4:3 (1.33)", "7:5 (1.4)", "3:2 (1.5)", "5:3 (1.66)", "9:5 (1.8)", "2:1"},
+        .max = 6,
+        .choices = (const char *[]) {"OFF", "5:4 (1.25)", "4:3 (1.33)", "3:2 (1.5)", "8:5 (1.6)", "9:5 (1.8)", "2:1"},
         #ifdef CONFIG_LV_DISPLAY_WINDOW
         /* Canon's display resizer does it: not an overlay, no INFO screen needed */
         .select = anamorphic_preview_toggle,
@@ -4850,8 +4853,8 @@ static struct menu_entry display_menus[] = {
             {
                 .name = "Stretch Ratio",
                 .priv = &anamorphic_ratio_idx, 
-                .max = 6,
-                .choices = (const char *[]) {"5:4 (1.25)", "4:3 (1.33)", "7:5 (1.4)", "3:2 (1.5)", "5:3 (1.66)", "9:5 (1.8)", "2:1"},
+                .max = 5,
+                .choices = (const char *[]) {"5:4 (1.25)", "4:3 (1.33)", "3:2 (1.5)", "8:5 (1.6)", "9:5 (1.8)", "2:1"},
                 .help = "Aspect ratio used for anamorphic preview correction.",
             },
             MENU_EOL

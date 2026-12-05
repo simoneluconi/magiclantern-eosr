@@ -109,7 +109,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 
 ### Display > Anamorphic
 
-- Shows the image desqueezed for anamorphic lenses: **5:4 (1.25)** to **2:1**. It works on the screen and in the viewfinder, in photo and movie mode, at full resolution and frame rate, also while recording.
+- Shows the image desqueezed for anamorphic lenses: **1.25x, 1.33x, 1.5x, 1.6x, 1.8x and 2x**. It works on the screen and in the viewfinder, in photo and movie mode, at full resolution and frame rate, also while recording.
 - Canon's display does the stretch itself, and ML's overlays follow the desqueezed image.
 - The change shows when the ML menu closes. A change made while recording applies after the clip.
 - With open gate (3:2 or 4:3) the whole frame is shown desqueezed, on HDMI too.
