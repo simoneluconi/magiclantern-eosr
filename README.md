@@ -17,7 +17,7 @@ fork brings it to the R6, with extra video features.
 | | Feature | What you get |
 |---|---|---|
 | 🎞️ | **Open&nbsp;gate&nbsp;4K** | Record the **whole sensor height**: 4096x2736 in 3:2, or 3840x2880 in 4:3 for anamorphic lenses. HEVC 4:2:2 10-bit with Canon Log, or H.264. 25p, 29.97p, 23.98p. The clips play on the camera too, whole picture. *Module, experimental.* |
-| 🔭 | **Anamorphic&nbsp;preview** | See your anamorphic lens **desqueezed** on the screen and in the viewfinder, sharp and smooth, also while recording, and in playback. 1.25x to 2x, with open gate 4:3 too, and on HDMI with open gate. |
+| 🔭 | **Anamorphic&nbsp;preview** | See your anamorphic lens **desqueezed** on the screen and in the viewfinder, sharp and smooth, also while recording, and in playback. 1.25x, 1.33x, 1.5x, 1.6x, 1.8x or 2x, with open gate 4:3 too, and on HDMI with open gate. |
 | 📐 | **Shutter&nbsp;angle** | Set the shutter as on cinema cameras: **360° to 45°**, 180° and 172.8° included. It follows the frame rate, exact to one sensor line, also while recording and with open gate. |
 | 🎬 | **True&nbsp;24.00p** | Cinema 24.00 fps in 4K UHD, with Canon's own 24.00p setting. *Module, experimental.* |
 | ✂️ | **ALL-I** | Canon's own **For editing (ALL-I)**, hidden on the R6, now in Movie rec. quality: 4K UHD and FHD up to 30p, also in Canon Log. 4K is 470 Mbps, use a V90 card. |
