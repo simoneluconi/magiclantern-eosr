@@ -8,11 +8,10 @@ Canon Log, or H.264.
 - Set 4K 25p, 29.97p or 23.98p, movie crop off.
 - Choose 3:2 or 4:3: it is on when the menu closes.
 - The entry is OFF after every restart.
-- FHD, 50p or more, or crop pause it. Back in 4K 25p, 29.97p or 23.98p,
-  open the menu once: a box reminds you.
+- FHD, 50p or more, crop or photo mode pause it. Back in 4K 25p, 29.97p
+  or 23.98p movie mode, open the menu once: a box reminds you.
 - Change size or frame rate in Canon's MENU. Turn it OFF before using
   the Q menu for them.
-- No HDMI while recording.
 - Not together with fps24.
 - Playback (submenu, ON): plays the clips on the camera, with the
   whole picture, also with the open gate OFF. Change it outside playback.
