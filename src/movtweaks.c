@@ -515,9 +515,9 @@ static void shutter_angle_step(void)
     int want = shutter_angle_get_x10() && lv && is_movie_mode() && shooting_mode == SHOOTMODE_M;
     int lines = want ? shutter_angle_lines() : 0;
     /* also while recording: the line time may change at the REC start (R6: Canon's low
-     * resolution standby LV, 42.22 us lines, then the recording sensor mode); the angle itself
-     * cannot change during a clip (the ML menu does not open). This task runs every 50 ms in
-     * REC, so at most the clip's first frames can have the standby count (to check on camera) */
+     * resolution standby LV, 42.22 us lines, then the recording sensor mode), and the main
+     * dial can change the angle during a clip (handle_shutter_angle_dial). This task runs
+     * every 50 ms in REC, so at most the clip's first frames can have the standby count */
     if ((int) FRAME_SHUTTER_LINES_OVERRIDE != lines)
         FRAME_SHUTTER_LINES_OVERRIDE = lines;
 }
@@ -525,9 +525,9 @@ static void shutter_angle_step(void)
 /* Main dial in LiveView: while an angle is set, it steps through the angles instead of
  * Canon's shutter (which that dial sets in M, and which is not used then). Clockwise =
  * shorter exposure, as Canon's shutter. It stops at 360 and 45: OFF stays in the menu, so
- * the dial never gives Canon's shutter back by accident. While recording the dial does
- * nothing (an angle change in a clip was never tried); with a menu or a Canon dialog open,
- * or with no angle set, the dial is Canon's. */
+ * the dial never gives Canon's shutter back by accident. Also while recording: the new
+ * angle reaches the sensor at the next shutter_angle_step (50 ms). With a menu or a Canon
+ * dialog open, or with no angle set, the dial is Canon's. */
 static CONFIG_INT("movie.shutter.angle.dial", shutter_angle_dial, 1);
 
 int handle_shutter_angle_dial(struct event * event)
@@ -536,8 +536,6 @@ int handle_shutter_angle_dial(struct event * event)
         return 1;
     if (!shutter_angle_dial || !shutter_angle_get_x10() || !shutter_angle_active())
         return 1;
-    if (RECORDING)
-        return 0;
     if (!liveview_display_idle())
         return 1;
     int clicks = MAX(event->arg, 1);
@@ -1674,7 +1672,7 @@ static struct menu_entry mov_menus[] = {
                 .max = 1,
                 .choices = CHOICES("Canon's shutter", "Shutter angle"),
                 .help = "With an angle set, the main dial changes it in LiveView (360 to 45).",
-                .help2 = "Not while recording. OFF is set here in the menu.",
+                .help2 = "Also while recording. OFF is set here in the menu.",
             },
             MENU_EOL,
         },
