@@ -1144,7 +1144,7 @@ static struct menu_entry debug_menus[] = {
         .name        = "Dump image buffers",
         .priv        = dump_img_task,
         .select      = run_in_separate_task,
-        .help = "Dump all image buffers (LV, HD, RAW) from current video mode."
+        .help = "Dump all image buffers (LV, HD, RAW) of this video mode."
     },
 #ifdef FEATURE_UNMOUNT_SD_CARD
     {

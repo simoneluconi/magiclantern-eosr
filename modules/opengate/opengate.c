@@ -2747,7 +2747,7 @@ static struct menu_entry og_menu[] =
                 .max    = 1,
                 .update = og_pb_update,
                 .help   = "Play open gate clips on the camera, the whole picture.",
-                .help2  = "Also with the open gate mode OFF. Change it outside playback.",
+                .help2  = "Also with open gate OFF. Change it outside playback.",
             },
             {
                 .name   = "Debug log",

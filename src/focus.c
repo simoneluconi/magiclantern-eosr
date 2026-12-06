@@ -1318,7 +1318,7 @@ static struct menu_entry focus_menu[] = {
                 .max = 1,
                 .choices = CHOICES("Simple", "Diffraction-aware"),
                 .help = "Formula for computing the depth of field:",
-                .help2 = "Simple: only consider defocus blur, ignoring diffraction effects.\n"
+                .help2 = "Simple: defocus blur only, ignoring diffraction.\n"
                          "Diffraction-aware: consider both defocus and diffraction blur.\n"
             },
             {

@@ -3584,7 +3584,7 @@ MENU_PLACEHOLDER("Post Deflicker"),
                 .icon_type = IT_DICE,
                 .help  = "Choose when the picture should be taken:",
                 .help2 = "EXP: reacts to exposure changes (large movements).\n"
-                         "DIF: detects smaller movements that do not change exposure.\n"
+                         "DIF: smaller movements that do not change exposure.\n"
                          "STDY: take pic if there's little or no motion (cam steady).",
             },
             {
@@ -3911,7 +3911,7 @@ struct menu_entry tweak_menus_shoot[] = {
                 .priv = &zoom_halfshutter,
                 .max = 1,
                 .help = "Enable zoom when you hold the shutter halfway pressed.",
-                .help2 = "This feature only works as long as you don't trigger autofocus.",
+                .help2 = "Only works as long as you don't trigger autofocus.",
             },
             {
                 .name = "Zoom with Focus Ring",

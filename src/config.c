@@ -716,7 +716,7 @@ static MENU_UPDATE_FUNC(config_preset_update)
             }
             if (config_selected_by_mode[0])
             {
-                MENU_SET_HELP("Camera was started in %s; restart to load the config for %s.", config_selected_by_mode, current_mode_name);
+                MENU_SET_HELP("Started in %s; restart to load the config for %s.", config_selected_by_mode, current_mode_name);
             }
             else
             {
@@ -726,13 +726,13 @@ static MENU_UPDATE_FUNC(config_preset_update)
     }
     else if (config_new_preset_index == 2) /* startup key */
     {
-        MENU_SET_HELP("At startup, press&hold MENU/PLAY/"INFO_BTN_NAME" to select the cfg preset.");
+        MENU_SET_HELP("At startup, hold MENU/PLAY/"INFO_BTN_NAME" to select the cfg preset.");
     }
     else /* named preset */
     {
         if (preset_changed)
         {
-            MENU_SET_HELP("The new config preset will be used after you restart your camera.");
+            MENU_SET_HELP("The new preset is used after you restart the camera.");
             MENU_SET_RINFO("Restart");
         }
     }
@@ -884,8 +884,8 @@ static struct menu_entry cfg_menus[] = {
             .choices    = CHOICES("Bypass loading ML", "Required to load ML"),
             .select     = set_at_startup_toggle,
             .icon_type  = IT_BOOL,
-            .help       = "[GLOBAL] If you hold the SET button pressed at camera startup:",
-            .help2      = "Do not load ML if you start the camera with SET pressed (default)\n"
+            .help       = "[GLOBAL] If you hold SET pressed at camera startup:",
+            .help2      = "Do not load ML if SET is pressed at startup (default)\n"
                           "Load ML only if SET is pressed at startup (optional)"
         },
         {

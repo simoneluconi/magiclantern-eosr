@@ -227,8 +227,8 @@ static struct menu_entry cropmarks_menu[] = {
         .update = crop_guide_display,
         .max = COUNT(crop_guide_names) - 1,
         .choices = crop_guide_names,
-        .help = "A frame of this aspect ratio over the image; outside it, darkened.",
-        .help2 = "Fitted to the image shown: 16:9, open gate 3:2 / 4:3, anamorphic.",
+        .help = "Frame of this aspect ratio; outside it is darkened.",
+        .help2 = "Fits the image shown: 16:9, open gate 3:2 / 4:3, anamorphic.",
         .depends_on = DEP_GLOBAL_DRAW | DEP_MOVIE_MODE,
     },
 };

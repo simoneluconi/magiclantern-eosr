@@ -2357,7 +2357,7 @@ static struct menu_entry lens_info_menus[] = {
             {
                 .name = "Name",
                 .update = &lens_name_display,
-                .help  = "Show current lens name (as reported by your lens or adapter).",
+                .help  = "Current lens name, as reported by the lens or adapter.",
                 .help2 = "Read-only.",
             },
             {
@@ -2369,14 +2369,14 @@ static struct menu_entry lens_info_menus[] = {
             {
                 .name = "Lens ID",
                 .update = &lens_id_display,
-                .help  = "Show current lens ID. Should match exiftool TEST.CR2 -LensType -b.",
-                .help2 = "Read-only. Lenses from different manufacturers may have the same ID.",
+                .help  = "Lens ID; should match exiftool TEST.CR2 -LensType -b",
+                .help2 = "Read-only. Lenses of different brands may have the same ID.",
             },
             {
                 .name = "Serial num",
                 .update = &lens_serial_display,
                 .help  = "Show current lens serial number. Not all cameras report this.",
-                .help2 = "Read-only. Should match exiftool TEST.CR2 -LensSerialNumber .",
+                .help2 = "Read-only. Matches exiftool TEST.CR2 -LensSerialNumber",
             },
             {
                 .name = "Version",

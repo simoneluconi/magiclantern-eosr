@@ -481,7 +481,7 @@ static struct menu_entry patch_menu[] =
         .update = patches_update,
         .select = menu_open_submenu,
         .icon_type = IT_SUBMENU,
-        .help = "Show memory addresses patched in Canon code or data areas.",
+        .help = "Show memory addresses patched in Canon code or data.",
         .submenu_width = 710,
         .children =  (struct menu_entry[]) {
             // for i in range(128): print "            PATCH_ENTRY(%d)," % i

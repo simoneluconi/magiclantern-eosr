@@ -4867,8 +4867,8 @@ static struct menu_entry display_menus[] = {
         .priv = &hdmi_info,
         .max = 1,
         .update = hdmi_info_display,
-        .help = "With an HDMI monitor: large shooting info on the camera screen,",
-        .help2 = "clean image on HDMI. Canon's HDMI display: camera + monitor.",
+        .help = "HDMI monitor: large shooting info on the camera screen,",
+        .help2 = "clean image on HDMI. Canon HDMI display: camera + monitor.",
     },
     #endif
     #if defined(CONFIG_KILL_FLICKER) || defined(FEATURE_SCREEN_LAYOUT) || defined(FEATURE_COLOR_SCHEME) || defined(FEATURE_IMAGE_POSITION) || defined(FEATURE_UPSIDE_DOWN) || defined(FEATURE_IMAGE_ORIENTATION) || defined(FEATURE_AUTO_MIRRORING_HACK) || defined(FEATURE_FORCE_HDMI_VGA)
@@ -5122,8 +5122,8 @@ static struct menu_entry play_menus[] = {
                 .name = "Erase on both cards",
                 .priv = &erase_both_cards,
                 .max = 1,
-                .help = "Erasing a clip in playback also erases its copy on the other card.",
-                .help2 = "Rec. to multiple copies (same name, size, start). One at a time.",
+                .help = "Playback erase also deletes the copy on the other card.",
+                .help2 = "Rec. to multiple: same name, size and start. One at a time.",
             },
             #endif
             MENU_EOL,
