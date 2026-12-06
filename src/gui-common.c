@@ -526,7 +526,13 @@ int handle_common_events_by_feature(struct event * event)
 
     if (handle_ml_menu_erase(event) == 0) return 0;
     if (handle_ml_menu_keys(event) == 0) return 0;
-    
+
+    #ifdef FEATURE_SHUTTER_ANGLE
+    /* after the ML menu keys: the main dial steps the angle only with the menu closed */
+    extern int handle_shutter_angle_dial(struct event * event);
+    if (handle_shutter_angle_dial(event) == 0) return 0;
+    #endif
+
     #ifdef CONFIG_DIGIC_POKE
     if (handle_digic_poke(event) == 0) return 0;
     #endif

@@ -522,6 +522,33 @@ static void shutter_angle_step(void)
         FRAME_SHUTTER_LINES_OVERRIDE = lines;
 }
 
+/* Main dial in LiveView: while an angle is set, it steps through the angles instead of
+ * Canon's shutter (which that dial sets in M, and which is not used then). Clockwise =
+ * shorter exposure, as Canon's shutter. It stops at 360 and 45: OFF stays in the menu, so
+ * the dial never gives Canon's shutter back by accident. While recording the dial does
+ * nothing (an angle change in a clip was never tried); with a menu or a Canon dialog open,
+ * or with no angle set, the dial is Canon's. */
+static CONFIG_INT("movie.shutter.angle.dial", shutter_angle_dial, 1);
+
+int handle_shutter_angle_dial(struct event * event)
+{
+    if (event->param != BGMT_WHEEL_LEFT && event->param != BGMT_WHEEL_RIGHT)
+        return 1;
+    if (!shutter_angle_dial || !shutter_angle_get_x10() || !shutter_angle_active())
+        return 1;
+    if (RECORDING)
+        return 0;
+    if (!liveview_display_idle())
+        return 1;
+    int clicks = MAX(event->arg, 1);
+    int idx = shutter_angle_idx + (event->param == BGMT_WHEEL_RIGHT ? clicks : -clicks);
+    shutter_angle_idx = COERCE(idx, 1, COUNT(shutter_angles_x10) - 1);
+    int a = shutter_angle_get_x10();
+    if (a % 10) NotifyBox(1500, "Shutter angle %d.%d" SYM_DEGREE, a / 10, a % 10);
+    else NotifyBox(1500, "Shutter angle %d" SYM_DEGREE, a / 10);
+    return 0;
+}
+
 static MENU_UPDATE_FUNC(shutter_angle_display)
 {
     if (!shutter_angle_get_x10())
@@ -1640,6 +1667,17 @@ static struct menu_entry mov_menus[] = {
         .help = "Shutter as an angle of the frame, kept when the frame rate changes.",
         .help2 = "Exact to one sensor line. Movie mode M; Canon's shutter setting is not used.",
         .depends_on = DEP_MOVIE_MODE,
+        .children = (struct menu_entry[]) {
+            {
+                .name = "Main dial",
+                .priv = &shutter_angle_dial,
+                .max = 1,
+                .choices = CHOICES("Canon's shutter", "Shutter angle"),
+                .help = "With an angle set, the main dial changes it in LiveView (360 to 45).",
+                .help2 = "Not while recording. OFF is set here in the menu.",
+            },
+            MENU_EOL,
+        },
     },
     #endif
     #ifdef FEATURE_GRADUAL_EXPOSURE
