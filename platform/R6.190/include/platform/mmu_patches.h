@@ -31,15 +31,23 @@ struct patch normal_data_patches[] =
  *
  * While the ML menu is shown, the hook answers 3 for the main dial (0x35),
  * the two rear dials (0x36, 0x37) and the lens control ring (0x64): the
- * dials only move the ML menu. Otherwise it runs the original code.
+ * dials only move the ML menu. While Movie > Shutter angle is ON (and in
+ * use), it answers 3 for the main dial: the dial steps the angle
+ * (movtweaks.c) and Canon's shutter does not move. Otherwise it runs the
+ * original code.
  * sw ids: BL callers of 0xE02EBBA6 in both state tables. Callers that get
  * 3 don't read func. */
 static int __attribute__((used)) cc_dial_to_gui_only(int sw_id)
 {
     extern int gui_menu_shown(void);
-    if (!gui_menu_shown())
-        return 0;
-    return sw_id == 0x35 || sw_id == 0x36 || sw_id == 0x37 || sw_id == 0x64;
+    if (gui_menu_shown())
+        return sw_id == 0x35 || sw_id == 0x36 || sw_id == 0x37 || sw_id == 0x64;
+#ifdef FEATURE_SHUTTER_ANGLE
+    extern int shutter_angle_owns_main_dial(void);
+    if (sw_id == 0x35 && shutter_angle_owns_main_dial())
+        return 1;
+#endif
+    return 0;
 }
 
 void __attribute__((noreturn,noinline,naked,aligned(4))) hook_cc_dial_judge(void)

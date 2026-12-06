@@ -479,12 +479,17 @@ static MENU_UPDATE_FUNC(hdmi_dual_rec_display)
 #ifndef CONFIG_FRAME_SHUTTER_LINES
 #error FEATURE_SHUTTER_ANGLE needs CONFIG_FRAME_SHUTTER_LINES
 #endif
-static CONFIG_INT("movie.shutter.angle", shutter_angle_idx, 0);
+/* The menu only turns it ON / OFF (ON starts at 180); the angle itself is set with the
+ * main dial (handle_shutter_angle_dial) and kept across power cycles. */
+static CONFIG_INT("movie.shutter.angle.on", shutter_angle_on, 0);
+static CONFIG_INT("movie.shutter.angle.idx", shutter_angle_idx, 3);
 static const int shutter_angles_x10[] = { 0, 3600, 2700, 1800, 1728, 1440, 900, 450 };
+#define SHUTTER_ANGLE_IDX_180 3
 
 /* shutter angle in tenths of a degree that ML keeps, or 0 */
 int shutter_angle_get_x10(void)
 {
+    if (!shutter_angle_on) return 0;
     if (shutter_angle_idx <= 0 || shutter_angle_idx >= COUNT(shutter_angles_x10)) return 0;
     return shutter_angles_x10[shutter_angle_idx];
 }
@@ -522,19 +527,26 @@ static void shutter_angle_step(void)
         FRAME_SHUTTER_LINES_OVERRIDE = lines;
 }
 
-/* Main dial in LiveView: while an angle is set, it steps through the angles instead of
+/* Main dial in LiveView: while the angle is ON, it steps through the angles instead of
  * Canon's shutter (which that dial sets in M, and which is not used then). Clockwise =
  * shorter exposure, as Canon's shutter. It stops at 360 and 45: OFF stays in the menu, so
  * the dial never gives Canon's shutter back by accident. Also while recording: the new
  * angle reaches the sensor at the next shutter_angle_step (50 ms). With a menu or a Canon
- * dialog open, or with no angle set, the dial is Canon's. */
-static CONFIG_INT("movie.shutter.angle.dial", shutter_angle_dial, 1);
+ * dialog open, or with the angle OFF, the dial is Canon's.
+ * On R6 Canon's CameraConductor changes Tv itself before the GUI event: the platform's
+ * dial judge hook (mmu_patches.h) asks shutter_angle_owns_main_dial() and then only
+ * forwards the dial to the GUI, where this handler takes it. */
+int shutter_angle_owns_main_dial(void)
+{
+    /* called from Canon's CC task: globals only */
+    return shutter_angle_on && FRAME_SHUTTER_LINES_OVERRIDE != 0;
+}
 
 int handle_shutter_angle_dial(struct event * event)
 {
     if (event->param != BGMT_WHEEL_LEFT && event->param != BGMT_WHEEL_RIGHT)
         return 1;
-    if (!shutter_angle_dial || !shutter_angle_get_x10() || !shutter_angle_active())
+    if (!shutter_angle_get_x10() || !shutter_angle_active())
         return 1;
     if (!liveview_display_idle())
         return 1;
@@ -547,10 +559,20 @@ int handle_shutter_angle_dial(struct event * event)
     return 0;
 }
 
+static MENU_SELECT_FUNC(shutter_angle_toggle)
+{
+    shutter_angle_on = !shutter_angle_on;
+    if (shutter_angle_on)
+        shutter_angle_idx = SHUTTER_ANGLE_IDX_180;
+}
+
 static MENU_UPDATE_FUNC(shutter_angle_display)
 {
-    if (!shutter_angle_get_x10())
+    int a = shutter_angle_get_x10();
+    if (!a)
         return;
+    if (a % 10) MENU_SET_VALUE("ON, %d.%d" SYM_DEGREE, a / 10, a % 10);
+    else MENU_SET_VALUE("ON, %d" SYM_DEGREE, a / 10);
     if (!is_movie_mode() || shooting_mode != SHOOTMODE_M)
         MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Movie mode M only.");
     else
@@ -1657,25 +1679,13 @@ static struct menu_entry mov_menus[] = {
     #ifdef FEATURE_SHUTTER_ANGLE
     {
         .name = "Shutter angle",
-        .priv = &shutter_angle_idx,
-        .max = COUNT(shutter_angles_x10) - 1,
-        .choices = CHOICES("OFF", "360" SYM_DEGREE, "270" SYM_DEGREE, "180" SYM_DEGREE, "172.8" SYM_DEGREE,
-                           "144" SYM_DEGREE, "90" SYM_DEGREE, "45" SYM_DEGREE),
+        .priv = &shutter_angle_on,
+        .max = 1,
+        .select = shutter_angle_toggle,
         .update = shutter_angle_display,
-        .help = "Shutter as an angle of the frame, kept when the frame rate changes.",
-        .help2 = "Exact to one sensor line. Movie mode M; Canon's shutter setting is not used.",
+        .help = "Shutter as an angle, kept when the frame rate changes. ON starts at 180" SYM_DEGREE ".",
+        .help2 = "Main dial: 360/270/180/172.8/144/90/45" SYM_DEGREE ", also in REC. Movie mode M.",
         .depends_on = DEP_MOVIE_MODE,
-        .children = (struct menu_entry[]) {
-            {
-                .name = "Main dial",
-                .priv = &shutter_angle_dial,
-                .max = 1,
-                .choices = CHOICES("Canon's shutter", "Shutter angle"),
-                .help = "With an angle set, the main dial changes it in LiveView (360 to 45).",
-                .help2 = "Also while recording. OFF is set here in the menu.",
-            },
-            MENU_EOL,
-        },
     },
     #endif
     #ifdef FEATURE_GRADUAL_EXPOSURE
