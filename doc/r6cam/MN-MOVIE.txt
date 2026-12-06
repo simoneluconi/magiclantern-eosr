@@ -19,7 +19,7 @@ Record with the image on the screen and an HDMI monitor at once.
 Shutter angle
 `````````````
 
-The shutter as a cinema angle: **180°** is 1/50 at 25p, 1/47.95 at 23.98p, and it stays 180° when you change the frame rate. Exact to one sensor line. Movie mode M; Canon's shutter setting rests meanwhile.
+The shutter as a cinema angle: **180°** is 1/50 at 25p, 1/47.95 at 23.98p, and it stays 180° when you change the frame rate. Turn it ON (180°), then the **main dial** sets **360° to 45°**, also while recording. Movie mode M; Canon's shutter setting rests meanwhile.
 
 Open gate 4K, 24.00p, ALL-I
 ```````````````````````````
