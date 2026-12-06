@@ -19,7 +19,10 @@ Record with the image on the screen and an HDMI monitor at once.
 Shutter angle
 `````````````
 
-The shutter as a cinema angle: **180°** is 1/50 at 25p, 1/47.95 at 23.98p, and it stays 180° when you change the frame rate. Turn it ON (180°), then the **main dial** sets **360° to 45°**, also while recording. Movie mode M; Canon's shutter setting rests meanwhile.
+The shutter as a cinema angle, kept when you change the frame rate: **180°** is 1/50 at 25p. Turn it ON (180°), then the **main dial** sets **360° to 45°**, also while recording. Movie mode M.
+
+Movie: modules
+~~~~~~~~~~~~~~
 
 Open gate 4K, 24.00p, ALL-I
 ```````````````````````````
@@ -28,4 +31,4 @@ Open gate 4K, 24.00p, ALL-I
 
     \helplabel{Open gate 4K}\helplabel{24.00p}\helplabel{ALL-I}
 
-Modules: **opengate**, the whole sensor in 3:2 or 4:3; **fps24**, true 24.00p; **alli**, Canon's ALL-I.
+Modules: **opengate**, the whole sensor in 3:2 or 4:3; **fps24**, true 24.00p; **alli**, Canon's ALL-I. Load them in the **Modules** tab, then turn the entry on here. Q on a module there: how to set the camera.

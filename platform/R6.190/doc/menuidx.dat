@@ -9,41 +9,43 @@
 004 MOV/MP4 time limit
 004 Heat timer
 004 REC with HDMI + screen
-004 Open gate 4K, 24.00p, ALL-I
-004 Open gate 4K
-004 24.00p
-004 ALL-I
-005 Global Draw
-005 Cropmarks
-005 Spotmeter
-006 False color
-006 Waveform
-006 Vectorscope
-007 Motion Detect
-007 Shoot Preferences
-008 Anamorphic
-008 Red display
-008 Advanced settings
-009 Speaker Volume
-009 Beep, test tones
-010 Internal Temp
-010 Battery level
-010 Screenshot - 10s
-010 File Manager
-011 Show tasks
-011 Show CPU usage
-011 Shutter Count
-011 Lens info
-011 For developers
-011 Show GUI events
-011 Dump ROM and RAM
-011 Dump image buffers
-011 Memory patches
-011 Show console
-011 Modules debug
-012 Module
-014 Config options
-014 Image review settings
-014 Customize Menus
-014 Lens Info Prefs
-013 end
+004 Shutter angle
+005 Open gate 4K, 24.00p, ALL-I
+005 Open gate 4K
+005 24.00p
+005 ALL-I
+006 Global Draw
+006 Cropmarks
+006 Spotmeter
+007 False color
+007 Waveform
+007 Vectorscope
+008 Motion Detect
+008 Shoot Preferences
+009 Anamorphic
+009 Info screen with HDMI
+010 Red display
+010 Advanced settings
+011 Speaker Volume
+011 Beep, test tones
+012 Internal Temp
+012 Battery level
+012 Screenshot - 10s
+012 File Manager
+013 Show tasks
+013 Show CPU usage
+013 Shutter Count
+013 Lens info
+013 For developers
+013 Show GUI events
+013 Dump ROM and RAM
+013 Dump image buffers
+013 Memory patches
+013 Show console
+013 Modules debug
+014 Module
+016 Config options
+016 Image review settings
+016 Customize Menus
+016 Lens Info Prefs
+015 end

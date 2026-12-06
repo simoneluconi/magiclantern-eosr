@@ -189,6 +189,9 @@ system_or_exit(r"sed -i -e 's/width=10cm/width=7cm/g' UserGuide-cam.tex") # hack
 
 sed_sub_tex_spec_chars("UserGuide-cam.tex")
 
+# the degree sign: with T1 fontenc it is printed as another glyph (seen: "180ř")
+replace("UserGuide-cam.tex", "°", r"\textdegree{}")
+
 replace("UserGuide-cam.tex", r"""\newpage\subsection*{\phantomsection%
   Movie mode%""", r"""\subsection*{\phantomsection%
   Movie mode%""");

@@ -4648,7 +4648,7 @@ static MENU_UPDATE_FUNC(hdmi_info_display)
     if (!hdmi_info)
         return;
     if (!HDMI_DUAL_OUTPUT_ACTIVE())
-        MENU_SET_WARNING(MENU_WARN_INFO, "Works with HDMI and Canon's HDMI display: camera + external monitor.");
+        MENU_SET_WARNING(MENU_WARN_INFO, "Needs HDMI, and Canon's HDMI display on camera + monitor.");
     else
         MENU_SET_WARNING(MENU_WARN_INFO, "Close the menu; INFO: Canon's clean screen shows the page.");
 }
@@ -4868,7 +4868,7 @@ static struct menu_entry display_menus[] = {
         .max = 1,
         .update = hdmi_info_display,
         .help = "With an HDMI monitor: large shooting info on the camera screen,",
-        .help2 = "the clean image on HDMI. Canon's HDMI display: camera + monitor.",
+        .help2 = "clean image on HDMI. Canon's HDMI display: camera + monitor.",
     },
     #endif
     #if defined(CONFIG_KILL_FLICKER) || defined(FEATURE_SCREEN_LAYOUT) || defined(FEATURE_COLOR_SCHEME) || defined(FEATURE_IMAGE_POSITION) || defined(FEATURE_UPSIDE_DOWN) || defined(FEATURE_IMAGE_ORIENTATION) || defined(FEATURE_AUTO_MIRRORING_HACK) || defined(FEATURE_FORCE_HDMI_VGA)
@@ -5123,7 +5123,7 @@ static struct menu_entry play_menus[] = {
                 .priv = &erase_both_cards,
                 .max = 1,
                 .help = "Erasing a clip in playback also erases its copy on the other card.",
-                .help2 = "Copies from Rec. to multiple: same name, size and start. One clip at a time.",
+                .help2 = "Rec. to multiple copies (same name, size, start). One at a time.",
             },
             #endif
             MENU_EOL,

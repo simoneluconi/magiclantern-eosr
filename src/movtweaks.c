@@ -582,7 +582,7 @@ static MENU_UPDATE_FUNC(shutter_angle_display)
         if (lines && line_x100 > 0)
         {
             int r_x100 = (int) (1e10f / ((float) lines * line_x100));   /* 1 / exposure, x100 */
-            MENU_SET_WARNING(MENU_WARN_INFO, "Exposure 1/%d.%02d s (%d lines). Canon's shutter setting is not used.",
+            MENU_SET_WARNING(MENU_WARN_INFO, "Exposure 1/%d.%02d s (%d lines). Canon's shutter is not used.",
                              r_x100 / 100, r_x100 % 100, lines);
         }
     }
@@ -1671,7 +1671,7 @@ static struct menu_entry mov_menus[] = {
         .priv = &hdmi_dual_rec,
         .max = 1,
         .update = hdmi_dual_rec_display,
-        .help = "Record to the card also with HDMI display 'camera + external monitor'.",
+        .help = "Record to the card also with HDMI display: camera + ext. monitor.",
         .help2 = "The HDMI REC command, if on, still starts an external recorder.",
         .depends_on = DEP_MOVIE_MODE,
     },
@@ -1683,8 +1683,8 @@ static struct menu_entry mov_menus[] = {
         .max = 1,
         .select = shutter_angle_toggle,
         .update = shutter_angle_display,
-        .help = "Shutter as an angle, kept when the frame rate changes. ON starts at 180" SYM_DEGREE ".",
-        .help2 = "Main dial: 360/270/180/172.8/144/90/45" SYM_DEGREE ", also in REC. Movie mode M.",
+        .help = "Shutter as an angle, kept when the frame rate changes. ON: 180" SYM_DEGREE ".",
+        .help2 = "Main dial: 360" SYM_DEGREE " to 45" SYM_DEGREE ", also while recording. Movie mode M.",
         .depends_on = DEP_MOVIE_MODE,
     },
     #endif
