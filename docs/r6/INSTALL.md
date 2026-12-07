@@ -83,6 +83,17 @@ Any card works for ML itself, in **slot 1 or 2**, FAT32 or exFAT.
    - Linux: unmount the card, run `sudo python3 edit_card_flags.py --eos-develop --bootdisk /dev/sdX1`, then `sync`.
    - Windows: run `write_boot_flags.py <letter> <backup folder>` (FAT32) or `write_exfat_boot_flags.py <letter> <backup folder>` (exFAT) as Administrator.
      On exFAT, check afterwards that the `ML/` folder is still complete, and copy it again if not (see the note under *Tools* above).
+
+     Step by step, for an exFAT card on drive `E:`:
+     1. Install Python 3 from python.org (tick "Add python.exe to PATH").
+     2. Download [`write_exfat_boot_flags.py`](../../tools/r6/write_exfat_boot_flags.py) (Download raw file) to a folder, e.g. `C:\ml`.
+     3. Start menu, type `cmd`, right-click **Command Prompt**, **Run as administrator**.
+     4. Run:
+        ```
+        cd C:\ml
+        python write_exfat_boot_flags.py E C:\ml\backup
+        ```
+        Use your card's letter, and make sure it is the SD card. The backup folder keeps a copy of the sectors it changes.
 5. Eject safely again.
 6. Optional check: compare the files on the card with the zip, for example with SHA-256 checksums. A read-only `chkdsk` should report no problems; errors that show up only in "System Volume Information" were seen and appear harmless.
 
