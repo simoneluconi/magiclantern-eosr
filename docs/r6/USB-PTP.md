@@ -30,6 +30,9 @@ The tested setup was Linux; on Windows, WSL with usbipd-win was used to pass the
 3. Download both again and compare them byte by byte with your files.
 4. Restart the camera only when they match.
 
+[`tools/r6/ptp`](../../tools/r6/ptp/README.md) does all four steps in one script (`ptp_flash.sh`), and has more developer
+tools: calling functions, reading memory, screenshots, restarting the camera.
+
 ## Limits
 
 - Files of a few hundred KB were tested (for example a 300 KB round trip, and `autoexec.bin`). Files larger than about 512 KB may fail with this build and are not recommended.

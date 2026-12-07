@@ -91,8 +91,23 @@ The full walkthrough is in [INSTALL](docs/r6/INSTALL.md).
 - [Troubleshooting](docs/r6/TROUBLESHOOTING.md)
 - [Overheating and the 29:59 limit](docs/r6/OVERHEAT.md)
 - [USB / PTP transfer](docs/r6/USB-PTP.md)
+- [Research and developer notes](#research-and-developer-notes): open gate internals, video unlocks, hidden Canon features, RAW, porting notes
 
 On the camera, press **INFO** on a menu entry for its help page.
+
+## Research and developer notes
+
+How the R6 extras work inside, and what was found along the way. For developers and the curious;
+firmware addresses are for R6 1.9.0. All R6 docs are listed in [docs/r6](docs/r6/README.md).
+
+| Notes | What's inside |
+|---|---|
+| [Open gate internals](docs/r6/OPEN-GATE-INTERNALS.md) | Open gate 4K on DIGIC X: sensor readout, LiveView pipeline, buffers, encoder and playback at 4096x2736 |
+| [Video unlocks](docs/r6/VIDEO-UNLOCKS.md) | How ALL-I, true 24.00p and clips up to 1:59:59 were unlocked |
+| [Hidden Canon features](docs/r6/HIDDEN-FEATURES.md) | 4K DCI (and why it fails), Canon Log 3, pre-recording, FHD 24.00p |
+| [RAW video](docs/r6/RAW.md) | The LiveView raw tap, card slots and data rates, Canon's own RAW encoder |
+| [Porting notes](docs/r6/PORTING-NOTES.md) | patch_mmu, dials and the CameraConductor, redraw while recording, menu text widths |
+| [Developer tools](tools/r6/ptp/README.md) | Drive the camera over USB: call functions, read memory, flash, screenshots |
 
 ## Problems and ideas
 

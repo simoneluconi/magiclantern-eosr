@@ -138,3 +138,9 @@ compressed stream at 4K 24/25p would need roughly 60–120 MB/s [H, from Canon's
 - Tap size in the FHD and 4K-crop LV paths (smaller RawPro sizes are listed at E1EE0DA0).
 - Next step if resumed: mlv_lite with a per-frame crop copy into ch1/ch2 buffers, started from the Mem1Path
   completion callback, 1080p 12 bit first.
+
+---
+
+**More R6 research notes:** [Open gate internals](OPEN-GATE-INTERNALS.md) · [Video unlocks](VIDEO-UNLOCKS.md) ·
+[Hidden Canon features](HIDDEN-FEATURES.md) · [Porting notes](PORTING-NOTES.md) · [Developer tools](../../tools/r6/ptp/README.md) ·
+[All R6 docs](README.md)
