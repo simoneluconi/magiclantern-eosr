@@ -1,7 +1,7 @@
 /** \file
- * alli, R6 1.9.0 values. Source: research/all-i-feasibility.md section 7 (static analysis:
- * the size-kind switch and ConvertParamToMovieKind emulated for every size / rate / GOP /
- * quality, every layout decoded from the ROM dump, whole-ROM pointer scans).
+ * alli, R6 1.9.0 values. See docs/r6/VIDEO-UNLOCKS.md. Static analysis: the size-kind
+ * switch and ConvertParamToMovieKind emulated for every size / rate / GOP / quality, every
+ * layout read in the firmware, whole-ROM pointer scans.
  */
 #ifndef _alli_r6_190_h_
 #define _alli_r6_190_h_
@@ -98,7 +98,7 @@ static const struct ai_pair ai_pairs[] =
 #define AI_SET_KIND         0xE0AFB957
 #define AI_GET_PARAM        0xE0AA54EB
 
-/* High Frame Rate (research/hidden-features-survey.md 2.1b):
+/* High Frame Rate (docs/r6/HIDDEN-FEATURES.md):
  * - E07A99EA: HFR on (GUI cache +0xF98, a plain getter; MVR_IS_HIGH_FRAME_RATE in consts.h);
  * - GuiUtilMovie_ReplaceKind_By_HighFps E0AFCB56(kind, on): the kind map of Canon's HFR
  *   dialog (E0BC6756; tables E1F081B4 NTSC / E1F08214 PAL). It holds Canon's IPB kinds only,

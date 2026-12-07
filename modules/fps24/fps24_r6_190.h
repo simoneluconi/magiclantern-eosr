@@ -1,8 +1,8 @@
 /** \file
- * fps24, R6 1.9.0 values. Sources: research/opengate/fps24/FPS24.md sections 3.1 and 7
- * (static analysis; every patch assembled at its address, stock bytes checked against the
- * ROM dump and the builder emulated stock vs patched over 1728 input cases by asm24.py)
- * and the camera tests of RESULTS.md (row, toggle, store and restore after a reboot).
+ * fps24, R6 1.9.0 values. See docs/r6/VIDEO-UNLOCKS.md. Static analysis: every patch
+ * assembled at its address, stock bytes checked against Canon's stock values and the builder
+ * emulated stock vs patched over 1728 input cases; then camera tests (row, toggle, store
+ * and restore after a reboot).
  */
 #ifndef _fps24_r6_190_h_
 #define _fps24_r6_190_h_
@@ -54,7 +54,7 @@ static const struct f24_word f24_p5[] =
  * 1.9.0, a nop.w) stores the value in Canon's slot model+0x610 (backed up and restored at
  * boot, reset by Clear settings), then runs the movie parameter builder E03DB970 (with P5
  * it consumes the setting; it posts PROP_MOVIE_CONTROL_PARAM only if it changed). No direct
- * post of 0x8004005C (FPS24.md P4n; P4 adds bl E0714F94 at E06B6FCE): Canon posts the
+ * post of 0x8004005C (that would add bl E0714F94 at E06B6FCE): Canon posts the
  * stored value at the next boot. The 0x80000025 stub after it stays equivalent; E06B6FC0
  * (a shared branch target) unchanged */
 static const struct f24_word f24_p4n[] =
@@ -107,7 +107,7 @@ static const struct f24_word f24_p1[] =
 #define F24_STORE_OFF     0x610
 
 /* ---- sensor timing table, row 15 (4K UHD and 4K crop, LvCapMode 0x1B / 0x33) ----
- * Live DRAM copy of ROM1 F072A11C, rebuilt at every boot (FPS24.md 1.4, 7.2).
+ * Live DRAM copy of ROM1 F072A11C, rebuilt at every boot.
  * u16 cell = TABLE + off + 15*0x20 + 2*col; cartridge u32 = TABLE + 0x1180 + 15*0x40 + 4*col.
  * Column = Canon's fps index: 4 = 23.98p (stock, checked), 9 = 24.00p (all 0 in the stock
  * table, filled here). 24.00p values: FL = floor(27 MHz sync period 1,125,000 / HD 1140) =
@@ -133,13 +133,13 @@ static const struct f24_cell f24_cells[] =
 
 #define F24_IMGCTRL       0x17658       /* +0x10 sensor VD (read only, shown in the menu) */
 
-/* P6 (FPS24.md 8): REC waits while GmtState E06C6A40 sees "RecDrive Mismatch FrameRate[4 9]"
+/* P6: REC waits while GmtState E06C6A40 sees "RecDrive Mismatch FrameRate[4 9]"
  * (camera): the GUI's record drive request (GetLvGuiContDrivingMode E08CD1AE: drive mode,
  * size, rounded rate, 24.00 flag) is built from the GUI's copy of 0x800000C7, still
  * 2400/2398, so it asks for fps index 4 while the LiveView runs 9. The rewrite also sets the
  * flag when the rate is 2400, the size UHD and Canon's 24.00p setting on, P5's rule; the
  * module keeps it in only while 24.00p is live, so request and LiveView always agree.
- * Emulated over 144 cases (rec24.py). One Canon log line dropped. Page E08C0000 */
+ * Emulated over 144 cases. One Canon log line dropped. Page E08C0000 */
 static const struct f24_word f24_p6[] =
 {
     { 0xE08CD1AC, 0xB53EBD10, 0xB53EBD10, 1, "fps24 rec drive request" },
@@ -166,7 +166,7 @@ static const struct f24_word f24_p6[] =
     { 0xE08CD200, 0xB500BD3E, 0xB500BD3E, 1, "fps24 rec drive request" },
 };
 
-/* P7 (FPS24.md 8): every colour module (lens correction, NR, AWB, histogram, resize) finds
+/* P7: every colour module (lens correction, NR, AWB, histogram, resize) finds
  * its parameters through E0810A70, which searches table E1C84420 by (1, sensor row, fps
  * index); no row has fps index 9, so 24.00p fell back to entry 0 (camera: "L-1 1 15 9" each
  * frame, AWB "CountOfWhiteSearch = 0"). The rewrite looks fps 9 up as 4 (23.98p: same sensor

@@ -1,9 +1,8 @@
 /** \file
  * Open gate 4K: rules that derive Canon's develop-record fields from the geometry.
- * Pure functions, no camera access: included by opengate.c and by the host test
- * (ML-R6/research/opengate/audit/opengate/rules_test.c), which checks them against the
- * stock 4K30 and 4K60 records of the ROM dump. Sources: FRESH-REVIEW.md 3 and 7.2,
- * AUDIT.md R3/R4.
+ * Pure functions, no camera access: included by opengate.c and by a host test, which
+ * checks them against Canon's stock 4K30 and 4K60 records read in the firmware. See
+ * docs/r6/OPEN-GATE-INTERNALS.md.
  */
 
 #ifndef _og_rules_h_
@@ -96,7 +95,7 @@ static void og_scale_write(uint8_t * pipe, const struct og_scale * s)
     *(uint32_t *) (pipe + 0x944) = s->recip;
 }
 
-/* horizontal scale block of one pipe (ANAMORPHIC-43.md 2.2): fitted on Canon's 4K30 (4096) and
+/* horizontal scale block of one pipe: fitted on Canon's 4K30 (4096) and
  * 4K60 (4552) records, Hin 5472, input band B0_H 1376; reproduces every H word of both.
  * u16 +0x8E8 / +0x8EC output bands, +0x8F8 start remainder, +0x90C / +0x910 last-band phase,
  * +0x930 / +0x934 step, +0x938 2^27/Hout (pipe 0 offsets; pipe 1 = +0x60) */

@@ -1,23 +1,20 @@
 /** \file
  * Open gate 4K: every Canon address, size and stock value for the R6 1.9.0.
  *
- * Sources are the research notes in ML-R6/research/opengate (private): SENSOR.md,
- * PIPELINE.md, AUDIT.md, FRESH-REVIEW.md, FPS25.md, ENCODER-2736.md, QUALITY.md,
- * T4-INDEPENDENT.md, and the camera runs in probes/RESULTS.md (runs 1-49, proven
- * with the test module ogprobe on branch r6.190-ogprobe2). Every value here was read
- * from the ROM dump or on camera; the module checks each stock value before it
- * writes anything.
+ * How it works: docs/r6/OPEN-GATE-INTERNALS.md. Every value here was read in the
+ * firmware or on the camera (proven first with a test module); the module checks each
+ * stock value before it writes anything.
  */
 
 #ifndef _og_r6_190_h_
 #define _og_r6_190_h_
 
 /* ---- Canon RAM state (read only) ---- */
-#define OG_IMGCTRL      0x17658     /* +8 sensor slot, +0x10 VD (SENSOR.md) */
+#define OG_IMGCTRL      0x17658     /* +8 sensor slot, +0x10 VD */
 #define OG_LV_DIVIDER   0x11E28     /* LV frame divider */
 #define OG_LVCAP        0x1200C     /* +0x3C capture-mode -> sensor slot map pointer */
 #define OG_Y2V          0x12AA8     /* +0x64 path id: 3 = 4K movie, 0x35 = photo LV */
-#define OG_FRAMEDATA    0x130A68    /* +0x24 LvCapMode, +0x28 programmed slot (FPS25 1.1) */
+#define OG_FRAMEDATA    0x130A68    /* +0x24 LvCapMode, +0x28 programmed slot */
 #define OG_TIMING_INFO  0x11EA8     /* +0x20 timing table pointer, +0x24 fps index (= column) */
 #define OG_BLOB_PTRS    0x375B4     /* +0x18 / +0x1C live CMOS / DIGIC blobs */
 #define OG_MEMNAV       0xA000      /* MemoryNavigator object pointer, +8 active sub-map */
@@ -30,7 +27,7 @@
 #define OG_SLOT_4K30    10          /* stock sensor slot of 0x1B */
 #define OG_SLOT_FULL    9           /* 4K 50p slot: full-height line time, used by open gate */
 
-/* ---- sensor slot 9 at full height (SENSOR.md T2/T5; RESULTS write test 2) ----
+/* ---- sensor slot 9 at full height (write tested on the camera) ----
  * Live DRAM blobs, edited in place; stock / new pairs. Entries with stock == new are
  * address checks of the register list. */
 #define OG_BLOB_CMOS    0x42B8116C
@@ -55,14 +52,14 @@ static const struct og_cell og_sensor_cells[] =
     { 0x42B8FDEC, 4, 0x0BB7160F, 0x0EB7160F },
     { 0x42B8FDF8, 4, 0xD24125A4, 0xD24125A4 },
     { 0x42B8FDFC, 4, 0x0BB7160F, 0x0EB7160F },
-    /* HEAD output of slot 9 (RESULTS test 3a) */
+    /* HEAD output of slot 9 */
     { 0x42B8C470, 4, 0xD2412B04, 0xD2412B04 },
     { 0x42B8C474, 4, 0x0BB7160F, 0x0EB7160F },
     { 0x42B8C480, 4, 0xD2412B0C, 0xD2412B0C },
     { 0x42B8C484, 4, 0x0BB7160F, 0x0EB7160F },
     { 0x42B8C488, 4, 0xD2412B10, 0xD2412B10 },
     { 0x42B8C48C, 4, 0x0BB70000, 0x0EB70000 },
-    /* line time 524 -> 576 ticks (research HD576.md 8; sensor mode 3's full-height 1x1 line
+    /* line time 524 -> 576 ticks (sensor mode 3's full-height 1x1 line
      * time): CMOS ModeInit 0x041 / 0x043 and DIGIC D2408198 / D240819C = HD - 1 / HD. Canon
      * rebuilds the sensor window words 0x027-0x02E from the timing cells by itself */
     { 0x42B83B24, 4, 0x1040020B, 0x1040023F },     /* CMOS ModeInit reg 0x041 = HD - 1 */
@@ -76,21 +73,21 @@ static const struct og_cell og_sensor_cells[] =
  * module lock at a change to a setting the open gate does not support (og_lost): a slot-9
  * movie mode (4K 50/59.94p) must never start with the HD-576 words on Canon's HD-524 cells */
 static const uint32_t og_hd_words[4] = { 0x42B83B24, 0x42B83B28, 0x42B8BA04, 0x42B8BA0C };
-/* SSG D2408280/90/98 are derived by Canon from ROD: never written (RESULTS run 2). */
+/* SSG D2408280/90/98 are derived by Canon from ROD: never written. */
 
-/* ---- timing table row 15, the column of the movie fps (FPS25.md 1.2) ----
+/* ---- timing table row 15, the column of the movie fps ----
  * u16 cell = TIMING + off + 15*0x20 + 2*col; cartridge u32 = TIMING + 0x1180 + 15*0x40 + 4*col.
  * Column = Canon's fps index: 2 = 29.97p, 3 = 25p, 4 = 23.98p. Line time HD 576 (21 us),
- * full-height ROD 1027 (research HD576.md 3, Canon's rules): FL = floor(period / HD), RPS =
+ * full-height ROD 1027 (Canon's rules): FL = floor(period / HD), RPS =
  * floor((period - 1 ms) / HD); 25p takes FL 1874, not 1875 (1875 x 576 is the exact period,
  * Canon always leaves a positive trim; VD reads 1875). The BUF_A FIFO fills 9 % slower than
- * at slot 9's own HD 524, which left too little margin at 29.97p (camera session
- * 2026-11-25-hd576: 3:2 29.97p 3 x 5 min, 4:3 29.97p 3 min, 3:2 23.98p, clean). */
+ * at slot 9's own HD 524, which left too little margin at 29.97p (camera: 3:2 29.97p
+ * 3 x 5 min, 4:3 29.97p 3 min, 3:2 23.98p, clean). */
 #define OG_TIMING_TABLE 0x42BAA11C
 #define OG_TCELL(off, col)  (OG_TIMING_TABLE + (off) + 15 * 0x20 + 2 * (col))
 #define OG_TCART(col)       (OG_TIMING_TABLE + 0x1180 + 15 * 0x40 + 4 * (col))
 /* fps100 = Canon's exact rate x 100 (PROP_MOVIE_CONTROL_PARAM word 1). 24.00p is its own
- * fps index 9 (column 9, zero in the stock table, 60.00 Hz base sync; fps24/FPS24.md), not
+ * fps index 9 (column 9, zero in the stock table, 60.00 Hz base sync; fps24 module), not
  * column 4: not supported (2400 is no rate here, and the live check refuses column 9) */
 struct og_rate { uint8_t col; const char * name; uint16_t fl_stock, fl, rps_stock, rps, fps100; };
 static const struct og_rate og_rates[] =
@@ -103,8 +100,8 @@ static const struct og_rate og_rates[] =
  * cartridge (ESync output 2, us) follow Canon's rule for the readout end: SetP = ROD -
  * round(109,000 / HD), 4.04 ms before the readout end; cartridge = ceil(SetP * HD / 27) +
  * 1000 us. The 50p values 627 / 0x3371 (readout end 835) started that work inside our longer
- * readout: every BUF_A error logged then fell ~4.9 ms after SetP, at VD + 17.07 ms (research
- * BUFA-RINGS.md; fixed with 819 / 0x41FF at HD 524, session 2026-11-25-setp) */
+ * readout: every BUF_A error logged then fell ~4.9 ms after SetP, at VD + 17.07 ms (fixed
+ * with 819 / 0x41FF at HD 524) */
 #define OG_T_SETP_STOCK  655        /* +0x280 */
 #define OG_T_SETP        838
 #define OG_T_ROD_STOCK   751        /* +0x500 */
@@ -118,7 +115,7 @@ static const struct og_rate og_rates[] =
 #define OG_T_CART        0x49BE     /* ceil(838 * 576 / 27) + 1000 us */
 
 /* ---- raw ring: MemoryNavigator LV raw entry (type 0x12) of both 4K sub-maps ----
- * {region 5, offset 0, slot 0x16D4DE0, count 3} -> 2 slots of 0x1E70000 (RESULTS run 4) */
+ * {region 5, offset 0, slot 0x16D4DE0, count 3} -> 2 slots of 0x1E70000 */
 #define OG_MNAV_SUB_A   0x490
 #define OG_MNAV_SUB_B   0xED0
 #define OG_MNAV_RAW     (0x10 * 0x12)
@@ -127,19 +124,19 @@ static const struct og_rate og_rates[] =
 #define OG_RAW_SLOT       0x1E70000
 #define OG_RAW_N          2
 
-/* ---- capture-mode map: LvCapMode 0x1B -> slot 9 (FPS25.md 1.1) ---- */
+/* ---- capture-mode map: LvCapMode 0x1B -> slot 9 ---- */
 #define OG_MAP_ROM      0xE0FEEE60  /* copy start (keeps the two u16 tables in front) */
 #define OG_MAP_TBL      0xE0FEEF00
 #define OG_MAP_LEN      0x1B4
 #define OG_LIT_MAP1     0xE03247EC  /* SensorDrive: the slot that is programmed */
 #define OG_LIT_MAP2     0xE0325D0C  /* sensor-mode change check */
 
-/* ---- SAP input frame size per sensor mode (PIPELINE.md Round 9) ---- */
+/* ---- SAP input frame size per sensor mode ---- */
 #define OG_SAP_TBL      0xE1EE18AC
 #define OG_SAP_LEN      0x140
 #define OG_LIT_SAP      0xE037EA20
 
-/* ---- MvRawPro readout tables, record #0 at 3660 rows from y 102 (PIPELINE.md R4.2) ---- */
+/* ---- MvRawPro readout tables, record #0 at 3660 rows from y 102 ---- */
 #define OG_MVRAW_LO     0xE1F6521C
 #define OG_MVRAW_HI     0xE1F66A60
 #define OG_MVRAW_SUB    0xE1F65738
@@ -157,20 +154,20 @@ static const struct og_edit og_rec_edits[] =
     /* the shrink to the LV / AF / face image (Viton, FaceYuv): Canon's 2886 rows and 1368x720
      * output, from the stock sensor rows (top offset (3660 - 2886) / 2 = 387, as Canon's FHD,
      * HFR and 4K crop records centre theirs), so faces lie in the AF area and are focused on
-     * where they are (AF-AE.md set A). The whole 3654 rows into 912 fed Viton, which took
+     * where they are. The whole 3654 rows into 912 fed Viton, which took
      * the top 721: faces were found in the top 79 % only and focused 10 % below */
     { 0xE1F663B8 + 0x10, 9, 387 },
     { 0xE1F66698 + 0x20, 2903, 3659 }, { 0xE1F66698 + 0x30, 2904, 3660 },
     { 0xE1F66698 + 0x48, 967, 1219 }, { 0xE1F66698 + 0x58, 966, 1218 },
 };
 
-/* ---- OB integration sizes, 4K FIT entry 5496x2904 -> 5496x3660 (AUDIT R6.2) ---- */
+/* ---- OB integration sizes, 4K FIT entry 5496x2904 -> 5496x3660 ---- */
 #define OG_OBI_LO       0xE1F374DC
 #define OG_OBI_HI       0xE1F375A8
 #define OG_OBI_H_4K     0xE1F374F8
 #define OG_LIT_OBI      0xE039AB34
 
-/* ---- LV develop record of path 3, behind a .data pointer (FRESH-REVIEW.md) ---- */
+/* ---- LV develop record of path 3, behind a .data pointer ---- */
 #define OG_DEV_PTR      0x3F0A0
 #define OG_DEV_REC      0xE1F7F480
 #define OG_DEV_LEN      0x9B0
@@ -178,14 +175,14 @@ static const struct og_edit og_rec_edits[] =
 #define OG_DEV_SCALE1   0x60        /* scale block of pipe 1 */
 #define OG_DEV_DMA1     0xB4        /* pyramid EDMAC descriptors of pipe 1 */
 
-/* ---- MvPostDevelop of path 3 and its display crop table (ENCODER-2736.md 6) ---- */
+/* ---- MvPostDevelop of path 3 and its display crop table ---- */
 #define OG_POST_PTR     0x2DB5C
 #define OG_POST_REC     0xE1CA7D58
 #define OG_POST_LEN     0xF0
 #define OG_CROP_TBL     0xE1CA7B00
 #define OG_CROP_LEN     0x50
 
-/* ---- SAP stage 8 (HIVSHD) per-row tables (QUALITY.md T6 follow-up) ---- */
+/* ---- SAP stage 8 (HIVSHD) per-row tables ---- */
 #define OG_ST8_CTX      0x38C78     /* +0xC V offset knots, +0x14 VIR knots */
 #define OG_ST8_VIR_BASE 0x1F3A8     /* *(.)+0x148+4i, i < 26 */
 #define OG_ST8_VOFF_BASE 0x1F064    /* *(.)+0x780+4k, k < 4 */
@@ -194,7 +191,7 @@ static const struct og_edit og_rec_edits[] =
 #define OG_ST8_KNOTS_STOCK 96
 #define OG_ST8_KNOTS    120
 
-/* ---- SAP stage 1 (Defmark) defect list (QUALITY.md 2; dump OGDFMK.BIN, 2026-11-29) ----
+/* ---- SAP stage 1 (Defmark) defect list (layout read from the list on the camera) ----
  * Getter E0180E08: calibration block *(0x389A4), modes 9/10/16/17 list at +0x50, size in
  * bytes at +0x68. Entries of 4 bytes: bits 31-16 the distance in pixels from the previous
  * one, counted along the rows of the 5648 x 3000 stock frame (they add up to 5648 x 3000 - 1),
@@ -217,7 +214,7 @@ static const struct og_edit og_rec_edits[] =
  * list 0 covers the open gate image rows 96..503 (sensor rows above the stock frame), list 5
  * stock rows 2136.. (OG_DFMK_L5_ROW) down to sensor rows below it. They hold about a quarter
  * of the defects: in the overlaps every entry of theirs is in the mode 9 list, same pixel
- * and kind (dump of 2026-11-29: 58 of 236 and 1788 of 7800) */
+ * and kind (read on the camera: 58 of 236 and 1788 of 7800) */
 #define OG_DFMK_L0      0x18
 #define OG_DFMK_L5      0x40
 #define OG_DFMK_LMAX    48000
@@ -226,7 +223,7 @@ static const struct og_edit og_rec_edits[] =
 /* ---- ROM words (code or data), each with its stock value ---- */
 struct og_word { uint32_t addr, stock, val; uint8_t insn; const char * what; };
 
-/* SAP stage 2/6/8 windows to row 3767 (AUDIT P2-P4; RESULTS run 15) */
+/* SAP stage 2/6/8 windows to row 3767 */
 static const struct og_word og_sapwin_words[] =
 {
     { 0xE0C7780C, 0x0BB70087, 0x0EB70087, 0, "OG SAP stage 2 window" },
@@ -234,7 +231,7 @@ static const struct og_word og_sapwin_words[] =
     { 0xE0C781FC, 0x308FF640, 0x608FF640, 1, "OG SAP stage 8 window" },
 };
 
-/* stage-8 SetPath loads 120 knots for modes 9/16/17, mode 10 keeps 96 (T4-INDEPENDENT 12) */
+/* stage-8 SetPath loads 120 knots for modes 9/16/17, mode 10 keeps 96 */
 static const struct og_word og_knot_words[] =
 {
     { 0xE0C78160, 0x0B60F04F, 0x0B78F04F, 1, "OG stage 8 knots 120" },
@@ -243,10 +240,10 @@ static const struct og_word og_knot_words[] =
 
 /* AE window of the 4K entry (AeitgCombatPrm table E104B230, entry 1 = 5496x2904 @ (144, y),
  * readout coordinates; its block grid E104B45C is relative to it) and its 24 x 16 grid on the
- * whole open gate frame (AF-AE.md set B): the window ends at the last image line (readout row
+ * whole open gate frame: the window ends at the last image line (readout row
  * 3761 of 3767). With the stock height it ended inside the frame (crop row 2898, or 3282 with
  * y 480), and the HEAD buffer overflowed in the readout lines that followed (BUF_A, Err 70;
- * 2026-12-03 camera A/B: only this change of three kept 4:3 LV clean). The grid stays 16 rows
+ * camera A/B: only this change of three kept 4:3 LV clean). The grid stays 16 rows
  * of blocks (228 rows each, 16 x 228 = 3648 from y 6). Page 0xE1040000 */
 static const struct og_word og_ae_words[] =
 {
@@ -265,7 +262,7 @@ static const struct og_word og_ae_words[] =
  * 506 px @ 47). The open gate FaceYuv holds the centred 2886 of the 3648 rows shown (LCD
  * ~475 px @ 63): frames were drawn up to 15 px low at the bottom. The else branch now
  * makes the canvas (W, W - H/2 - 1): 640x360 -> 640x459 (frames within 3.5 px), 640x426
- * -> 640x426 as stock; EVF and touch AF use the same canvas (AF-AE.md 8). Page 0xE05D0000.
+ * -> 640x426 as stock; EVF and touch AF use the same canvas. Page 0xE05D0000.
  * Photo LV keeps the stock canvas with every stills aspect: the only writer of the FaceYuv
  * size (E05D5854, via E0809510) takes it from E08094C0, which gives 640x426 for all photo
  * LV aspect modes 0..11 (1:1, 4:3 and 16:9 are Canon's black belts over a 3:2 FaceYuv) */
@@ -276,21 +273,21 @@ static const struct og_word og_canvas_words[] =
     { 0xE05D8F54, 0x71D5F44F, 0xBF003901, 1, "OG AF/face canvas: subs r1,#1; nop" },
 };
 
-/* memmap record 3 frame heights read by ORCA, the LCD and the encoder (ENCODER-2736 6.3b) */
+/* memmap record 3 frame heights read by ORCA, the LCD and the encoder */
 static const struct og_word og_memmap_words[] =
 {
     { 0xE0FFA778, 2160, 2736, 0, "OG memmap rec 3 height (4096)" },
     { 0xE0FFA784, 2160, 2736, 0, "OG memmap rec 3 height (3840)" },
 };
 
-/* Y2V stage start stores display mode/aspect 0/0: the 3:2 photo window (T4-INDEPENDENT 12) */
+/* Y2V stage start stores display mode/aspect 0/0: the 3:2 photo window */
 static const struct og_word og_disp_words[] =
 {
     { 0xE01310C0, 0x981E9017, 0x20009017, 1, "OG LCD 3:2 window (mode)" },
     { 0xE01310C4, 0x981F9015, 0xBF009015, 1, "OG LCD 3:2 window (aspect)" },
 };
 
-/* encoder 4096x2736 (ENCODER-2736.md 3 stage B, T4-INDEPENDENT 6-10; RESULTS run 47) */
+/* encoder 4096x2736 */
 static const struct og_word og_enc_words[] =
 {
     { 0xE03879B8, 0x10240D24, 0x05240D24, 1, "OG enc S1 UHD -> case-8 slot" },
@@ -317,10 +314,10 @@ static const struct og_word og_enc_words[] =
      * Room for the larger B1: the four type-8 buffers of pool 8 (literal E03B7320, its only
      * reader ldr.w sb at E03B714A) 0x273F000 -> 0x256F000, still larger than a whole
      * uncompressed picture; VCodecApi only checks them non-zero, 64-aligned and equal. Pool 8
-     * 0x0B23C000: 3:2 uses 0x0B09C000, 4:3 exactly 0x0B23C000 (research B1-CH5.md; camera:
+     * 0x0B23C000: 3:2 uses 0x0B09C000, 4:3 exactly 0x0B23C000 (camera:
      * B1 at 5:07800000) */
     { 0xE03B7320, 0x0273F000, 0x0256F000, 0, "OG enc type-8 buffers (B1 in pool 8)" },
-    /* HEVC 10-bit UHD rows (audit/enc2736/lrows_check.py): level 5.1/5.2 -> 6.1 for the
+    /* HEVC 10-bit UHD rows: level 5.1/5.2 -> 6.1 for the
      * 4096x2736 picture size; IPB bitrate x 1.267 (= the area ratio), ALL-I unchanged */
     { 0xE1F1E7CC, 52, 61, 0, "OG enc level 30p ALL-I" },
     { 0xE1F1E7FC, 52, 61, 0, "OG enc level 25p ALL-I" },
@@ -337,7 +334,7 @@ static const struct og_word og_enc_words[] =
     { 0xE1F1E924, 170000, 215000, 0, "OG enc kbps 24p IPB" },
     { 0xE1F1E94C, 51, 61, 0, "OG enc level 24p IPB Light" },
     { 0xE1F1E954, 85000, 108000, 0, "OG enc kbps 24p IPB Light" },
-    /* H.264 8-bit UHD rows (Canon Log off; audit/enc2736/h264_check.py), same group: level
+    /* H.264 8-bit UHD rows (Canon Log off), same group: level
      * 5.1 -> 6.1 (5.1 allows 36,864 macroblocks per frame, 4096x2736 has 43,776; 61 is the
      * code of Canon's own H.264 ALL-I rows); IPB bitrate x 1.267 as for HEVC */
     { 0xE1F1D26C, 51, 61, 0, "OG enc H.264 level 30p IPB" },
@@ -354,8 +351,7 @@ static const struct og_word og_enc_words[] =
     { 0xE1F1D394, 60000, 76000, 0, "OG enc H.264 kbps 24p IPB Light" },
 };
 
-/* ---- 4:3 mode, 3840x2880 at 25p (ANAMORPHIC-43.md 9, opengate/L3-FREEZE-ENC.md 6.2; camera
- * og43-A 6L0A8867 / 8868). Full sensor height, centre 4864 columns: the develop scales
+/* ---- 4:3 mode, 3840x2880 at 25p (tested on the camera). Full sensor height, centre 4864 columns: the develop scales
  * 5472x3648 to 4320x2882 (1.2667 both ways), the store keeps 4096x2880 at x 112 y 1, ORCA crops
  * the centre 3840 at 1:1 ----
  * og_words43: the 4:3 value of words of the tables above (same stock check). A value equal to
@@ -369,7 +365,7 @@ static const struct og_alt og_words43[] =
      * it. The 4:3 frame goes through the 3:2 records, which the core sizes (consts.h) */
     /* encoder 3840x2880, ring depth 5. Canon's frame rule: stride align1024(2.5 w) = 10240 B,
      * rows align64(h) = 2880. At 2880 rows the Sitter ME mode (h16 > 2880 -> 2) and the ARM CME
-     * mode (w > 4096 -> 2) both stay 1 (L3-FREEZE-ENC.md 5). Each value disassembled over the
+     * mode (w > 4096 -> 2) both stay 1. Each value disassembled over the
      * open-gate words */
     { 0xE03879C0, 0x6070F44F },     /* S3 mov.w r0,#0xF00 */
     { 0xE03879C8, 0x60103040 },     /* S5 movw r0,#0xB40 */
@@ -396,7 +392,7 @@ static const struct og_word og_enc43_words[] =
 #define OG_POST_OFS_FLAGS 0x00010003    /* as Canon's path 4 table E1CA7A4C */
 
 /* 4:3: LV YUV slots, MemoryNavigator type 0 of both 4K sub-maps (region 6). A 4096x2880 store
- * takes ~32.7 MB at the fixed 11,264 B pitch: 4 x 0x1E00000 -> 3 x 0x2200000 (og43-L2c / A) */
+ * takes ~32.7 MB at the fixed 11,264 B pitch: 4 x 0x1E00000 -> 3 x 0x2200000 */
 #define OG_MNAV_YUV         0x00
 #define OG_YUV_SLOT_STOCK   0x1E00000
 #define OG_YUV_N_STOCK      4
@@ -405,17 +401,17 @@ static const struct og_word og_enc43_words[] =
 
 /* 4:3: the LCD / EVF / HDMI window records (.data 0x245C8, 0x30 B: panel W,H; VRAM W,H; area
  * W,H; window W,H; x,y in area; x,y in VRAM). ORCA sizes the resizer output from the AREA and
- * the display places it at x,y (og43-L2b: area W = window W gives the pillarboxed 4:3 picture).
+ * the display places it at x,y (camera: area W = window W gives the pillarboxed 4:3 picture).
  * The core owns and checks them (lv_display_window_set_frame, CONFIG_LV_DISPLAY_WINDOW,
  * LV_DISP_WIN_FRAME_RECORDS): the 3:2 records of each output, sized to the 4:3 frame */
 
 /* runtime MMU pages: E0130000 E0320000 E0360000 E0370000 E0380000 E0390000 E03B0000
  * E07F0000 E0C70000 E0FF0000 E1F10000 (11) in sections E01 E03 E07 E0C E0F E1F (6).
  * Reserved by mmu_reserve_pages_for_patches() (core) for the patch list itself; the core
- * allocates in blocks of a few pages (one ~710 KB block failed once, RESULTS run 42). */
+ * allocates in blocks of a few pages (one ~710 KB block failed once). */
 
-/* ---- Canon's player and the open gate clips (research/opengate/player/PLAYER-2736-v2.md;
- * words from player/pbwords.py, every stock value checked there and again before patching).
+/* ---- Canon's player and the open gate clips (every stock value checked in the firmware
+ * and again before patching).
  * Only clips taller than 2160 rows take a new path; every other clip runs Canon's code with
  * Canon's values. The decisions are made by small functions in the module (opengate.c,
  * og_pb_*), reached through 8-byte jumps placed in MVP_GetMovieSize E04EF1F4 (no caller):

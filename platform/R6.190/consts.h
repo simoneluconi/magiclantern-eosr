@@ -281,7 +281,7 @@ extern int lv_display_is_evf(void);     /* faceyuv.c: the EVF alone is on */
 #define MENU_MODE (gui_state == GUISTATE_PLAYMENU && CURRENT_GUI_MODE == GUIMODE_MENU)
 
 /* Canon's card format dialogs, for CONFIG_RESTORE_AFTER_FORMAT (src/debug.c).
- * Research: ML-R6\research\features\FORMAT.md. Each word is the dialog
+ * See docs/r6/PORTING-NOTES.md. Each word is the dialog
  * pointer, 0 while the dialog is closed:
  * - Begin (the confirmation): set by StartMnCardFormatBeginApp 0xE0BAD43C,
  *   cleared by StopMnCardFormatBeginApp 0xE0BAD0FC or TERMINATE_WINSYS.
@@ -446,7 +446,7 @@ extern int winsys_bmp_dirty_bit_neg;
 // (+24 MiB per writer) the writer pool (193.5 MiB) runs out at REC start
 // from about 45 Mbit/s (Err 70, MovRecResource.c:1504; GitHub issue #1).
 // MVR_WRITER_PATCHES_LIGHT is used instead while two cards record, about
-// +1.4 MiB per writer (ML-R6 research 29min/DUALCARD.md 6): Canon's capacity
+// +1.4 MiB per writer (docs/r6/VIDEO-UNLOCKS.md): Canon's capacity
 // (108000 frames: 59:59 at 29.97p, 30:01 at 59.94p) and 4 MB moov buffers
 // (about 3.3 MB at most at 59:59, <= 30p); AAC gets its own cap,
 // cmp.w sb,#0x2A000 (172032 samples, 61:09) with its table 4 x 172032; the
@@ -561,7 +561,7 @@ extern int winsys_bmp_dirty_bit_neg;
 // panel layer off), 0x83... ML's id is not used in ROM. Layer bits: 0x10 the image,
 // 0x0E Canon's GUI (OSD | IDX | REP), which holds ML's drawing too.
 // lv_display_outputs() (faceyuv.c): 0x1 LCD, 0x10 EVF, 0x1000 HDMI (seen 0x3000 alone).
-// Movie exposure in sensor lines (research/shutter-angle/SHUTTER-ANGLE.md 2.1): SetTgParam
+// Movie exposure in sensor lines (docs/r6/PORTING-NOTES.md): SetTgParam
 // (0xE03248A6) copies each frame's parameters to 0x130A68: +0 VD, +0xE AccumH (exposure, in
 // lines). Line time [0x11EE0] in 10 ns units (42.22 us at 4K <= 30p). Canon's debug command
 // lv_debug_acc keeps a line count at 0x11EBC that SetTgParam puts over AccumH when it is not 0.

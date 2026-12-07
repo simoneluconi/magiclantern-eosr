@@ -1,6 +1,6 @@
 /** \file
  * alli for the R6 1.9.0: Canon's own ALL-I ("For editing") in Movie rec. quality, up to 30p
- * (research/all-i-feasibility.md section 7).
+ * (docs/r6/VIDEO-UNLOCKS.md).
  *
  * Canon's Movie rec. quality dialog lays out its choices from ROM cell lists, one per
  * video system / movie crop / HFR state, and the R6's lists have no ALL-I cells. The rest

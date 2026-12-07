@@ -24,7 +24,7 @@
  * Canon's in-camera player refuses these clips, and its ORCA resize stops the camera on
  * them. The Playback entry (own patch set, any open gate mode, ON by default) lets the
  * player open them, makes its resize read every second line of the whole frame and keeps
- * the resize's split parts at an even width (research/opengate/player/PLAYER-2736-v2.md).
+ * the resize's split parts at an even width (docs/r6/OPEN-GATE-INTERNALS.md).
  *
  * Values and their sources: og_r6_190.h.
  */
@@ -90,7 +90,7 @@ static struct semaphore * og_log_lock;  /* the worker and the playback diagnosti
 static void og_log(const char * fmt, ...)
 {
     /* no card access while Canon shuts down: the LV stop at power off logs a line, and a
-     * write racing the card shutdown is the suspect of two power-off hangs (run 53) */
+     * write racing the card shutdown is the suspect of two power-off hangs */
     if (!og_debug || og_in_handler || ml_shutdown_requested) return;
     char buf[240];
     va_list ap;
@@ -113,7 +113,7 @@ static void og_log(const char * fmt, ...)
  * DryOS assert hook (with the debug log only): file, line and caller of an assert
  * (Err 70) go to the log. The port has no ML assert logger (CONFIG_CRASH_LOG is off
  * on R6). The handler may run in any context: it only copies into a static buffer,
- * and the worker writes it. Same hook as the ogprobe module of the encoder tests.
+ * and the worker writes it. Same hook as the test module of the encoder tests.
  * ------------------------------------------------------------------------ */
 
 #define OG_ASSERT_HANDLER_PTR 0x4000    /* DRYOS_ASSERT_HANDLER, platform/R6.190/consts.h */
@@ -178,7 +178,7 @@ static int og_path(void)     { return og_rd(OG_Y2V + 0x64); }
 static int og_slot(void)     { return og_rd(OG_IMGCTRL + 8); }
 static int og_capmode(void)  { return og_rd(OG_FRAMEDATA + 0x24); }
 
-/* LiveView conductor (MC-ENTRY.md 6): *(0x11404) + 0x38 is 1 from CondStop (before
+/* LiveView conductor: *(0x11404) + 0x38 is 1 from CondStop (before
  * SDRV_ShutdownDevice) to LibCond Start (just before SDRV_StartupDevice): the sensor is off.
  * ML's lv flag does not follow this stop (menus, setting changes) */
 #define OG_LVCOND_PTR   0x11404
@@ -190,7 +190,7 @@ static int og_lv_suspended(void)
     return og_ram_ok(o + OG_LVCOND_SUSP, 4) && RD32(o + OG_LVCOND_SUSP) == 1;
 }
 
-/* Canon's stored 24.00p setting (fps24 module, FPS24.md P4n): model+0x610, -1 unreadable */
+/* Canon's stored 24.00p setting (fps24 module, its P4n): model+0x610, -1 unreadable */
 #define OG_CC_PTR     0x10C28
 #define OG_MODEL_OFF  0x34FC
 #define OG_24P_OFF    0x610
@@ -201,8 +201,8 @@ static int og_24p_stored(void)
 }
 
 /* debug log only: Canon's DryosDebugMsg RAM ring (S = *0x52A8, "KUWA" handles at
- * S+0x10/0x14/0x18; PLAYER-2736.md 9), written to ML/LOGS/OGASSERT.BIN by the worker
- * right after an assert, in the OGDM format of player/dmring.py (as fps24's dump) */
+ * S+0x10/0x14/0x18), written to ML/LOGS/OGASSERT.BIN by the worker right after an
+ * assert, in the OGDM format below (as fps24's dump) */
 #define OG_DM_PTR    0x52A8
 #define OG_DM_S_LEN  0x348
 #define OG_DM_MAGIC  0x4157554B
@@ -255,7 +255,7 @@ static int og_in_4k_map(void)
 }
 
 /* photo LV: path 0x35 (Disp. performance: Power saving, sensor mode 8) or 0x32 (Smooth,
- * mode 15, 1888x1256 develop; PIPELINE.md 9). Neither uses a table the open gate changes */
+ * mode 15, 1888x1256 develop). Neither uses a table the open gate changes */
 static int og_photo_lv(void)
 {
     int p = og_path();
@@ -263,7 +263,7 @@ static int og_photo_lv(void)
 }
 
 /* ------------------------------------------------------------------------
- * menu LV stop (research APPLY-MOVIE.md). Canon's MENU, and ML's menu (Canon's menu mode,
+ * menu LV stop. Canon's MENU, and ML's menu (Canon's menu mode,
  * GUIMODE_ML_MENU), stop the LiveView: CondStop suspends the LV conductor and
  * SDRV_ShutdownDevice turns the sensor off, within 25 ms in every Canon ring; closing the
  * menu starts it again (LibCond Init / Start, a full setup). In between no LiveView job runs,
@@ -354,8 +354,8 @@ static int og_alloc_copies(void)
 }
 
 /* ------------------------------------------------------------------------
- * SAP stage 8 per-row tables (QUALITY.md 3 and T7; the layout from the tables read on
- * the camera, 2026-11-29). A VIR table is 96 words in two lanes: even words hold channel 0 in bits
+ * SAP stage 8 per-row tables (the layout from the tables read on
+ * the camera). A VIR table is 96 words in two lanes: even words hold channel 0 in bits
  * 0-15, odd words channel 1 in bits 16-31, so each channel has 48 knots, one every 64
  * rows. Knots 0-1 are neutral (the 96 OB rows); the image knots start at 2. The stock
  * knot k is for sensor row 506 + 64 k; the open gate readout starts 384 rows (6 knots)
@@ -671,7 +671,7 @@ static void og_add_words(const struct og_word * w, int n)
 }
 
 /* ROM words in one 64 KB page less than this apart become one multi-byte patch:
- * MAX_PATCHES is 48 on R6 and the 60-min clip option alone takes 15 (RESULTS run 44) */
+ * MAX_PATCHES is 48 on R6 and the 60-min clip option alone takes 15 */
 #define OG_MERGE_GAP 0x100
 
 /* one all-or-nothing patch set from a word list (the open gate's, or the player's below);
@@ -730,8 +730,8 @@ static int og_apply_words(const struct og_word * words, int n, uint32_t * patch_
     }
     /* runtime MMU pages for what these patches still need (pages remapped before, by us or
      * another feature, are reused: a re-enable adds nothing) */
-    /* the core allocates in small blocks (no ~700 KB AllocateMemory block: one failed once,
-     * run 42) and keeps what it added if one fails. Reserving and applying are not atomic:
+    /* the core allocates in small blocks (no ~700 KB AllocateMemory block: one failed
+     * once) and keeps what it added if one fails. Reserving and applying are not atomic:
      * if another task took the free pages in between, reserve again once (as heat_timer.c) */
     for (int attempt = 0; attempt < 2 && !err; attempt++)
     {
@@ -808,7 +808,7 @@ static int og_restore_ram(int include_deferred)
 }
 
 /* ------------------------------------------------------------------------
- * develop rules (FRESH-REVIEW.md 3 and 7.2; AUDIT R3/R4). Each rule is first run with
+ * develop rules. Each rule is first run with
  * Canon's stock inputs and must reproduce the stock record exactly.
  * ------------------------------------------------------------------------ */
 
@@ -826,7 +826,7 @@ struct og_geometry
     uint16_t hout;              /* develop output width; the store keeps the centre 4096 */
     uint16_t vmargin;           /* develop rows above / below the stored frame */
 };
-/* Develop input bands 1448 / 2200: the small band first (research BUFA-DRAM.md 6). Each pipe
+/* Develop input bands 1448 / 2200: the small band first. Each pipe
  * reads a band once per H strip (2 strips), and the develop input chases the raw writer
  * (MvRawPro A row 0). The first strip of band 0 follows the writer; the second re-reads band 0
  * at full speed, then the first strip of band 1 catches up with the writer, both on DRAM
@@ -908,8 +908,8 @@ static int og_prepare(const struct og_rate * r, int mode)
 
     /* timing cells of every supported column (HD and SetP/cartridge as slot 9), not only
      * the current one: a PAL/NTSC or fps change inside 4K <= 30p restarts the movie LV on
-     * another column, and a stock column under the full-height readout froze the camera
-     * (run 52). The encoder rows already cover the three rates. */
+     * another column, and a stock column under the full-height readout froze the camera.
+     * The encoder rows already cover the three rates. */
     for (int i = 0; i < COUNT(og_rates); i++)
     {
         const struct og_rate * t = &og_rates[i];
@@ -1043,7 +1043,7 @@ static int og_prepare(const struct og_rate * r, int mode)
     /* the PC live view window (the post-develop resizer, the crop table's only reader) is
      * placed on the two stored tiles, Vout rows, not on the develop frame: centred on vdev
      * (4:3 y 361) the tiles gave it 1079 / 1081 rows and a bad row at mid-height of the
-     * PC live view (research pclv-row) */
+     * PC live view */
     *(uint32_t *) (crop + 0x04) = (g->vout - g->stock_vout) / 2;
     *(uint32_t *) (crop + 0x2C) = (g->vout - g->stock_vout) / 2;
     if (g->hout != OG_HOUT_STOCK)
@@ -1208,7 +1208,7 @@ static void og_finish_deferred(void)
 }
 
 /* ------------------------------------------------------------------------
- * Canon's player and the open gate clips (og_r6_190.h, og_pb_words; PLAYER-2736-v2.md).
+ * Canon's player and the open gate clips (og_r6_190.h, og_pb_words).
  * Its own patch set and menu entry, independent of the open gate mode, applied while the
  * module is loaded and the entry is on, so old clips play with the open gate OFF too.
  * Applied and removed only outside playback (Canon's player is not set up then).
@@ -1216,8 +1216,8 @@ static void og_finish_deferred(void)
  * The functions below run inside Canon's player code (its tasks), reached by a bl from the
  * patched site to an 8-byte jump in the cave, and return with bx lr to the instruction
  * after the site. Each one does what the replaced instructions did, with Canon's values for
- * clips of 2160 rows or less, and uses only the registers noted (checked dead at the site,
- * pbwords.py). og_pb_diag counts what they did, for the debug log.
+ * clips of 2160 rows or less, and uses only the registers noted (checked dead at the
+ * site). og_pb_diag counts what they did, for the debug log.
  * ------------------------------------------------------------------------ */
 
 struct og_pb_diag
@@ -1503,7 +1503,7 @@ static void og_pb_step(void)
  * - the player's and ORCA's state words (og_dm_watch_list) whenever they change;
  * - the new lines of Canon's DebugMsg rings appended every 20 ms to one file per boot,
  *   ML/LOGS/OGRnnn.BIN (nnn counts boots, ML/LOGS/OGSESS.BIN), each PLAY entry and exit
- *   marked; decoded by player/dmlog.py. The lines are copied with the CPU (cached, so
+ *   marked. The lines are copied with the CPU (cached, so
  *   coherent with the other core) and the file is closed after each write, so the lines up
  *   to ~20 ms before a crash stay on the card. The first copy takes the whole ring;
  * - the og_pb_diag counters logged to OPENGATE.LOG as soon as they change;
@@ -1741,7 +1741,7 @@ static void og_pb_diag_task(void * unused)
 
 /* ------------------------------------------------------------------------
  * property handlers: only set flags; a removal on a setting change finishes before Canon
- * starts the new movie mode (DESIGN.md 3.3): at once outside the movie LV, with the sensor
+ * starts the new movie mode: at once outside the movie LV, with the sensor
  * off (LV conductor suspended) while the movie LV runs with the patches
  * ------------------------------------------------------------------------ */
 
@@ -1779,8 +1779,8 @@ static void og_handle_lost_locked(void)
     int waited = get_ms_clock() - og_lost_since;
     /* no hold: a Q-menu change (4K 25p -> 50p) switches the capture mode over the running LV
      * 30 ms after the posting, without a stop; held, the patches were still in and the camera
-     * froze (clean-qmenu). At once, in the handler, as before 34496ac10 (run 57: removed before
-     * Canon's restart, twice) */
+     * froze. At once, in the handler, as before 34496ac10 (camera: removed before Canon's
+     * restart, twice) */
     og_removed_how = og_lv_stopping ? "at PROP_LV_ACTION stop"
                    : og_movie_lv_running() ? "LV stop not seen, removed under the LV"
                    : og_lv_suspended() ? "LV suspended (sensor off)" : "LV not running";
@@ -1979,14 +1979,14 @@ PROP_HANDLER(PROP_MOVIE_CONTROL_PARAM)
          * already stopped (Canon's MENU opened from the movie LV or during REC): the patches
          * go now, with the sensor off. Decided 500 ms later the LV has restarted with the new
          * codec and the removal would be held, then made under the running LV: that froze the
-         * camera (clean-run1, 2026-11-24).
+         * camera.
          * A switch to photo mode posts the photo LV setting, often with the sensor already
          * off: that one is left to the worker (og_decide_posting keeps it apart). The bytes
          * alone don't tell it: Canon Log OFF in the MENU posts the very same bytes (the photo
-         * LV setting has no Log), and keeping it froze the camera (2026-11-29); the capture
+         * LV setting has no Log), and keeping it froze the camera; the capture
          * mode is still 0x1B in both. PROP_LV_ACTION does: the MENU stops the LV first
          * (LV_ACTION 1 before the posting), a switch to photo mode posts with LV_ACTION
-         * still 0 (every case in the camera logs of 2026-11-24 and 2026-11-29) */
+         * still 0 (every case in the camera logs) */
         else if (og_removal_needed() && !og_movie_lv_running() && og_pend_path == OG_PATH_MOVIE
                  && og_mcp_raw_ok && m.fps100 == og_mcp.fps100 && og_mcp_other(b, 0, 0)
                  && !(og_lv_action == 0 && og_photo_raw_ok
@@ -2011,7 +2011,7 @@ PROP_HANDLER(PROP_MOVIE_CROP_MODE)
 /* HDMI connected / disconnected (Canon's connection status, posted at the hot-plug): only
  * noted. Open gate works over HDMI (3:2 and 4:3 seen on a capture card, LV on HDMI from the
  * boot and plugged in under the running LV), and removing the patches here, under the running
- * movie LV, froze the whole camera at every plug-in (2026-12-03, Canon's hot-plug callback
+ * movie LV, froze the whole camera at every plug-in (Canon's hot-plug callback
  * E0169691 called over PTP, open gate 3:2 and 4:3) */
 PROP_HANDLER(PROP_HDMI_CHANGE)
 {
@@ -2147,7 +2147,7 @@ static void og_save_setting(int col)
 
 /* learn the setting from Canon's own (unpatched) movie LV. A sample counts only when the
  * same result is seen OG_STABLE times in a row: while the movie LV starts or stops Canon
- * shows capture mode 0 and stale slots (log of the first clean-module test) */
+ * shows capture mode 0 and stale slots (seen in the camera log) */
 #define OG_STABLE 5
 static void og_observe_setting(void)
 {
@@ -2499,7 +2499,7 @@ static void og_step(void)
     }
     /* the mode dial on photo: the patches go (kept setting). Leaving them in through the photo
      * LV froze the camera at the way back: Canon's direct mode change (Mc) into slot 9 with the
-     * patches in (12-05, 3:2 and 4:3, v0.2.11 and v0.2.13 alike; research/opengate/MC-ENTRY.md).
+     * patches in (3:2 and 4:3, v0.2.11 and v0.2.13 alike).
      * The removal follows at Canon's LV stop (PROP_LV_ACTION) or right here */
     if (og_removal_needed() && !RECORDING && !is_movie_mode() && !og_lost_pending)
     {
@@ -2639,7 +2639,7 @@ static void og_step(void)
 
 /* the defect list copy (og_dfmk_build), allocated soon after boot: each LCD <-> EVF switch
  * makes Canon reallocate display memory elsewhere in the AllocateMemory pool, and after ~15
- * of them its largest free region was ~100 K of 4.3 MB free (camera, 2026-12-03), so a copy
+ * of them its largest free region was ~100 K of 4.3 MB free (camera), so a copy
  * allocated at the first apply then failed (Canon's list kept). Same size rule as the build;
  * the build still allocates itself if this did not happen */
 static void og_dfmk_reserve(void)
@@ -2784,7 +2784,7 @@ static unsigned int og_init(void)
 static unsigned int og_deinit(void)
 {
     /* called at power off: touch nothing. Removing the patches there ran inside the
-     * running movie LV while Canon shut down and hung the power off (run 53). Every
+     * running movie LV while Canon shut down and hung the power off. Every
      * change is in RAM and is rebuilt stock at the next boot. Otherwise remove only at
      * a safe point. */
     if (ml_shutdown_requested) return 0;

@@ -1,6 +1,6 @@
 /** \file
  * fps24 for the R6 1.9.0: true 24.00p in 4K UHD through Canon's own "24.00p" setting
- * (research/opengate/fps24/FPS24.md 3.1 and 7).
+ * (docs/r6/VIDEO-UNLOCKS.md).
  *
  * Canon's "24.00p" row in Movie rec. quality, hidden in this firmware, is shown again; SET
  * toggles Disable / Enable and Canon stores the choice in its backed-up camera setting.
@@ -13,7 +13,7 @@
  * the GUI's record drive request still asked for 23.98p (P6 fixes it, in only while 24.00p
  * is live), and the colour modules found no parameters for fps index 9 (P7: as 23.98p).
  *
- * Apply (FPS24.md 7.3): check every stock word and the timing table pointer, fill the 8
+ * Apply: check every stock word and the timing table pointer, fill the 8
  * timing cells of column 9 (RAM, only if still 0), then the 5 ROM patches in one
  * apply_patches() call (all or nothing; it checks the stock bytes again).
  * Remove: the builder patch first; the row stays until Canon's movie parameters are no
@@ -316,9 +316,9 @@ static void f24_remove(int from, int to)
 
 /* ------------------------------------------------------------------------
  * debug log (menu "Debug log", off by default): while 24.00p is live, Canon's own
- * DryosDebugMsg RAM ring (S = *0x52A8, "KUWA" handles at S+0x10/0x14/0x18; PLAYER-2736.md
- * 9) goes to ML/LOGS/F24DM0.BIN / F24DM1.BIN alternately every 2 s, in the OGDM format
- * that player/dmring.py decodes. Camera: REC at 24.00p leaves Canon "BUSY" for good with
+ * DryosDebugMsg RAM ring (S = *0x52A8, "KUWA" handles at S+0x10/0x14/0x18) goes to
+ * ML/LOGS/F24DM0.BIN / F24DM1.BIN alternately every 2 s, in the OGDM format (as the
+ * opengate module's ring dump). Camera: REC at 24.00p leaves Canon "BUSY" for good with
  * the camera alive, so the ring shows what the record start waits for. No patch.
  * ------------------------------------------------------------------------ */
 
