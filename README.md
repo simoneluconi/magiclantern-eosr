@@ -68,7 +68,7 @@ the clips play back on the camera with the whole picture.
 
 Zebras, focus peaking, the histogram, the intervalometer, the bulb timer and silent shooting
 (Canon's electronic shutter) are left to Canon, which already does them well. Not available yet:
-RAW / MLV video, dual ISO, and Lua scripts that change camera settings.
+RAW / MLV video ([research notes](docs/r6/RAW.md)), dual ISO, and Lua scripts that change camera settings.
 
 ## Getting started
 
