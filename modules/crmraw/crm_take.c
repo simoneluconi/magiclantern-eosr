@@ -370,7 +370,7 @@ static void writer_task(void *unused)
             __atomic_store_n(&writer_done, 1, __ATOMIC_RELEASE);
             return;
         }
-    card_on = !(task_create("crmcard", crm_direct ? 0x1a : 0x1f, 0x2000, card_task, 0) & 1u);
+    card_on = !(crm_task_start(CRM_TASK_CARD, "crmcard", crm_direct ? 0x1a : 0x1f, card_task) & 1u);
     for (;;)
     {
         if (card_on && __atomic_load_n(&writer_error, __ATOMIC_ACQUIRE)) break;
@@ -878,7 +878,7 @@ static const char *start(void)
         bounce = fio_malloc(BOUNCE_BYTES);
         if (!bounce) return "write buffer allocation failed";
     }
-    if (task_create("crmwrite", crm_direct ? 0x1a : 0x1f, 0x2000, writer_task, 0) & 1u) return "writer task failed";
+    if (crm_task_start(CRM_TASK_WRITER, "crmwrite", crm_direct ? 0x1a : 0x1f, writer_task) & 1u) return "writer task failed";
     writer_started = 1;
     return 0;
 }

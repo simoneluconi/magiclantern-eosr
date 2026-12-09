@@ -149,5 +149,10 @@ char crm_find_target(char *boot);   /* the other card, without AUTOEXEC.BIN */
 uint32_t crm_take_names(char drive, char data[32], char log[32]);
 void crm_note(const char *fmt, ...);   /* ML/LOGS/CRMRAW.LOG on the ML card */
 void crm_notice(int ms, const char *fmt, ...);
+/* the take's tasks run on stacks of this module (DryOS system memory has no room for them);
+ * a start returns what task_create returns (odd: not started) */
+enum { CRM_TASK_TAKE, CRM_TASK_WRITER, CRM_TASK_CARD, CRM_TASKS };
+uint32_t crm_task_start(int which, const char *name, uint32_t prio, void (*entry)(void *));
+int crm_tasks_ended(void);          /* 1 when no task of the last take is left */
 
 #endif

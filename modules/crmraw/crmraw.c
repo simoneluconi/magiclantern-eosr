@@ -33,7 +33,31 @@ int crm_dcim;
 #define Q_GUARD_MS          1500u   /* a start just after Q is refused (Q opened the Quick menu) */
 #define TAKE_PRIO_5994      0x14    /* 59.94p needs the take task above Canon's display tasks */
 #define TAKE_PRIO           0x19
-#define TAKE_STACK          0x4000
+
+/* ---- task stacks ----
+ * In movie LV DryOS system memory has about 32 KiB free in pieces (largest block 0x4008 on
+ * R6 1.9.0), not enough for these three stacks: they are the module's own, and a stack is used
+ * again only once the task that ran on it has ended (e.g. a card task still stuck in a write). */
+static uint64_t take_stack[0x4000 / 8], writer_stack[0x2000 / 8], card_stack[0x2000 / 8];
+static struct { uint64_t *stack; uint32_t size; uint32_t task; } crm_tasks[CRM_TASKS] = {
+    [CRM_TASK_TAKE]   = { take_stack,   sizeof(take_stack),   1 },   /* 1: odd, no task yet */
+    [CRM_TASK_WRITER] = { writer_stack, sizeof(writer_stack), 1 },
+    [CRM_TASK_CARD]   = { card_stack,   sizeof(card_stack),   1 },
+};
+
+uint32_t crm_task_start(int which, const char *name, uint32_t prio, void (*entry)(void *))
+{
+    if ((unsigned)which >= CRM_TASKS || !task_ended(crm_tasks[which].task)) return 1;
+    uint32_t t = task_create_with_stack(name, prio, crm_tasks[which].stack, crm_tasks[which].size, (void *)entry, 0);
+    crm_tasks[which].task = t;
+    return t;
+}
+
+int crm_tasks_ended(void)
+{
+    for (int i = 0; i < CRM_TASKS; i++) if (!task_ended(crm_tasks[i].task)) return 0;
+    return 1;
+}
 
 /* ---- notes and notices ---- */
 void crm_notice(int ms, const char *fmt, ...)
@@ -152,13 +176,14 @@ static int start_take(void)
     if (crm_rd(CRM_GUI_MODE) != 0) { crm_notice(2000, "Close Canon's menu to record RAW"); return 0; }
     if (q_ms && crm_ms() - q_ms < Q_GUARD_MS) { crm_notice(2000, "RAW not started (Q pressed)"); return 0; }
     if (other_modules_on()) { crm_notice(3000, "RAW: turn off Open gate and 24.00p first"); return 0; }
+    if (!crm_tasks_ended()) { crm_notice(3000, "RAW: the last take is still ending"); return 0; }
     crm_geom = &crm_sizes[(uint32_t)crm_size < CRM_SIZES ? (uint32_t)crm_size : CRM_SIZE_DEFAULT];
     crm_sound_on = crm_sound_cfg;
     crm_dcim = crm_location;
     __atomic_store_n(&crm_stop_request, 0, __ATOMIC_RELEASE);
     __atomic_store_n(&crm_busy, 1, __ATOMIC_RELEASE);
     int prio = crm_rd(CRM_RATE_COLUMN) == 0u ? TAKE_PRIO_5994 : TAKE_PRIO;
-    if (task_create("crmraw", prio, TAKE_STACK, crm_take_task, 0) & 1u)
+    if (crm_task_start(CRM_TASK_TAKE, "crmraw", prio, crm_take_task) & 1u)
     {
         __atomic_store_n(&crm_busy, 0, __ATOMIC_RELEASE);
         crm_notice(3000, "RAW: task failed");
