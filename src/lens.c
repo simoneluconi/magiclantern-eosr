@@ -2087,6 +2087,14 @@ PROP_HANDLER( PROP_LENS_DYNAMIC_DATA )
     // This can be used to fake PROP_AF_MODE. Works only on lenses with physical AF/MF switch.
     //af_mode = (_dynamic->st2 & 0x80) ? AF_MODE_MANUAL_FOCUS : AF_MODE_ONE_SHOT; // true -> MF, false -> AF
 
+#ifdef CONFIG_EXPO_CODE768
+    // AVO / AVMAX are Code768 here (0xDF00: no value): ML's raw codes fit in lens_info
+    if (_dynamic->AVO != (int16_t)0xDF00 && _dynamic->AVMAX != (int16_t)0xDF00 && _dynamic->AVMAX >= _dynamic->AVO)
+    {
+        lens_info.raw_aperture_min = COERCE(CODE768_TO_RAW_AV(_dynamic->AVO), 8, 255);
+        lens_info.raw_aperture_max = COERCE(CODE768_TO_RAW_AV(_dynamic->AVMAX), 8, 255);
+    }
+#endif
     /*
     // Disabled for now. Requires lens_info rewrite due to storage size change
     lens_info.raw_aperture_min = _dynamic->AVO;

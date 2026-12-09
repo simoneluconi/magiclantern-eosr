@@ -156,7 +156,7 @@ static uint8_t cfg[CRM_CFG_BYTES];
 static void one(const char *what, uint32_t n, const uint32_t *sizes, const uint32_t *snd, uint32_t w, uint32_t h,
                 uint32_t period, uint32_t iso, const char *date, uint64_t extra, int expect)
 {
-    struct crm_movie mv = { w, h, cfg, { 0, 0, 0 }, 0xE1234567u, iso, date, 0 };
+    struct crm_movie mv = { w, h, cfg, { 0, 0, 0 }, 0xE1234567u, iso, date, 0, 0 };
     CHECK(crm_rate_for_period(period, &mv.rate));
     uint64_t end = CRM_REGION;
     for (uint32_t i = 0; i < n; i++) end += crm_region_bytes(sizes[i], snd ? snd[i] : 0u);
@@ -207,7 +207,7 @@ int main(void)
     one("one frame too many", fit + 1, sizes, 0, 4352, 2448, 40000u, 100u, 0, 0, 0);
     /* refusals: a file shorter than its frames, sound out of range */
     {
-        struct crm_movie mv = { 4352, 2448, cfg, { 25000u, 1000u, 25u }, 0, 0, 0, 0 };
+        struct crm_movie mv = { 4352, 2448, cfg, { 25000u, 1000u, 25u }, 0, 0, 0, 0, 0 };
         CHECK(!crm_header(ours, 3, sizes, 0, &mv, CRM_REGION + 3ull * crm_frame_bytes(sizes[0]) - 1));
         snd[0] = CRM_SND_MAX_PER_FRAME + 1u;
         CHECK(!crm_header(ours, 1, sizes, snd, &mv, 1ull << 40));

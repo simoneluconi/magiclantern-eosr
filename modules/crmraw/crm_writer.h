@@ -81,6 +81,20 @@ static int crm_rate_for_period(uint32_t period_us, struct crm_rate *r)
     return 0;
 }
 
+/* Exposure and lens of the take, for the Exif (CMT2) and makernote (CMT3) tags the template
+ * already has; a field at 0 leaves the template's value. */
+struct crm_shot
+{
+    uint32_t exp_num, exp_den;      /* exposure time in seconds, as Canon shows it (1/60) */
+    int32_t tv8, av8;               /* APEX Tv and Av in 1/8 EV (ML's raw - 56, raw - 8); av8 0 = unknown */
+    uint32_t fnumber10;             /* f-number x 10 */
+    uint32_t av_open8, av_close8;   /* the lens's widest and closest Av in 1/8 EV; 0 = unknown */
+    uint32_t fopen10;               /* the widest f-number x 10 */
+    uint32_t focal, focal_min, focal_max;   /* mm */
+    uint32_t lens_type;             /* Canon's lens id (makernote LensType) */
+    const char *lens;               /* lens name */
+};
+
 /* What the header describes besides the frame tables. */
 struct crm_movie
 {
@@ -91,7 +105,186 @@ struct crm_movie
     uint32_t iso;                   /* 0 = unknown: the template's value stays */
     const char *date19;             /* "YYYY:MM:DD HH:MM:SS" or NULL */
     uint32_t cluster_bytes;         /* the card's cluster size, 0 = unknown */
+    const struct crm_shot *shot;    /* NULL: the template's exposure and lens stay */
 };
+
+/* bytes of one value of a TIFF type (0: unknown type) */
+static uint32_t crm_tiff_size(uint32_t type)
+{
+    static const uint8_t s[14] = { 0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4 };
+    return type < 14u ? s[type] : 0u;
+}
+
+/* The value of a tag of the first IFD of a little-endian TIFF at t (len bytes), when it has the
+ * type and at least count values, all inside the TIFF; else NULL. */
+static uint8_t *crm_tiff_tag(uint8_t *t, uint32_t len, uint32_t tag, uint32_t type, uint32_t count)
+{
+    if (len < 8u || memcmp(t, "II*\0", 4)) return 0;
+    const uint32_t ifd = crm_rd_le32(t + 4);
+    if (ifd > len - 2u) return 0;
+    const uint32_t n = t[ifd] | (uint32_t)t[ifd + 1] << 8;
+    if (n > (len - ifd - 2u) / 12u) return 0;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        uint8_t *e = t + ifd + 2u + 12u * i;
+        if ((e[0] | (uint32_t)e[1] << 8) != tag) continue;
+        const uint32_t ty = e[2] | (uint32_t)e[3] << 8, cnt = crm_rd_le32(e + 4), bytes = crm_tiff_size(ty) * cnt;
+        if (ty != type || cnt < count || !crm_tiff_size(ty) || cnt > 0x100000u) return 0;
+        if (bytes <= 4u) return e + 8;
+        const uint32_t at = crm_rd_le32(e + 8);
+        return at <= len && bytes <= len - at ? t + at : 0;
+    }
+    return 0;
+}
+
+/* the TIFF in the box named type (CMT2, CMT3) inside the moov's first uuid; NULL if none */
+static uint8_t *crm_cmt_tiff(uint8_t *out, uint32_t o, const char *type, uint32_t *len)
+{
+    const uint32_t u = CRM_MOOV_AT + 8u;
+    if (u + 24u > o || memcmp(out + u + 4, "uuid", 4)) return 0;
+    const uint32_t end = u + crm_rd_be32(out + u);
+    if (end > o) return 0;
+    for (uint32_t c = u + 24u; c + 8u <= end && crm_rd_be32(out + c) >= 8u; c += crm_rd_be32(out + c))
+        if (!memcmp(out + c + 4, type, 4) && c + crm_rd_be32(out + c) <= end) { *len = crm_rd_be32(out + c) - 8u; return out + c + 8; }
+    return 0;
+}
+
+static void crm_le_rat(uint8_t *p, uint32_t num, uint32_t den) { crm_le32(p, num); crm_le32(p + 4, den); }
+
+/* an ASCII value: the text, cut to fit, then NULs */
+static void crm_tiff_text(uint8_t *p, uint32_t count, const char *s)
+{
+    uint32_t i = 0;
+    for (; s && s[i] && i + 1u < count; i++) p[i] = (uint8_t)s[i];
+    for (; i < count; i++) p[i] = 0;
+}
+
+/* the count of an ASCII tag (its value was found by crm_tiff_tag) */
+static uint32_t crm_tiff_count(uint8_t *t, uint32_t tag)
+{
+    const uint32_t ifd = crm_rd_le32(t + 4), n = t[ifd] | (uint32_t)t[ifd + 1] << 8;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        const uint8_t *e = t + ifd + 2u + 12u * i;
+        if ((e[0] | (uint32_t)e[1] << 8) == tag) return crm_rd_le32(e + 4);
+    }
+    return 0;
+}
+
+/* An ASCII tag of the TIFF in the box named type (CMT2, CMT3) of the moov's first uuid set to
+ * s. In place when it fits; else the text goes to the end of the TIFF (the box, the uuid and the
+ * moov grow, the header after them moves on: nothing in the header points into it). Returns the
+ * bytes the header grew by; o is the header's end. */
+static uint32_t crm_set_text(uint8_t *out, uint32_t o, const char *type, uint32_t tag, const char *s)
+{
+    const uint32_t u = CRM_MOOV_AT + 8u;
+    uint32_t len;
+    uint8_t *t = crm_cmt_tiff(out, o, type, &len), *p;
+    if (!t || !s || !(p = crm_tiff_tag(t, len, tag, 2, 1))) return 0;
+    const uint32_t count = crm_tiff_count(t, tag), need = (uint32_t)strlen(s) + 1u;
+    if (need <= count || need > 255u) { crm_tiff_text(p, count, s); return 0; }
+    /* TIFF values start on a word boundary */
+    const uint32_t pad = len & 1u, add = pad + ((need + 1u) & ~1u), c = (uint32_t)(t - out) - 8u, end = c + 8u + len;
+    if (CRM_REGION - 16u - o < add + 1024u) { crm_tiff_text(p, count, s); return 0; }
+    memset(p, 0, count > 4u ? count : 0u);      /* the old text: unused */
+    const uint32_t ifd = crm_rd_le32(t + 4), n = t[ifd] | (uint32_t)t[ifd + 1] << 8;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        uint8_t *e = t + ifd + 2u + 12u * i;
+        if ((e[0] | (uint32_t)e[1] << 8) != tag) continue;
+        crm_le32(e + 4, need);
+        crm_le32(e + 8, len + pad);
+        break;
+    }
+    memmove(out + end + add, out + end, o - end);
+    memset(out + end, 0, add);
+    memcpy(out + end + pad, s, need);
+    crm_be32(out + c, crm_rd_be32(out + c) + add);
+    crm_be32(out + u, crm_rd_be32(out + u) + add);
+    crm_be32(out + CRM_MOOV_AT, crm_rd_be32(out + CRM_MOOV_AT) + add);
+    return add;
+}
+
+/* Exposure and lens into a Canon makernote TIFF (t, len bytes), in place; a lens name longer
+ * than the field is cut. Canon codes exposure in 1/32 EV (ShotInfo), ML in 1/8 EV: x 4. */
+static void crm_shot_makernote(uint8_t *t, uint32_t len, const struct crm_shot *s)
+{
+    uint8_t *p;
+    if (s->lens && (p = crm_tiff_tag(t, len, 0x0095, 2, 1))) crm_tiff_text(p, crm_tiff_count(t, 0x0095), s->lens);
+    if ((p = crm_tiff_tag(t, len, 0x0001, 3, 28)))      /* CameraSettings */
+    {
+        if (s->lens_type) crm_le16(p + 2 * 22, s->lens_type);
+        if (s->focal_min && s->focal_max) { crm_le16(p + 2 * 23, s->focal_max); crm_le16(p + 2 * 24, s->focal_min); crm_le16(p + 2 * 25, 1); }
+        if (s->av_open8 && s->av_close8) { crm_le16(p + 2 * 26, s->av_open8 * 4); crm_le16(p + 2 * 27, s->av_close8 * 4); }
+    }
+    if (s->focal && (p = crm_tiff_tag(t, len, 0x0002, 3, 2))) crm_le16(p + 2, s->focal);   /* FocalLength */
+    if ((p = crm_tiff_tag(t, len, 0x0004, 3, 23)))      /* ShotInfo */
+    {
+        if (s->av8) { crm_le16(p + 2 * 4, (uint32_t)(s->av8 * 4)); crm_le16(p + 2 * 21, (uint32_t)(s->av8 * 4)); }
+        if (s->exp_den) { crm_le16(p + 2 * 5, (uint32_t)(s->tv8 * 4)); crm_le16(p + 2 * 22, (uint32_t)(s->tv8 * 4)); }
+    }
+    if ((p = crm_tiff_tag(t, len, 0x0093, 3, 62))) crm_le16(p + 2 * 61, 0);   /* FileInfo RFLensType: not the template's RF lens */
+}
+
+/* Exposure and lens into the template's Exif (CMT2) and Canon makernote (CMT3) tags. Canon's
+ * makernote codes exposure in 1/32 EV (ShotInfo), ML in 1/8 EV: x 4. Returns the bytes the
+ * header grew by (a lens name longer than the template's field). */
+static uint32_t crm_set_shot(uint8_t *out, uint32_t o, const struct crm_shot *s)
+{
+    uint32_t len, grew = 0;
+    uint8_t *t, *p;
+    if (s->lens)
+    {
+        grew += crm_set_text(out, o + grew, "CMT2", 0xA434, s->lens);
+        grew += crm_set_text(out, o + grew, "CMT3", 0x0095, s->lens);
+    }
+    o += grew;
+    if ((t = crm_cmt_tiff(out, o, "CMT2", &len)))
+    {
+        if (s->exp_num && s->exp_den && (p = crm_tiff_tag(t, len, 0x829A, 5, 1))) crm_le_rat(p, s->exp_num, s->exp_den);
+        if (s->fnumber10 && (p = crm_tiff_tag(t, len, 0x829D, 5, 1))) crm_le_rat(p, s->fnumber10, 10);
+        if (s->exp_den && (p = crm_tiff_tag(t, len, 0x9201, 10, 1))) crm_le_rat(p, (uint32_t)s->tv8, 8);
+        if (s->av8 && (p = crm_tiff_tag(t, len, 0x9202, 5, 1))) crm_le_rat(p, (uint32_t)s->av8, 8);
+        if (s->focal && (p = crm_tiff_tag(t, len, 0x920A, 5, 1))) crm_le_rat(p, s->focal, 1);
+        if (s->focal_min && s->focal_max && (p = crm_tiff_tag(t, len, 0xA432, 5, 4)))
+        {
+            crm_le_rat(p, s->focal_min, 1); crm_le_rat(p + 8, s->focal_max, 1);
+            /* the widest f-number at both ends (ML knows one, at the zoom of the take); 0/0 unknown */
+            crm_le_rat(p + 16, s->fopen10, s->fopen10 ? 10u : 0u); crm_le_rat(p + 24, s->fopen10, s->fopen10 ? 10u : 0u);
+        }
+    }
+    if ((t = crm_cmt_tiff(out, o, "CMT3", &len))) crm_shot_makernote(t, len, s);
+    return grew;
+}
+
+/* The take's exposure and lens into the per-frame CTMD record (bytes long, the template's
+ * layout): records of {u32 size, u16 type, 6 bytes, data}; type 4 the focal length (u16 / u16),
+ * type 5 FNumber and ExposureTime (u16 / u16 each, then the ISO), types 7 to 9 blocks of
+ * {u32 size, u32 tag, TIFF}, the 0x927C ones Canon makernotes (exiftool's Canon CTMD). */
+static void crm_ctmd_shot(uint8_t *c, uint32_t bytes, const struct crm_shot *s)
+{
+    for (uint32_t o = 0; o + 12u <= bytes; )
+    {
+        const uint32_t sz = crm_rd_le32(c + o), type = c[o + 4] | (uint32_t)c[o + 5] << 8;
+        if (sz < 12u || sz > bytes - o) return;
+        uint8_t *d = c + o + 12u;
+        if (type == 4u && sz >= 16u && s->focal) { crm_le16(d, s->focal); crm_le16(d + 2, 1); }
+        if (type == 5u && sz >= 20u)
+        {
+            if (s->fnumber10) { crm_le16(d, s->fnumber10); crm_le16(d + 2, 10); }
+            if (s->exp_num && s->exp_den && s->exp_num < 0x10000u && s->exp_den < 0x10000u) { crm_le16(d + 4, s->exp_num); crm_le16(d + 6, s->exp_den); }
+        }
+        if (type >= 7u && type <= 9u)
+            for (uint32_t b = 0; b + 16u <= sz - 12u; )
+            {
+                const uint32_t bs = crm_rd_le32(d + b);
+                if (bs < 8u || bs > sz - 12u - b) break;
+                if (crm_rd_le32(d + b + 4) == 0x927Cu) crm_shot_makernote(d + b + 8, bs - 8u, s);
+                b += bs;
+            }
+        o += sz;
+    }
+}
 
 #ifndef CRM_NO_PLAYBACK_BOXES
 #include "crm_preview.h"
@@ -137,13 +330,6 @@ static void crm_movie_desc(uint8_t d[CRM_MDE_BYTES], const struct crm_movie *mv,
     crm_le32(d + 0x9C, 0xFFFFFFFFu);
     if (file_bytes >= 0x100000000ull) { crm_le32(d + 0xA0, (uint32_t)file_bytes); crm_le32(d + 0xA4, (uint32_t)(file_bytes >> 32)); }
     crm_le32(d + 0xB8, mv->cluster_bytes);
-}
-
-/* bytes of one value of a TIFF type (0: unknown type) */
-static uint32_t crm_tiff_size(uint32_t type)
-{
-    static const uint8_t s[14] = { 0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4 };
-    return type < 14u ? s[type] : 0u;
 }
 
 /* inserts tag 0x0034 into the CMT3 makernote box at c (header of 8 bytes, then a little-endian
@@ -331,6 +517,8 @@ static __attribute__((noinline)) int crm_header(uint8_t *out, uint32_t n, const 
 
     /* the makernote model id (see CRM_CMT3_MODEL_ID) */
     crm_le32(out + crm_moved(CRM_CMT3_MODEL_AT, cnt), CRM_CMT3_MODEL_ID);
+    /* the take's exposure and lens */
+    if (mv->shot) o += crm_set_shot(out, o, mv->shot);
 
 #ifndef CRM_NO_PLAYBACK_BOXES
     /* CNOP {CNMI: model id} at the end of the moov's Canon uuid (85c0b687, where CNCV and THMB

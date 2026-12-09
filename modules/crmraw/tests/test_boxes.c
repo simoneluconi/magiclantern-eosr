@@ -35,6 +35,20 @@ static const uint8_t *tiff_data(const uint8_t *t, const uint8_t *e, uint32_t *le
     return *len > 4 ? t + crm_rd_le32(e + 8) : e + 8;
 }
 
+/* SHORT arrays of CMT3 the writer fills from the shot: 1 for a patched index, 0 for one kept
+ * from the template, -1 for a tag it leaves alone */
+static int shot_patched(uint32_t tag, uint32_t i)
+{
+    switch (tag)
+    {
+    case 0x0001: return i >= 22 && i <= 27;                     /* CameraSettings: lens */
+    case 0x0002: return i == 1;                                 /* FocalLength */
+    case 0x0004: return i == 2 || i == 4 || i == 5 || i == 21 || i == 22;  /* ShotInfo */
+    case 0x0093: return i == 61;                                /* FileInfo RFLensType */
+    default: return -1;
+    }
+}
+
 /* CMT3 after the writer: entries sorted and in bounds, every template tag with the same data,
  * MovieDescEx with the file size */
 static void check_cmt3(const uint8_t *out, uint64_t file_bytes)
@@ -63,12 +77,15 @@ static void check_cmt3(const uint8_t *out, uint64_t file_bytes)
         if (!oe) continue;
         const uint8_t *td = tiff_data(tt, te, &a), *od = tiff_data(ot, oe, &b);
         if (le16(te) == 0x0010) continue;       /* the model id: written by the writer */
-        if (le16(te) == 0x0004 && a == b && a >= 6)  /* ShotInfo: the take's BaseISO at +4 */
-        {
-            CHECK(le16(od + 4) == (uint32_t)crm_base_iso(400));
-            CHECK(!memcmp(td, od, 4) && !memcmp(td + 6, od + 6, a - 6));
+        if (le16(te) == 0x0004 && a >= 6) CHECK(le16(od + 4) == (uint32_t)crm_base_iso(400));
+        if (a == b && le16(te + 2) == 3 && shot_patched(le16(te), 0) >= 0)
+        {   /* the shot's own values (and ShotInfo's BaseISO): the rest as in the template */
+            for (uint32_t k = 0; k < a / 2; k++)
+                if (!shot_patched(le16(te), k) && le16(td + 2 * k) != le16(od + 2 * k))
+                { printf("  tag 0x%04x [%u] differs from the template\n", le16(te), k); failures++; }
             continue;
         }
+        if (le16(te) == 0x0095) continue;       /* LensModel: the shot's */
         if (a != b || memcmp(td, od, a))
         {
             uint32_t k = 0;
@@ -102,7 +119,11 @@ static void one(uint32_t n, int sound)
         file_bytes += crm_region_bytes(sizes[i], snd[i]);
     }
     uint8_t *out = calloc(1, CRM_REGION);
-    struct crm_movie mv = { 4352, 2448, cfg, { 0, 0, 0 }, 3850000000u, 400, "2026:12:09 20:00:00", 131072u };
+    /* EF 24mm f/2.8 at f/4.5, 1/60 s: ML's raw 103 (Tv 47/8) and 43 (Av 35/8); f/2.8-f/22 */
+    /* with sound a name longer than the template's Exif LensModel: the text moves to the TIFF's end */
+    const char *lens = sound ? "24-70mm F2.8 DG OS HSM | Art 01 and some more text" : "EF24mm f/2.8 IS USM";
+    const struct crm_shot shot = { 1, 60, 47, 35, 45, 24, 71, 28, 24, 24, 24, 0x0094, lens };
+    struct crm_movie mv = { 4352, 2448, cfg, { 0, 0, 0 }, 3850000000u, 400, "2026:12:09 20:00:00", 131072u, &shot };
     CHECK(crm_rate_for_period(40000, &mv.rate));
     CHECK(crm_header(out, n, sizes, sound ? snd : 0, &mv, file_bytes));
 
@@ -154,6 +175,38 @@ static void one(uint32_t n, int sound)
 
     check_cmt3(out, file_bytes);
 
+    /* exposure and lens */
+    uint32_t len;
+    uint8_t *t = crm_cmt_tiff(out, CRM_REGION, "CMT2", &len), *q;
+    CHECK(t != 0);
+    if (t)
+    {
+        CHECK((q = crm_tiff_tag(t, len, 0x829A, 5, 1)) && crm_rd_le32(q) == 1 && crm_rd_le32(q + 4) == 60);
+        CHECK((q = crm_tiff_tag(t, len, 0x829D, 5, 1)) && crm_rd_le32(q) == 45 && crm_rd_le32(q + 4) == 10);
+        CHECK((q = crm_tiff_tag(t, len, 0x9201, 10, 1)) && crm_rd_le32(q) == 47 && crm_rd_le32(q + 4) == 8);
+        CHECK((q = crm_tiff_tag(t, len, 0x920A, 5, 1)) && crm_rd_le32(q) == 24 && crm_rd_le32(q + 4) == 1);
+        CHECK((q = crm_tiff_tag(t, len, 0xA432, 5, 4)) && crm_rd_le32(q + 8) == 24 && crm_rd_le32(q + 16) == 28 && crm_rd_le32(q + 20) == 10);
+        CHECK((q = crm_tiff_tag(t, len, 0xA434, 2, 1)) && !strcmp((const char *)q, lens) && !((q - t) & 1));
+        CHECK((q = crm_tiff_tag(t, len, 0x829A, 5, 1)) && crm_rd_le32(q) == 1);    /* the rest still in place */
+    }
+    t = crm_cmt_tiff(out, CRM_REGION, "CMT3", &len);
+    CHECK(t != 0);
+    if (t)
+    {
+        CHECK((q = crm_tiff_tag(t, len, 0x0095, 2, 1)) && !strcmp((const char *)q, lens));
+        CHECK((q = crm_tiff_tag(t, len, 0x0004, 3, 23)) && le16(q + 2 * 22) == 47 * 4 && le16(q + 2 * 21) == 35 * 4);
+        CHECK((q = crm_tiff_tag(t, len, 0x0001, 3, 28)) && le16(q + 2 * 22) == 0x0094 && le16(q + 2 * 23) == 24
+              && le16(q + 2 * 26) == 24 * 4 && le16(q + 2 * 27) == 71 * 4);
+        CHECK((q = crm_tiff_tag(t, len, 0x0093, 3, 62)) && le16(q + 2 * 61) == 0);
+        CHECK(crm_tiff_tag(t, len, 0x0010, 4, 1) && crm_rd_le32(crm_tiff_tag(t, len, 0x0010, 4, 1)) == CRM_MODEL_R5);
+    }
+    /* the header region for a look with exiftool: CRM_DUMP=path ./test_boxes */
+    if (n == 249 && getenv("CRM_DUMP"))
+    {
+        FILE *f = fopen(getenv("CRM_DUMP"), "wb");
+        if (f) { fwrite(out, 1, CRM_REGION, f); fclose(f); }
+    }
+
     /* XMP: the packet, after the 24-byte uuid header (CrmBody: offset + 24, size - 24) */
     CHECK(!memcmp(out + xmp + 24, "<?xpacket begin=", 16));
     CHECK(!memcmp(out + xmp + crm_rd_be32(out + xmp) - 19, "<?xpacket end='w'?>", 19));
@@ -161,8 +214,43 @@ static void one(uint32_t n, int sound)
     free(out); free(sizes); free(snd);
 }
 
+/* the per-frame CTMD: focal length, FNumber, ExposureTime and the makernotes' lens */
+static void ctmd_shot(void)
+{
+    static uint8_t c[CRM_CTMD_BYTES];
+    memcpy(c, crm_ctmd, sizeof(c));
+    const struct crm_shot shot = { 1, 60, 48, 35, 45, 24, 72, 28, 24, 24, 70, 0x0470, "24-70mm F2.8 DG OS HSM | Art 01" };
+    crm_ctmd_shot(c, sizeof(c), &shot);
+    int focal = 0, expo = 0, notes = 0;
+    for (uint32_t o = 0; o + 12u <= sizeof(c); o += crm_rd_le32(c + o))
+    {
+        const uint32_t sz = crm_rd_le32(c + o), type = le16(c + o + 4);
+        if (sz < 12u) break;
+        const uint8_t *d = c + o + 12;
+        if (type == 4) { focal = 1; CHECK(le16(d) == 24 && le16(d + 2) == 1); }
+        if (type == 5) { expo = 1; CHECK(le16(d) == 45 && le16(d + 2) == 10 && le16(d + 4) == 1 && le16(d + 6) == 60); }
+        if (type >= 7 && type <= 9)
+            for (uint32_t b = 0; b + 16u <= sz - 12u && crm_rd_le32(d + b) >= 8u; b += crm_rd_le32(d + b))
+            {
+                if (crm_rd_le32(d + b + 4) != 0x927Cu) continue;
+                uint8_t *t = (uint8_t *)d + b + 8, *q;
+                const uint32_t len = crm_rd_le32(d + b) - 8u;
+                notes++;
+                if ((q = crm_tiff_tag(t, len, 0x0001, 3, 28))) CHECK(le16(q + 2 * 22) == 0x0470 && le16(q + 2 * 23) == 70);
+                if ((q = crm_tiff_tag(t, len, 0x0004, 3, 23))) CHECK(le16(q + 2 * 21) == 35 * 4 && le16(q + 2 * 22) == 48 * 4);
+                if ((q = crm_tiff_tag(t, len, 0x0093, 3, 62))) CHECK(le16(q + 2 * 61) == 0);
+                if ((q = crm_tiff_tag(t, len, 0x0095, 2, 1))) CHECK(!strcmp((const char *)q, shot.lens));
+            }
+    }
+    CHECK(focal && expo && notes == 3);
+    /* the ISO and the time CRM_CTMD_EXPO_AT and CRM_CTMD_TIME_AT point at stay where they were */
+    CHECK(!memcmp(c + CRM_CTMD_EXPO_AT + 8, crm_ctmd + CRM_CTMD_EXPO_AT + 8, 4));
+    CHECK(!memcmp(c, crm_ctmd, 56) && le16(c + CRM_CTMD_BASEISO_AT) == le16(crm_ctmd + CRM_CTMD_BASEISO_AT));
+}
+
 int main(void)
 {
+    ctmd_shot();
     one(1, 0);
     one(266, 0);
     one(249, 1);

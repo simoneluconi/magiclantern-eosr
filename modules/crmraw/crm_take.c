@@ -404,6 +404,8 @@ static void writer_task(void *unused)
 
 /* ---- record building ---- */
 static uint8_t ctmd[CRM_CTMD_BYTES];
+static struct crm_shot shot;        /* exposure and lens at the start of the take (shot_read) */
+static char shot_lens[32];
 static char date19[20];
 static uint32_t iso, qt_time, date_ok, year, month, day, sec_of_day;
 
@@ -425,6 +427,7 @@ static void meta_begin(void)
     iso = v >= 50 && v <= 409600 ? (uint32_t)v : 0u;
     /* bit 31 as in Canon's movie files (Resolve reads the ISO that way); BaseISO in the makernote */
     if (iso) { crm_le32(ctmd + CRM_CTMD_EXPO_AT + 8u, CRM_ISO_FLAG | iso); crm_le16(ctmd + CRM_CTMD_BASEISO_AT, (uint32_t)crm_base_iso(iso)); }
+    crm_ctmd_shot(ctmd, CRM_CTMD_BYTES, &shot);
     struct tm t;
     memset(&t, 0, sizeof(t));
     LoadCalendarFromRTC(&t);
@@ -877,10 +880,34 @@ static int self_test(void)
 
 static uint32_t run_start;
 
+/* exposure and lens at the start of the take, for the header and the CTMD */
+static void shot_read(void)
+{
+    memset(&shot, 0, sizeof(shot));
+    const int tv = lens_info.raw_shutter, av = lens_info.raw_aperture;
+    /* the time as Canon shows it (ML's table): 1/x from raw 70, else tenths of a second */
+    if (tv >= 70 && tv - 15 < SHUTTER_ARRAY_LEN && values_shutter[tv - 15]) { shot.exp_num = 1; shot.exp_den = values_shutter[tv - 15]; }
+    else if (tv >= 15 && tv < 70 && values_shutter[tv - 15]) { shot.exp_num = values_shutter[tv - 15]; shot.exp_den = 10; }
+    shot.tv8 = tv - 56;
+    if (av > 8 && lens_info.aperture) { shot.av8 = av - 8; shot.fnumber10 = lens_info.aperture; }
+    const int open = lens_info.raw_aperture_min, close = lens_info.raw_aperture_max;
+    if (open > 8 && close >= open)
+    {
+        shot.av_open8 = (uint32_t)(open - 8); shot.av_close8 = (uint32_t)(close - 8);
+        shot.fopen10 = values_aperture[raw2index_aperture(open)];
+    }
+    shot.focal = lens_info.focal_len;
+    shot.focal_min = lens_info.lens_focal_min; shot.focal_max = lens_info.lens_focal_max;
+    shot.lens_type = lens_info.lens_id;
+    snprintf(shot_lens, sizeof(shot_lens), "%s", lens_info.name);
+    shot.lens = shot_lens[0] ? shot_lens : 0;
+}
+
 static const char *start(void)
 {
     uint32_t win[12], sizes[5];
     struct crm_seg_bus ring;
+    shot_read();
     if (store_quarantine) return "store memory of an earlier take not returned";
     if (!crm_src_rom_ok()) return "native ROM entry signatures changed";
     if (!crm_src_reset(1)) return "source reset refused";
@@ -946,7 +973,7 @@ static void finalize(void)
     if (!n) return;
     struct card_info *card = get_card(target == 'B' ? CARD_B : CARD_A);
     uint32_t cluster = card && card->cluster_size > 0 ? (uint32_t)card->cluster_size : 0u;
-    struct crm_movie mv = { crm_geom->width, crm_geom->height, cfg, { 0, 0, 0 }, qt_time, iso, date_ok ? date19 : 0, cluster };
+    struct crm_movie mv = { crm_geom->width, crm_geom->height, cfg, { 0, 0, 0 }, qt_time, iso, date_ok ? date19 : 0, cluster, &shot };
     if (!crm_rate_for_period(crm_period_us, &mv.rate)) return;
     if (!crm_header((uint8_t *)STAGE_CPU, n, (const uint32_t *)SIZES_CPU, (const uint32_t *)SND_CPU, &mv, (uint64_t)CRM_REGION + w_file)) return;
     if (FIO_SeekSkipFile(data_file, 0, SEEK_SET) != 0) return;
@@ -992,6 +1019,12 @@ static int finish(const char *failed)
         n += ph_list(text + n, sizeof(text) - n, ph_last, 1);
         n += snprintf(text + n, sizeof(text) - n, "\ncard_write=%s\n", selftest == 1 ? "direct" : "through ML's buffer");
     }
+    /* what the header says about the exposure and the lens */
+    if (n > 0 && (uint32_t)n < sizeof(text) - 160u)
+        n += snprintf(text + n, sizeof(text) - n, "shot=%d/%d s f/%d.%d tv8=%d av8=%d av8_range=%d-%d %dmm (%d-%d) lens_id=0x%x lens=%s\n",
+            (int)shot.exp_num, (int)shot.exp_den, (int)shot.fnumber10 / 10, (int)shot.fnumber10 % 10, (int)shot.tv8, (int)shot.av8,
+            (int)shot.av_open8, (int)shot.av_close8, (int)shot.focal, (int)shot.focal_min, (int)shot.focal_max, (int)shot.lens_type,
+            shot.lens ? shot.lens : "none");
     int text_fits = n > 0 && (uint32_t)n < sizeof(text);
     if (log_file)
     {
