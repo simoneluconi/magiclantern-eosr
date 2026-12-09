@@ -9,7 +9,7 @@ Canon RAW (.CRM, lossy CRX) movies on the EOS R6 1.9.0, by Canon's encoder.
 - Sound: Canon's mic or jack, 48 kHz stereo.
 - File location: card root (RAW_nnnn.CRM) or DCIM/100CANON
   (MVI_nnnn.CRM). The .TXT log of each take is in the card root.
-- Not together with Open gate or 24.00p.
+- RAW + open gate and RAW + 24.00p are not supported yet.
 
 Based on the R6 RAW recorder by Lucian Paraian (GPL): capture,
 encoder and CRM writer are his work. His LibRaw decoder is not included.

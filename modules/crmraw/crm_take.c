@@ -1004,6 +1004,9 @@ void crm_take_task(void *unused)
     else if (power_size && power_size != crm_geom) refuse("Restart for new size", "Restart the camera\nto record at this frame size");
     else if (crm_low_res_50p()) refuse("Low res. ON", "50p: set Standby: Low res. OFF,\nshutter 1/50 or faster");
     else if (!crm_rom_ok()) refuse("Firmware differs", "RAW refused: Canon code differs\nfrom R6 1.9.0");
+    else if (!crm_src_callbacks_ok() || !crm_enc_callbacks_ok() || !CRM_THUMB(store_granted_cb) || !CRM_THUMB(store_returned_cb)
+             || !CRM_THUMB(snd_cb0) || !CRM_THUMB(snd_cb1) || !CRM_THUMB(snd_cb2) || !CRM_THUMB(snd_cb3))
+        refuse("Build error", "RAW refused: callbacks\nare not Thumb code");
     else if (!crm_probe_rate())
     {
         if (shooting_type == 4) refuse("Canon recording on", "RAW refused: Canon started its own recording");

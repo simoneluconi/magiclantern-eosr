@@ -511,6 +511,12 @@ static void handle_released(struct crm_ctx *c, uint32_t status)
     crm_mail_event(&c->mail, status ? CRM_EV_FAILURE : CRM_EV_RELEASE_ACK, c->mail.cookie);
 }
 
+int crm_enc_callbacks_ok(void)
+{
+    return CRM_THUMB(pool_granted) && CRM_THUMB(pool_returned) && CRM_THUMB(pool_add_in_task)
+        && CRM_THUMB(job_done) && CRM_THUMB(handle_released);
+}
+
 int crm_enc_wait(struct crm_ctx *c, uint32_t want, uint32_t ms)
 {
     uint32_t start = crm_ms();

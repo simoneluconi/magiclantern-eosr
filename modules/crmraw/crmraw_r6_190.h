@@ -26,6 +26,7 @@
 #define CRM_F_SND_STOP      0xE04FA058u     /* SetMovieStop(3) */
 #define CRM_F_SND_POS       0xE085C5CEu     /* GetRecAdr(): write position in the sound ring */
 #define CRM_F_IS_REC        0xE06B9312u     /* in-body IS: (1) recording, (0) stopped */
+#define CRM_F_RC_REPLY      0xE08CD2A8u     /* GuiUtil_RemoteMovieStartStop(handled): answers a remote movie request */
 
 struct crm_sig8 { uint32_t at; uint8_t b[8]; };
 static const struct crm_sig8 crm_sig8[] = {
@@ -51,6 +52,12 @@ static const struct crm_sig8 crm_sig8[] = {
     { 0xE07B2DE8u,       { 0x10, 0xb5, 0x91, 0xf5, 0x5e, 0xf0, 0xbd, 0xe8 } },
     { 0xE0143F0Cu,       { 0x2d, 0xe9, 0xf0, 0x4f, 0x4f, 0xf0, 0x00, 0x07 } },
 };
+/* checked before each remote reply (GUI task), not part of the take's checks */
+static const struct crm_sig8 crm_sig_rc_reply = { CRM_F_RC_REPLY, { 0x38, 0xb5, 0x04, 0x46, 0xce, 0xf6, 0xe0, 0xfc } };
+
+/* GUI events: a remote movie request (PTP / Bluetooth remote, gimbal), obj 1 = start, 0 = stop */
+#define CRM_EVENT_REMOTE        3
+#define CRM_REMOTE_MOVIE        0x35
 
 /* RAW source path code (DMA copy helpers, RAW engine callback), 4 little-endian words each */
 struct crm_sig16 { uint32_t at, w[4]; };

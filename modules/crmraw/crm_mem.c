@@ -114,17 +114,17 @@ int crm_rom_ok(void)
     return crm_words_ok(crm_rom_words, CRM_COUNT(crm_rom_words));
 }
 
-int crm_dma(uint32_t dlo, uint32_t dhi, uint32_t slo, uint32_t shi, uint32_t n)
+enum crm_dma_result crm_dma_run(uint32_t dlo, uint32_t dhi, uint32_t slo, uint32_t shi, uint32_t n)
 {
     struct crm_mmu m;
-    if (dhi < 1 || dhi > 5 || shi < 1 || shi > 5 || crm_tables(&m)) return 0;
+    if (dhi < 1 || dhi > 5 || shi < 1 || shi > 5 || crm_tables(&m)) return CRM_DMA_NOT_STARTED;
     int psr = crm_psr(&m);
-    if (psr < 0 || ((uint32_t)psr & ((1u << (dhi - 1)) | (1u << (shi - 1))))) return 0;
+    if (psr < 0 || ((uint32_t)psr & ((1u << (dhi - 1)) | (1u << (shi - 1))))) return CRM_DMA_NOT_STARTED;
     asm volatile("dsb sy" ::: "memory");
     typedef int (*dma_fn)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
     int r = ((dma_fn)(CRM_F_DMA | 1u))(dlo, dhi, slo, shi, n, 1, 2);
     asm volatile("dsb sy" ::: "memory");
-    return r == 0;
+    return r == 0 ? CRM_DMA_DONE : CRM_DMA_FAILED;
 }
 
 void crm_lease_get(uint32_t id, void *cbr, void *ctx)

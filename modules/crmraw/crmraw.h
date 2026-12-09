@@ -16,6 +16,8 @@
 #include "crm_job.h"
 
 #define CRM_COUNT(a) (sizeof(a) / sizeof((a)[0]))
+/* Canon calls back with blx: every function handed to it must be a Thumb address (bit 0) */
+#define CRM_THUMB(f) (((uintptr_t)(f) & 1u) != 0)
 #define CRM_WAIT_MS         15000u      /* longest wait for one of Canon's callbacks */
 
 static inline uint32_t crm_rd(uint32_t a) { return *(volatile uint32_t *)(uintptr_t)a; }
@@ -44,8 +46,14 @@ int crm_sig_ok(const struct crm_sig16 *s);
 int crm_words_ok(const uint32_t (*w)[2], uint32_t n);
 /* all functions and ROM data of the encoder and source paths */
 int crm_rom_ok(void);
-/* Canon's DMA copy between bus addresses; both banks awake before it. 1 = done. */
-int crm_dma(uint32_t dlo, uint32_t dhi, uint32_t slo, uint32_t shi, uint32_t n);
+/* Canon's DMA copy between bus addresses; both banks awake before it. NOT_STARTED: refused
+ * before Canon was called (nothing touched); FAILED: Canon's copy returned an error. */
+enum crm_dma_result { CRM_DMA_DONE, CRM_DMA_NOT_STARTED, CRM_DMA_FAILED };
+enum crm_dma_result crm_dma_run(uint32_t dlo, uint32_t dhi, uint32_t slo, uint32_t shi, uint32_t n);
+static inline int crm_dma(uint32_t dlo, uint32_t dhi, uint32_t slo, uint32_t shi, uint32_t n)
+{
+    return crm_dma_run(dlo, dhi, slo, shi, n) == CRM_DMA_DONE;
+}
 void crm_lease_get(uint32_t id, void *cbr, void *ctx);
 void crm_lease_put(uint32_t row, void *cbr, void *ctx);
 /* Canon's resource tables: wait, revoke and conflict lists, checked mapped and idle */
@@ -83,6 +91,7 @@ extern int crm_src_restart_now;
 extern const char *crm_src_refusal;         /* the last source check that refused */
 
 int crm_src_rom_ok(void);
+int crm_src_callbacks_ok(void);     /* lease and timer callbacks are Thumb addresses */
 int crm_src_reset(int new_take);
 const char *crm_src_grant(void);
 const char *crm_src_capture(void);
@@ -112,6 +121,7 @@ struct crm_ctx                      /* one job's callback context, in Canon's he
 struct crm_enc_state;
 extern uint32_t crm_enc_jobs;       /* jobs on slot 22 since power-on */
 const char *crm_enc_check(const struct crm_geom *g, uint32_t *manager);  /* idle and reusable */
+int crm_enc_callbacks_ok(void);     /* lease, hook and job callbacks are Thumb addresses */
 struct crm_ctx *crm_ctx_get(void);
 /* leases the output pool, posts the job; 0 when submitted, else why not (*clean = 0: Canon may
  * still own the job, restart required) */

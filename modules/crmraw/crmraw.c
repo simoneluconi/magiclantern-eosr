@@ -145,12 +145,13 @@ static int other_modules_on(void)
 }
 static int movie_standby(void) { return lv_movie_select == 2 && shooting_type == 3; }
 
-static void start_take(void)
+/* 1 if the take task was started */
+static int start_take(void)
 {
-    if (gui_menu_shown()) { crm_notice(2000, "Close the menu to record RAW"); return; }
-    if (crm_rd(CRM_GUI_MODE) != 0) { crm_notice(2000, "Close Canon's menu to record RAW"); return; }
-    if (q_ms && crm_ms() - q_ms < Q_GUARD_MS) { crm_notice(2000, "RAW not started (Q pressed)"); return; }
-    if (other_modules_on()) { crm_notice(3000, "RAW: turn off Open gate and 24.00p first"); return; }
+    if (gui_menu_shown()) { crm_notice(2000, "Close the menu to record RAW"); return 0; }
+    if (crm_rd(CRM_GUI_MODE) != 0) { crm_notice(2000, "Close Canon's menu to record RAW"); return 0; }
+    if (q_ms && crm_ms() - q_ms < Q_GUARD_MS) { crm_notice(2000, "RAW not started (Q pressed)"); return 0; }
+    if (other_modules_on()) { crm_notice(3000, "RAW: turn off Open gate and 24.00p first"); return 0; }
     crm_geom = &crm_sizes[(uint32_t)crm_size < CRM_SIZES ? (uint32_t)crm_size : CRM_SIZE_DEFAULT];
     crm_sound_on = crm_sound_cfg;
     crm_dcim = crm_location;
@@ -161,8 +162,13 @@ static void start_take(void)
     {
         __atomic_store_n(&crm_busy, 0, __ATOMIC_RELEASE);
         crm_notice(3000, "RAW: task failed");
+        return 0;
     }
+    return 1;
 }
+
+/* other modules (opengate, fps24) look this up weakly and stay off while a take is busy */
+int crmraw_busy(void) { return __atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE); }
 
 /* While a take runs every press stops it (or cancels its setup) whatever the screen; with no
  * take, a press in movie standby with RAW ON starts one. The release is kept from Canon too. */
@@ -195,6 +201,32 @@ static unsigned int crm_key(unsigned int ctx)
             return __atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE) || (crm_on && movie_standby()) ? 0 : 1;
     }
     return 1;
+}
+
+/* Canon's answer to the remote side (1 handled, 0 refused), as Canon's own handlers give it;
+ * until it comes the remote sends no further request. Called from the GUI task as Canon does,
+ * only while the function's first bytes are the expected ones. */
+static void remote_reply(int handled)
+{
+    const volatile uint8_t *p = (const volatile uint8_t *)(uintptr_t)crm_sig_rc_reply.at;
+    for (int i = 0; i < 8; i++) if (p[i] != crm_sig_rc_reply.b[i]) return;
+    ((void (*)(int))(CRM_F_RC_REPLY | 1u))(handled);
+}
+
+/* Remote movie request (PTP / Bluetooth remote, gimbal). While a take runs every request stops
+ * it, or cancels its setup (a gimbal sends "start" for every press); with RAW ON in movie
+ * standby a start request starts a take and a stop request has nothing to do. Otherwise it is
+ * Canon's request, untouched. */
+static unsigned int crm_other(unsigned int ctx)
+{
+    struct event *e = (struct event *)ctx;
+    if (!e || e->type != CRM_EVENT_REMOTE || e->param != CRM_REMOTE_MOVIE) return 1;
+    int busy = __atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE), handled = 1;
+    if (!busy && (!crm_on || !movie_standby())) return 1;
+    if (busy) __atomic_store_n(&crm_stop_request, 1, __ATOMIC_RELEASE);
+    else if (e->obj) handled = start_take();
+    remote_reply(handled);
+    return 0;
 }
 
 /* recording indicator */
@@ -290,10 +322,19 @@ static unsigned int crm_init(void)
     return 0;
 }
 
+/* ML calls deinit only at shutdown and never frees module code (module.c, _module_unload_all),
+ * so the callbacks, contexts, timers and sound block Canon may still hold stay valid. This
+ * module must not be unloaded at runtime: a take, a quarantined lease or a context left with
+ * Canon would call into freed memory. At shutdown a running take is asked to stop and given a
+ * few seconds to close its files. */
+#define DEINIT_WAIT_MS 5000u
 static unsigned int crm_deinit(void)
 {
-    if (crm_busy) __atomic_store_n(&crm_stop_request, 1, __ATOMIC_RELEASE);
-    menu_remove("Movie", crm_menu, COUNT(crm_menu));
+    if (__atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE))
+    {
+        __atomic_store_n(&crm_stop_request, 1, __ATOMIC_RELEASE);
+        for (uint32_t start = crm_ms(); __atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE) && crm_ms() - start < DEINIT_WAIT_MS;) msleep(50);
+    }
     return 0;
 }
 
@@ -303,7 +344,8 @@ MODULE_INFO_START()
 MODULE_INFO_END()
 
 MODULE_CBRS_START()
-    MODULE_CBR(CBR_KEYPRESS_RAW, crm_key, 0)
+    MODULE_CBR(CBR_KEYPRESS_RAW_FIRST, crm_key, 0)
+    MODULE_CBR(CBR_OTHER_EVENT, crm_other, 0)
     MODULE_CBR(CBR_SECONDS_CLOCK, crm_clock, 0)
 MODULE_CBRS_END()
 

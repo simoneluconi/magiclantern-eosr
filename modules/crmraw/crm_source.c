@@ -441,6 +441,7 @@ static void nap(uint32_t us)
 }
 static void pause_poll(void) { if (crm_direct) nap(1000u); else msleep(1); }
 void crm_pause(void) { pause_poll(); }
+int crm_src_callbacks_ok(void) { return CRM_THUMB(src_granted) && CRM_THUMB(src_returned) && CRM_THUMB(nap_cbr); }
 #define RETRY_US 250u
 static void retry_poll(const char *e) { if (crm_direct && e) nap(RETRY_US); else pause_poll(); }
 
@@ -593,10 +594,12 @@ const char *crm_src_capture(void)
     else
     {
         start = crm_ms();
-        int ok = crm_dma(band_bus.lo, band_bus.hi, crm_src_bus.lo, crm_src_bus.hi, CRM_BAND_BYTES);
+        enum crm_dma_result r = crm_dma_run(band_bus.lo, band_bus.hi, crm_src_bus.lo, crm_src_bus.hi, CRM_BAND_BYTES);
         uint32_t copy_ms = crm_ms() - start;
         if (copy_ms > crm_src_stats.copy_max_ms) crm_src_stats.copy_max_ms = copy_ms;
-        if (!ok || !src_ok_during_wait()) { crm_src_quarantine = 1; return "DMA error or bounds changed"; }
+        /* refused before Canon's copy ran (a bank asleep, tables unreadable): nothing changed */
+        if (r == CRM_DMA_NOT_STARTED) return "band copy not started";
+        if (r != CRM_DMA_DONE || !src_ok_during_wait()) { crm_src_quarantine = 1; return "DMA error or bounds changed"; }
         memset(postwin, 0, sizeof(postwin)); memset(postsizes, 0, sizeof(postsizes));
         e = src_read(&after, postwin, postsizes);
         uint32_t window = crm_ms() - stamp;
