@@ -597,6 +597,11 @@ extern int winsys_bmp_dirty_bit_neg;
 #define MVR_TIME_LIMIT_HFR_CANON_SEC (7 * 60 + 29)
 #define MVR_TIME_LIMIT_MAX_HFR_SEC (29 * 60 + 59)
 
+// Pointer to Canon's time zone struct (layout: get_time_zone in src/util.c); zone table of 33
+// cities, the indexes are the makernote TimeZoneCity codes (read on the camera 2026-12-09:
+// zone 19 Paris +60 min; layout from andrewpoison's R6.190 port notes).
+#define CANON_TIME_ZONE 0x6F38
+
 // XCM_New 0xE0174FA4 allocates the XCM on the heap, so there is no fixed address.
 // XCM_GetContext 0xE0175274 returns xcm + idx*0x7A0 + 0x10; context 0 = XCM + 0x10 (as on R5).
 #define XCM_PTR *(unsigned int *)0x14B2D8   // _pXCM

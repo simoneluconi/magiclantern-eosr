@@ -443,14 +443,17 @@ static void meta_begin(void)
     }
 }
 
-/* the frame's CTMD time: take start plus whole seconds; the day does not roll over */
+/* the frame's CTMD time: take start (whole seconds) plus the frame's time, in hundredths of a
+ * second at +9 (the template's 0xFF there read as .255); the day does not roll over */
 static void ctmd_time(uint8_t *r)
 {
     if (!date_ok) return;
-    uint32_t s = sec_of_day + (uint32_t)crm_udiv64((uint64_t)round_n * crm_period_us, 1000000u);
-    if (s > 86399u) s = 86399u;
+    const uint64_t us = (uint64_t)round_n * crm_period_us;
+    const uint32_t whole = (uint32_t)crm_udiv64(us, 1000000u);
+    uint32_t s = sec_of_day + whole, cs = (uint32_t)(us - (uint64_t)whole * 1000000u) / 10000u;
+    if (s > 86399u) { s = 86399u; cs = 99u; }
     r[2] = (uint8_t)year; r[3] = (uint8_t)(year >> 8); r[4] = (uint8_t)month; r[5] = (uint8_t)day;
-    r[6] = (uint8_t)(s / 3600u); r[7] = (uint8_t)(s / 60u % 60u); r[8] = (uint8_t)(s % 60u);
+    r[6] = (uint8_t)(s / 3600u); r[7] = (uint8_t)(s / 60u % 60u); r[8] = (uint8_t)(s % 60u); r[9] = (uint8_t)cs;
 }
 
 /* record size: header, timecode, CTMD, then the CRX pieces back to back */
@@ -901,6 +904,9 @@ static void shot_read(void)
     shot.lens_type = lens_info.lens_id;
     snprintf(shot_lens, sizeof(shot_lens), "%s", lens_info.name);
     shot.lens = shot_lens[0] ? shot_lens : 0;
+    struct time_zone tz;
+    shot.tz_known = get_time_zone(&tz);
+    shot.tz_offset = tz.offset_min; shot.tz_dst = tz.dst; shot.tz_zone = tz.zone;
 }
 
 static const char *start(void)
@@ -1020,11 +1026,12 @@ static int finish(const char *failed)
         n += snprintf(text + n, sizeof(text) - n, "\ncard_write=%s\n", selftest == 1 ? "direct" : "through ML's buffer");
     }
     /* what the header says about the exposure and the lens */
-    if (n > 0 && (uint32_t)n < sizeof(text) - 160u)
-        n += snprintf(text + n, sizeof(text) - n, "shot=%d/%d s f/%d.%d tv8=%d av8=%d av8_range=%d-%d %dmm (%d-%d) lens_id=0x%x lens=%s\n",
+    if (n > 0 && (uint32_t)n < sizeof(text) - 200u)
+        n += snprintf(text + n, sizeof(text) - n, "shot=%d/%d s f/%d.%d tv8=%d av8=%d av8_range=%d-%d %dmm (%d-%d) lens_id=0x%x lens=%s\n"
+            "time_zone=%s offset_min=%d dst=%d zone=%d\n",
             (int)shot.exp_num, (int)shot.exp_den, (int)shot.fnumber10 / 10, (int)shot.fnumber10 % 10, (int)shot.tv8, (int)shot.av8,
             (int)shot.av_open8, (int)shot.av_close8, (int)shot.focal, (int)shot.focal_min, (int)shot.focal_max, (int)shot.lens_type,
-            shot.lens ? shot.lens : "none");
+            shot.lens ? shot.lens : "none", shot.tz_known ? "canon" : "unknown", shot.tz_offset, shot.tz_dst, shot.tz_zone);
     int text_fits = n > 0 && (uint32_t)n < sizeof(text);
     if (log_file)
     {

@@ -85,7 +85,7 @@ static void check_cmt3(const uint8_t *out, uint64_t file_bytes)
                 { printf("  tag 0x%04x [%u] differs from the template\n", le16(te), k); failures++; }
             continue;
         }
-        if (le16(te) == 0x0095) continue;       /* LensModel: the shot's */
+        if (le16(te) == 0x0095 || le16(te) == 0x0035) continue;     /* LensModel, TimeInfo: the shot's */
         if (a != b || memcmp(td, od, a))
         {
             uint32_t k = 0;
@@ -122,7 +122,8 @@ static void one(uint32_t n, int sound)
     /* EF 24mm f/2.8 at f/4.5, 1/60 s: ML's raw 103 (Tv 47/8) and 43 (Av 35/8); f/2.8-f/22 */
     /* with sound a name longer than the template's Exif LensModel: the text moves to the TIFF's end */
     const char *lens = sound ? "24-70mm F2.8 DG OS HSM | Art 01 and some more text" : "EF24mm f/2.8 IS USM";
-    const struct crm_shot shot = { 1, 60, 47, 35, 45, 24, 71, 28, 24, 24, 24, 0x0094, lens };
+    /* the time zone: with sound Canon's Paris with daylight saving, else unknown */
+    const struct crm_shot shot = { 1, 60, 47, 35, 45, 24, 71, 28, 24, 24, 24, 0x0094, lens, sound, sound ? 60 : 0, sound, sound ? 19 : 0 };
     struct crm_movie mv = { 4352, 2448, cfg, { 0, 0, 0 }, 3850000000u, 400, "2026:12:09 20:00:00", 131072u, &shot };
     CHECK(crm_rate_for_period(40000, &mv.rate));
     CHECK(crm_header(out, n, sizes, sound ? snd : 0, &mv, file_bytes));
@@ -188,12 +189,19 @@ static void one(uint32_t n, int sound)
         CHECK((q = crm_tiff_tag(t, len, 0xA432, 5, 4)) && crm_rd_le32(q + 8) == 24 && crm_rd_le32(q + 16) == 28 && crm_rd_le32(q + 20) == 10);
         CHECK((q = crm_tiff_tag(t, len, 0xA434, 2, 1)) && !strcmp((const char *)q, lens) && !((q - t) & 1));
         CHECK((q = crm_tiff_tag(t, len, 0x829A, 5, 1)) && crm_rd_le32(q) == 1);    /* the rest still in place */
+        for (uint32_t tag = 0x9010; tag <= 0x9012; tag++)
+            CHECK((q = crm_tiff_tag(t, len, tag, 2, 7)) && !strcmp((const char *)q, sound ? "+02:00" : "   :  ") && !((q - t) & 1));
+        for (uint32_t tag = 0x9290; tag <= 0x9292; tag++)
+            CHECK((q = crm_tiff_tag(t, len, tag, 2, 3)) && !strcmp((const char *)q, "00"));
     }
     t = crm_cmt_tiff(out, CRM_REGION, "CMT3", &len);
     CHECK(t != 0);
     if (t)
     {
         CHECK((q = crm_tiff_tag(t, len, 0x0095, 2, 1)) && !strcmp((const char *)q, lens));
+        /* TimeInfo: Paris with daylight saving, or the template's London */
+        CHECK((q = crm_tiff_tag(t, len, 0x0035, 4, 4)) && crm_rd_le32(q) == 16 && crm_rd_le32(q + 4) == (sound ? 60u : 0u)
+              && crm_rd_le32(q + 8) == (sound ? 19u : 20u) && crm_rd_le32(q + 12) == (sound ? 60u : 0u));
         CHECK((q = crm_tiff_tag(t, len, 0x0004, 3, 23)) && le16(q + 2 * 22) == 47 * 4 && le16(q + 2 * 21) == 35 * 4);
         CHECK((q = crm_tiff_tag(t, len, 0x0001, 3, 28)) && le16(q + 2 * 22) == 0x0094 && le16(q + 2 * 23) == 24
               && le16(q + 2 * 26) == 24 * 4 && le16(q + 2 * 27) == 71 * 4);
@@ -219,7 +227,8 @@ static void ctmd_shot(void)
 {
     static uint8_t c[CRM_CTMD_BYTES];
     memcpy(c, crm_ctmd, sizeof(c));
-    const struct crm_shot shot = { 1, 60, 48, 35, 45, 24, 72, 28, 24, 24, 70, 0x0470, "24-70mm F2.8 DG OS HSM | Art 01" };
+    /* New York, no daylight saving: a negative offset */
+    const struct crm_shot shot = { 1, 60, 48, 35, 45, 24, 72, 28, 24, 24, 70, 0x0470, "24-70mm F2.8 DG OS HSM | Art 01", 1, -300, 0, 27 };
     crm_ctmd_shot(c, sizeof(c), &shot);
     int focal = 0, expo = 0, notes = 0;
     for (uint32_t o = 0; o + 12u <= sizeof(c); o += crm_rd_le32(c + o))
@@ -240,6 +249,8 @@ static void ctmd_shot(void)
                 if ((q = crm_tiff_tag(t, len, 0x0004, 3, 23))) CHECK(le16(q + 2 * 21) == 35 * 4 && le16(q + 2 * 22) == 48 * 4);
                 if ((q = crm_tiff_tag(t, len, 0x0093, 3, 62))) CHECK(le16(q + 2 * 61) == 0);
                 if ((q = crm_tiff_tag(t, len, 0x0095, 2, 1))) CHECK(!strcmp((const char *)q, shot.lens));
+                if ((q = crm_tiff_tag(t, len, 0x0035, 4, 4)))
+                    CHECK((int32_t)crm_rd_le32(q + 4) == -300 && crm_rd_le32(q + 8) == 27 && crm_rd_le32(q + 12) == 0);
             }
     }
     CHECK(focal && expo && notes == 3);

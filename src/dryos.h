@@ -186,6 +186,18 @@ extern void _LoadCalendarFromRTC(struct tm *tm, uint32_t a, uint32_t c);
 extern void LoadCalendarFromRTC(struct tm *tm);
 #endif
 
+/* Canon's time zone setting (menu Date/Time/Zone); LoadCalendarFromRTC leaves tm_isdst and
+ * tm_gmtoff at 0. zone: Canon's zone index, the TimeZoneCity of its makernotes (exiftool:
+ * 19 Paris, 20 London ...). Returns 1 when read and plausible; 0 (tz zeroed) where unknown
+ * (cameras without CANON_TIME_ZONE in consts.h). */
+struct time_zone
+{
+    int offset_min;     /* the zone's offset from UTC in minutes, without daylight saving */
+    int dst;            /* daylight saving on: local time = UTC + offset_min + 60 */
+    int zone;
+};
+int get_time_zone(struct time_zone *tz);
+
 extern void DryosDebugMsg(int,int,const char *,...);
 
 /** custom functions */

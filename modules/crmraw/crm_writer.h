@@ -93,6 +93,10 @@ struct crm_shot
     uint32_t focal, focal_min, focal_max;   /* mm */
     uint32_t lens_type;             /* Canon's lens id (makernote LensType) */
     const char *lens;               /* lens name */
+    int tz_known;                   /* Canon's time zone setting read: the three below */
+    int tz_offset;                  /* the zone's offset from UTC in minutes, without daylight saving */
+    int tz_dst;                     /* daylight saving on (+60 minutes) */
+    int tz_zone;                    /* Canon's zone index (makernote TimeZoneCity) */
 };
 
 /* What the header describes besides the frame tables. */
@@ -172,9 +176,10 @@ static uint32_t crm_tiff_count(uint8_t *t, uint32_t tag)
 }
 
 /* An ASCII tag of the TIFF in the box named type (CMT2, CMT3) of the moov's first uuid set to
- * s. In place when it fits; else the text goes to the end of the TIFF (the box, the uuid and the
- * moov grow, the header after them moves on: nothing in the header points into it). Returns the
- * bytes the header grew by; o is the header's end. */
+ * s. In place when it fits on a word boundary; else (longer, or the template's value at an odd
+ * offset) the text goes to the end of the TIFF (the box, the uuid and the moov grow, the header
+ * after them moves on: nothing in the header points into it). Returns the bytes the header grew
+ * by; o is the header's end. */
 static uint32_t crm_set_text(uint8_t *out, uint32_t o, const char *type, uint32_t tag, const char *s)
 {
     const uint32_t u = CRM_MOOV_AT + 8u;
@@ -182,7 +187,8 @@ static uint32_t crm_set_text(uint8_t *out, uint32_t o, const char *type, uint32_
     uint8_t *t = crm_cmt_tiff(out, o, type, &len), *p;
     if (!t || !s || !(p = crm_tiff_tag(t, len, tag, 2, 1))) return 0;
     const uint32_t count = crm_tiff_count(t, tag), need = (uint32_t)strlen(s) + 1u;
-    if (need <= count || need > 255u) { crm_tiff_text(p, count, s); return 0; }
+    const int odd = count > 4u && ((p - t) & 1);
+    if ((need <= count && !odd) || need > 255u) { crm_tiff_text(p, count, s); return 0; }
     /* TIFF values start on a word boundary */
     const uint32_t pad = len & 1u, add = pad + ((need + 1u) & ~1u), c = (uint32_t)(t - out) - 8u, end = c + 8u + len;
     if (CRM_REGION - 16u - o < add + 1024u) { crm_tiff_text(p, count, s); return 0; }
@@ -224,6 +230,22 @@ static void crm_shot_makernote(uint8_t *t, uint32_t len, const struct crm_shot *
         if (s->exp_den) { crm_le16(p + 2 * 5, (uint32_t)(s->tv8 * 4)); crm_le16(p + 2 * 22, (uint32_t)(s->tv8 * 4)); }
     }
     if ((p = crm_tiff_tag(t, len, 0x0093, 3, 62))) crm_le16(p + 2 * 61, 0);   /* FileInfo RFLensType: not the template's RF lens */
+    /* TimeInfo: {size, TimeZone (minutes), TimeZoneCity, DaylightSavings (0 / 60)} */
+    if (s->tz_known && (p = crm_tiff_tag(t, len, 0x0035, 4, 4)))     /* LONG, the offset two's complement */
+    {
+        crm_le32(p + 4, (uint32_t)s->tz_offset);
+        crm_le32(p + 8, (uint32_t)s->tz_zone);
+        crm_le32(p + 12, s->tz_dst ? 60u : 0u);
+    }
+}
+
+/* Exif's "+HH:MM" of the local time: the zone and daylight saving */
+static void crm_offset_text(char out[7], int minutes)
+{
+    const int a = minutes < 0 ? -minutes : minutes;
+    out[0] = minutes < 0 ? '-' : '+';
+    out[1] = (char)('0' + a / 600); out[2] = (char)('0' + a / 60 % 10); out[3] = ':';
+    out[4] = (char)('0' + a % 60 / 10); out[5] = (char)('0' + a % 10); out[6] = 0;
 }
 
 /* Exposure and lens into the template's Exif (CMT2) and Canon makernote (CMT3) tags. Canon's
@@ -238,6 +260,11 @@ static uint32_t crm_set_shot(uint8_t *out, uint32_t o, const struct crm_shot *s)
         grew += crm_set_text(out, o + grew, "CMT2", 0xA434, s->lens);
         grew += crm_set_text(out, o + grew, "CMT3", 0x0095, s->lens);
     }
+    /* OffsetTime, OffsetTimeOriginal, OffsetTimeDigitized: Canon's zone and daylight saving, or
+     * blank (Exif's "unknown") when the setting could not be read (not the template's London) */
+    char off[7] = "   :  ";
+    if (s->tz_known) crm_offset_text(off, s->tz_offset + (s->tz_dst ? 60 : 0));
+    for (uint32_t tag = 0x9010; tag <= 0x9012; tag++) grew += crm_set_text(out, o + grew, "CMT2", tag, off);
     o += grew;
     if ((t = crm_cmt_tiff(out, o, "CMT2", &len)))
     {
@@ -252,6 +279,9 @@ static uint32_t crm_set_shot(uint8_t *out, uint32_t o, const struct crm_shot *s)
             /* the widest f-number at both ends (ML knows one, at the zoom of the take); 0/0 unknown */
             crm_le_rat(p + 16, s->fopen10, s->fopen10 ? 10u : 0u); crm_le_rat(p + 24, s->fopen10, s->fopen10 ? 10u : 0u);
         }
+        /* SubSecTime*: the RTC has whole seconds */
+        for (uint32_t tag = 0x9290; tag <= 0x9292; tag++)
+            if ((p = crm_tiff_tag(t, len, tag, 2, 3))) crm_tiff_text(p, crm_tiff_count(t, tag), "00");
     }
     if ((t = crm_cmt_tiff(out, o, "CMT3", &len))) crm_shot_makernote(t, len, s);
     return grew;
