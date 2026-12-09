@@ -31,7 +31,7 @@ int crm_dcim;
 #define KEY_AFON_PRESS      0x46
 #define KEY_AFON_RELEASE    0x47
 #define Q_GUARD_MS          1500u   /* a start just after Q is refused (Q opened the Quick menu) */
-#define TAKE_PRIO_5994      0x14    /* 59.94p needs the take task above Canon's display tasks */
+#define TAKE_PRIO_HIGH      0x14    /* 50p / 59.94p: the take task above Canon's display tasks */
 #define TAKE_PRIO           0x19
 
 /* ---- task stacks ----
@@ -182,7 +182,10 @@ static int start_take(void)
     crm_dcim = crm_location;
     __atomic_store_n(&crm_stop_request, 0, __ATOMIC_RELEASE);
     __atomic_store_n(&crm_busy, 1, __ATOMIC_RELEASE);
-    int prio = crm_rd(CRM_RATE_COLUMN) == 0u ? TAKE_PRIO_5994 : TAKE_PRIO;
+    /* 50p and 59.94p (columns 1 and 0): at 0x19, 50p takes stopped after 2-14 s with this
+     * build's load ("frame overwritten during encode"); at 0x14 they ran until the buffer was full
+     * (R6, 2026-12-09) */
+    int prio = crm_rd(CRM_RATE_COLUMN) <= 1u ? TAKE_PRIO_HIGH : TAKE_PRIO;
     if (crm_task_start(CRM_TASK_TAKE, "crmraw", prio, crm_take_task) & 1u)
     {
         __atomic_store_n(&crm_busy, 0, __ATOMIC_RELEASE);

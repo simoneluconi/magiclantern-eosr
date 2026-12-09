@@ -177,5 +177,8 @@ int crm_heap_free(int *free_bytes, int *largest)
     int total = 0;
     *free_bytes = *largest = 0;
     if (GetMemoryInformation(&total, free_bytes) || GetSizeOfMaxRegion(largest)) return 0;
-    return total >= 0 && *free_bytes >= 0 && *free_bytes <= total && *largest >= 0 && *largest <= *free_bytes;
+    int ok = total >= 0 && *free_bytes >= 0 && *free_bytes <= total && *largest >= 0 && *largest <= *free_bytes;
+    if (ok && *free_bytes < crm_heap_min) crm_heap_min = *free_bytes;
+    return ok;
 }
+int crm_heap_min = 0x7FFFFFFF;

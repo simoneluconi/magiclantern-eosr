@@ -288,7 +288,11 @@ static struct src_ctx *ctx_new(void)
 const char *crm_src_grant(void)
 {
     int free_bytes, largest;
-    if (!crm_heap_free(&free_bytes, &largest) || free_bytes < 4 * 1048576) return "source heap reserve refused";
+    if (!crm_heap_free(&free_bytes, &largest) || (uint32_t)free_bytes < CRM_HEAP_RESERVE)
+    {
+        crm_note("Canon heap free %d, under the %d kept for Canon", free_bytes, (int)CRM_HEAP_RESERVE);
+        return "Canon heap low";
+    }
     ctx = ctx_new();
     if (!ctx) return "source context refused";
     memset(ctx, 0, sizeof(*ctx));

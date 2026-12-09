@@ -62,6 +62,13 @@ int crm_res_tables(struct crm_res *t);
 uint32_t crm_res_owned(uint32_t block);
 int crm_res_idle(const struct crm_res *t, uint32_t block);
 int crm_heap_free(int *free_bytes, int *largest);
+/* Canon's heap (AllocateMemory pool, 14.5 MB on R6) a take leaves free for Canon: checked before
+ * the take and before every frame (the take stops and saves under it). Lucian's recorder kept
+ * 4 MB; with ML's buffers and patch pages this build has 3.5-3.7 MB free in movie LV, where Canon
+ * records its own 4K. Measured on the R6 (2026-12-09, crm_heap_min in the log): the first take
+ * after power-on takes about 0.9 MB once (lowest 2.77 MB free), later takes almost nothing. */
+#define CRM_HEAP_RESERVE    (2u * 1048576u)
+extern int crm_heap_min;            /* lowest Canon heap free seen since the take started */
 
 /* ---- crm_source.c ---- */
 struct crm_geom { uint32_t width, height, column, row; };

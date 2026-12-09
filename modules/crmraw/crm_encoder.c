@@ -39,7 +39,7 @@
 #define WORK_COLD           0x3320u     /* workspace cursor with no slot set up */
 #define WORK_SLOT22         13696u      /* what slot 22 takes */
 #define MODE_STILL          0x1001u
-#define HEAP_RESERVE        4194304u    /* Canon's heap kept free for Canon */
+#define HEAP_RESERVE        CRM_HEAP_RESERVE
 
 static inline uint32_t phys(uint32_t p) { return p & 0x3FFFFFFFu; }
 static inline uint32_t load(uint32_t a) { return crm_rd(phys(a) + CRM_UNCACHED); }

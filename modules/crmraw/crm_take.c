@@ -707,6 +707,27 @@ static void is_rec(int on)
     is_why = "started and stopped";
 }
 
+/* ---- frame timing, in the take's log: where a frame's time goes (50p has 20 ms) ----
+ * 0 source checks, 1 encoder checks, 2 capture, 3 submit, 4 store copy (50p), 5 encoder wait,
+ * 6 intact check, guards, plan, 7 copy to the store, 8 sound, 9 release, 10 the rest (header, heap) */
+#define PHASES 11
+static uint32_t ph_max[PHASES], ph_sum[PHASES], ph_last[PHASES], ph_frames;
+static uint64_t ph_t;
+static void ph_mark(int i)
+{
+    uint64_t t = get_us_clock();
+    uint32_t d = (uint32_t)(t - ph_t);
+    ph_t = t;
+    ph_last[i] = d; ph_sum[i] += d;
+    if (d > ph_max[i]) ph_max[i] = d;
+}
+static int ph_list(char *b, int cap, const uint32_t *v, uint32_t div)
+{
+    int n = 0;
+    for (int i = 0; i < PHASES && n < cap; i++) n += snprintf(b + n, cap - n, "%s%d", i ? " " : "", (int)(v[i] / (div ? div : 1)));
+    return n;
+}
+
 /* ---- one frame ---- */
 static int frame(void)
 {
@@ -715,15 +736,20 @@ static int frame(void)
     int clean = 1, stored = 0;
     const char *reason = 0, *direct_stop = 0;
     label = "Refused";
+    memset(ph_last, 0, sizeof(ph_last));
+    ph_t = get_us_clock(); ph_frames++;
     __atomic_store_n(&capture_busy, 1, __ATOMIC_RELEASE);
     /* Canon wanting store memory back ends the take before the next capture */
     if (!store_all_owned()) { store_wanted = 1; reason = "store memory wanted"; label = "Memory wanted, saved"; goto done; }
     reason = crm_src_environment(win, sizes);
+    ph_mark(0);
     if (reason) goto done;
     reason = crm_enc_check(crm_geom, &manager);
+    ph_mark(1);
     if (reason) { if (!strcmp(reason, "encoder reuse state refused")) label = "Reuse refused"; goto done; }
     uint32_t skip2 = crm_edge_skip2;
     reason = crm_src_capture();
+    ph_mark(2);
     if (!reason && !crm_src_owned()) { reason = "input ownership or bounds changed"; crm_src_quarantine = 1; }
     if (crm_src_quarantine) { clean = 0; label = "Restart required"; }
     else if (reason && crm_src_missed) label = "Cadence stopped, saved";
@@ -746,14 +772,18 @@ static int frame(void)
     c = crm_ctx_get();
     if (!c) { reason = "permanent context allocation failed"; goto done; }
     reason = crm_enc_submit(c, manager, sizes, input.lo, input.hi, crm_geom, &clean);
+    ph_mark(3);
     if (reason) { if (!clean) label = "Restart required"; goto done; }
     /* 50p: the previous record goes to the store while the encoder runs */
     if (crm_direct && !flush_pending()) direct_stop = "store copy failed";
+    ph_mark(4);
     if (!crm_enc_wait(c, CRM_COMPLETE, CRM_WAIT_MS)) { reason = "no validated whole-job result"; label = "Restart required"; goto done; }
+    ph_mark(5);
     hold(1);
     if (crm_direct && !direct_stop && !crm_src_direct_intact()) direct_stop = "frame overwritten during encode";
     if (!crm_build_guards() || !crm_src_owned() || !plan(c, &bytes, &chunks))
     { crm_enc_quarantine(c); reason = "record plan or input bounds refused"; label = "Restart required"; goto done; }
+    ph_mark(6);
     if (c->output.config_bytes != CRM_CFG_BYTES)
     { crm_enc_quarantine(c); reason = "CRX configuration is not 64 bytes"; label = "Restart required"; goto done; }
     /* the CRM header region holds CRM_FRAMES frames (over 3.8 h at 25p) */
@@ -766,11 +796,14 @@ static int frame(void)
     {
         if (!fill(c, frame_bytes, chunks) || !crm_build_guards() || !crm_src_owned())
         { crm_enc_quarantine(c); reason = "record DMA or input bounds refused"; label = "Restart required"; goto done; }
+        ph_mark(7);
         snd_copy(frame_bytes);
+        ph_mark(8);
         stored = 1;
     }
     hold(0);
     if (!crm_enc_release(c)) { reason = "encoder output or pool not returned"; label = "Restart required"; goto done; }
+    ph_mark(9);
     clean = 1;
     if (!stored && direct_stop && crm_src_restart_ok(direct_stop, (int)frames_done)) { label = "restarted"; goto done; }
     if (!stored)
@@ -784,8 +817,9 @@ static int frame(void)
     if (!round_n) memcpy(cfg, c->output.config, CRM_CFG_BYTES);
     pend_pos = got; pend_bytes = bytes; pend = 1;   /* stored after the next frame's capture */
     label = "Recording saved";
-    if (!crm_enc_heap_ok(4194304u)) { heap_low = 1; label = "Heap low, stopped"; }
+    if (!crm_enc_heap_ok(CRM_HEAP_RESERVE)) { heap_low = 1; label = "Heap low, stopped"; }
 done:
+    ph_mark(10);
     hold(0);
     if (reason && !stop_why) stop_why = reason;
     __atomic_store_n(&capture_busy, 0, __ATOMIC_RELEASE);
@@ -874,7 +908,7 @@ static const char *start(void)
     if (selftest != 1 && !bounce)
     {
         int free_bytes, largest;
-        if (!crm_heap_free(&free_bytes, &largest) || free_bytes < 4 * 1048576) return "heap too low for the write buffer";
+        if (!crm_heap_free(&free_bytes, &largest) || (uint32_t)free_bytes < CRM_HEAP_RESERVE + BOUNCE_BYTES) return "heap too low for the write buffer";
         bounce = fio_malloc(BOUNCE_BYTES);
         if (!bounce) return "write buffer allocation failed";
     }
@@ -928,7 +962,7 @@ static void end_leases(void)
 /* the take log, close, then the sizes on the card */
 static int finish(const char *failed)
 {
-    char text[1024];
+    char text[1536];
     uint32_t size = 0, rec_ms = crm_ms() - run_start;
     uint64_t file_bytes = w_file + CRM_REGION;
     int data_ok = 0, text_ok = 0;
@@ -945,6 +979,17 @@ static int finish(const char *failed)
         (int)crm_src_stats.kept, (int)crm_src_stats.copy_max_ms, (int)crm_src_stats.restarts, (int)crm_enc_jobs, (int)iso,
         date_ok ? date19 : "none", snd_why ? snd_why : "none", (int)snd_samples, is_why ? is_why : "none",
         failed ? failed : "none", stop_why ? stop_why : "none", crm_src_refusal ? crm_src_refusal : "none", label ? label : "none");
+    /* frame phases in microseconds: source, encoder checks, capture, submit, store copy, encoder wait, rest */
+    if (n > 0 && (uint32_t)n < sizeof(text) - 200u)
+    {
+        n += snprintf(text + n, sizeof(text) - n, "phase_max_us=");
+        n += ph_list(text + n, sizeof(text) - n, ph_max, 1);
+        n += snprintf(text + n, sizeof(text) - n, "\nphase_avg_us=");
+        n += ph_list(text + n, sizeof(text) - n, ph_sum, ph_frames);
+        n += snprintf(text + n, sizeof(text) - n, "\nphase_last_us=");
+        n += ph_list(text + n, sizeof(text) - n, ph_last, 1);
+        n += snprintf(text + n, sizeof(text) - n, "\ncard_write=%s\n", selftest == 1 ? "direct" : "through ML's buffer");
+    }
     int text_fits = n > 0 && (uint32_t)n < sizeof(text);
     if (log_file)
     {
@@ -963,7 +1008,8 @@ static int finish(const char *failed)
         /* no frame in it: not a movie; the take log stays */
         if (!w_frames && !FIO_RemoveFile(data_path)) data_ok = 1;
     }
-    crm_note("take %d end: %s, %d frames, %s", (int)take_no, label ? label : "", (int)w_frames, stop_why ? stop_why : "stopped");
+    crm_note("take %d end: %s, %d frames, %s; Canon heap free at least %d", (int)take_no, label ? label : "", (int)w_frames,
+             stop_why ? stop_why : "stopped", crm_heap_min);
     return data_ok && text_ok;
 }
 
@@ -971,6 +1017,7 @@ static void take_reset(void)
 {
     round_n = frames_done = first_edge = take_no = 0;
     heap_low = file_full = writer_started = 0;
+    memset(ph_max, 0, sizeof(ph_max)); memset(ph_sum, 0, sizeof(ph_sum)); memset(ph_last, 0, sizeof(ph_last)); ph_frames = 0;
     stop_why = label = 0;
     stop_flag = writer_done = writer_error = card_on = card_done = staged_all = card_flush = capture_busy = dma_hold = hold_waiting = 0;
     rw_head = rw_tail = w_frames = published = w_bytes = w_calls = w_ms = pub_frames = pend = pend_pos = pend_bytes = store_peak = 0;
@@ -998,6 +1045,15 @@ void crm_take_task(void *unused)
     (void)unused;
     take_reset();
     crm_setup = 1;
+    {
+        int heap_free = 0, heap_largest = 0;
+        struct dryos_sysmem_info sys;
+        crm_heap_min = 0x7FFFFFFF;
+        crm_heap_free(&heap_free, &heap_largest);
+        sysmem_get_info(&sys);
+        crm_note("memory: Canon heap free %d largest %d, system memory free %d largest %d, tasks %d",
+                 heap_free, heap_largest, (int)sys.free, (int)sys.free_block_max, task_count());
+    }
     char boot = 0;
     target = crm_find_target(&boot);
     if (!target) refuse("No card", "RAW needs a card without AUTOEXEC.BIN\nin the other slot");
