@@ -1,5 +1,5 @@
 MODULE_NAME = crmraw
-MODULE_OBJS = $(BUILD_DIR)/crmraw.o $(BUILD_DIR)/crm_mem.o $(BUILD_DIR)/crm_source.o $(BUILD_DIR)/crm_encoder.o $(BUILD_DIR)/crm_take.o
+MODULE_OBJS = $(BUILD_DIR)/crmraw.o $(BUILD_DIR)/crm_mem.o $(BUILD_DIR)/crm_source.o $(BUILD_DIR)/crm_encoder.o $(BUILD_DIR)/crm_take.o $(BUILD_DIR)/crm_play.o
 TOP_DIR = ../..
 
 # include modules environment

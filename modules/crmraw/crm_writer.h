@@ -31,6 +31,19 @@
 #define CRM_CFG_BYTES           64u         /* CRX configuration (codec 13 main header) */
 #define CRM_SND_MAX_PER_FRAME   1048576u    /* sanity limit on one frame's sound samples */
 
+#ifndef CRM_NO_PLAYBACK_BOXES
+#include "crm_preview.h"
+/* The XMP and preview boxes of Canon's own CR3/CRM files, after the moov: Canon's CRM reader
+ * (CrmPrvw E0440C2E, CrmBody E0440DE8 on the R6 1.9.0) finds them through CTBO entries 1 and
+ * 2 and refuses the file without them (seen on the camera: "CrmBody: Unknown Version Error",
+ * the prolog size taken as entry 1 minus the moov offset). PRVW as CrmBody reads it: 0x38
+ * bytes, +0x18 and +0x28 zero, +0x34 the JPEG size (big-endian), then the JPEG. */
+static const uint8_t crm_uuid_xmp[16] =  { 0xbe, 0x7a, 0xcf, 0xcb, 0x97, 0xa9, 0x42, 0xe8, 0x9c, 0x71, 0x99, 0x94, 0x91, 0xe3, 0xaf, 0xac };
+static const uint8_t crm_uuid_prvw[16] = { 0xea, 0xf4, 0x2b, 0x5e, 0x1c, 0x98, 0x4b, 0x88, 0xb9, 0xfb, 0xb7, 0xdc, 0x40, 0x6e, 0x4d, 0x16 };
+#define CRM_XMP_BOX     (24u + (uint32_t)sizeof(crm_xmp))
+#define CRM_PRVW_BOX    (0x38u + (uint32_t)sizeof(crm_preview_jpeg))
+#endif
+
 static uint32_t crm_frame_bytes(uint32_t size) { return (CRM_CRX_AT + size + 511u) & ~511u; }
 static uint32_t crm_snd_bytes(uint32_t samples) { return (samples * 4u + 511u) & ~511u; }
 static uint32_t crm_region_bytes(uint32_t size, uint32_t samples) { return crm_frame_bytes(size) + crm_snd_bytes(samples); }
@@ -231,6 +244,34 @@ static __attribute__((noinline)) int crm_header(uint8_t *out, uint32_t n, const 
 
     /* the makernote model id (see CRM_CMT3_MODEL_ID) */
     crm_le32(out + crm_moved(CRM_CMT3_MODEL_AT, cnt), CRM_CMT3_MODEL_ID);
+
+#ifndef CRM_NO_PLAYBACK_BOXES
+    /* XMP and preview after the moov; CTBO (in the moov's first uuid, before the tables that
+     * grow) entries 1 and 2 point at them: {index, offset, size}, big-endian, 20 bytes each */
+    uint8_t *ctbo = 0;
+    for (uint32_t i = CRM_MOOV_AT; i + 4u <= 0x200u; i++)
+        if (!memcmp(out + i, "CTBO", 4)) { ctbo = out + i + 4; break; }
+    if (ctbo && crm_rd_be32(ctbo) >= 2u && crm_rd_be32(ctbo + 4) == 1u && crm_rd_be32(ctbo + 24) == 2u
+        && CRM_REGION - 16u - o >= CRM_XMP_BOX + CRM_PRVW_BOX + 8u)
+    {
+        uint8_t *x = out + o;
+        crm_be32(x, CRM_XMP_BOX); memcpy(x + 4, "uuid", 4); memcpy(x + 8, crm_uuid_xmp, 16);
+        memcpy(x + 24, crm_xmp, sizeof(crm_xmp));
+        crm_be64(ctbo + 8, o); crm_be64(ctbo + 16, CRM_XMP_BOX);
+        o += CRM_XMP_BOX;
+        uint8_t *p = out + o;
+        memset(p, 0, 0x38);
+        crm_be32(p, CRM_PRVW_BOX); memcpy(p + 4, "uuid", 4); memcpy(p + 8, crm_uuid_prvw, 16);
+        crm_be32(p + 0x1C, 1);
+        crm_be32(p + 0x20, CRM_PRVW_BOX - 0x20u); memcpy(p + 0x24, "PRVW", 4);
+        crm_be16(p + 0x2C, 1); crm_be16(p + 0x2E, CRM_PREVIEW_W);
+        crm_be16(p + 0x30, CRM_PREVIEW_H); crm_be16(p + 0x32, 1);
+        crm_be32(p + 0x34, (uint32_t)sizeof(crm_preview_jpeg));
+        memcpy(p + 0x38, crm_preview_jpeg, sizeof(crm_preview_jpeg));
+        crm_be64(ctbo + 28, o); crm_be64(ctbo + 36, CRM_PRVW_BOX);
+        o += CRM_PRVW_BOX;
+    }
+#endif
 
     /* free box up to the mdat header in the last 16 bytes of the region */
     uint32_t free_bytes = CRM_REGION - 16u - o;

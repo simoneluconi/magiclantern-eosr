@@ -261,7 +261,7 @@ static unsigned int crm_other(unsigned int ctx)
 static unsigned int crm_clock(unsigned int unused)
 {
     (void)unused;
-    if (!__atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE)) return 0;
+    if (!__atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE)) { crm_play_step(); return 0; }
     uint32_t s, buffered, total;
     int saving;
     crm_take_progress(&s, &buffered, &total, &saving);

@@ -1007,6 +1007,8 @@ static int finish(const char *failed)
         data_ok = !FIO_GetFileSize(data_path, &size) && size == (uint32_t)file_bytes && w_frames == pub_frames && crm_frames_written == w_frames;
         /* no frame in it: not a movie; the take log stays */
         if (!w_frames && !FIO_RemoveFile(data_path)) data_ok = 1;
+        /* a closed movie in DCIM: Canon's playback lists it (crm_play.c) */
+        else if (w_frames && crm_dcim) crm_play_register(target, take_no);
     }
     crm_note("take %d end: %s, %d frames, %s; Canon heap free at least %d", (int)take_no, label ? label : "", (int)w_frames,
              stop_why ? stop_why : "stopped", crm_heap_min);

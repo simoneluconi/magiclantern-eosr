@@ -162,4 +162,9 @@ enum { CRM_TASK_TAKE, CRM_TASK_WRITER, CRM_TASK_CARD, CRM_TASKS };
 uint32_t crm_task_start(int which, const char *name, uint32_t prio, void (*entry)(void *));
 int crm_tasks_ended(void);          /* 1 when no task of the last take is left */
 
+/* ---- crm_play.c: Canon's playback lists .CRM ---- */
+void crm_play_step(void);           /* installs the hook once, from the seconds clock */
+void crm_play_register(char drive, uint32_t number);   /* DCIM/100CANON file number, after a take */
+int crm_play_on(void);
+
 #endif
