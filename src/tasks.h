@@ -419,4 +419,19 @@ int task_count();
  * 1 = yes or unknown, 0 = no (a failed create is an assert in Canon's code). */
 int task_create_fits(uint32_t stack_size);
 
+/* Only cameras with CONFIG_TASK_CREATE_WITH_STACK have these (the prototypes are
+ * always here for modules, which don't see the camera's config; a module
+ * using them doesn't load elsewhere).
+ * As task_create(), but the task runs on the caller's stack (8-byte aligned,
+ * size a multiple of 8, at least 0x400) instead of one from DryOS system
+ * memory. Returns what task_create() returns: the task id << 1, or an odd
+ * value when no task was created. The stack stays the caller's: DryOS
+ * never frees it. Reuse or free it only once task_ended() says so. */
+uint32_t task_create_with_stack(const char *name, uint32_t priority, void *stack,
+                                uint32_t stack_size, void *entry, void *arg);
+
+/* 1 when the task (a task_create* return value) no longer exists,
+ * so its stack is not in use any more; also 1 for a failed create. */
+int task_ended(uint32_t task);
+
 #endif

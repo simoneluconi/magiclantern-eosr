@@ -50,6 +50,9 @@ DATA_PTR(    0x4100,  task_max)                           // entry in SysConfig 
 THUMB_FN(0xe07c1cda,  msleep)                             // SystemIF::KerSys.c; registered as eventproc "SleepTask" (0xE011271A)
 THUMB_FN(0xe07b93a6,  _task_create)                       // SystemIF::KerTask.c; used to start TaskMain (0xE0100B46), GuiMainTask (0xE04DE4C6); wrapped by task_create() in function_overrides.c
 THUMB_FN(0xe07b95be,  task_create_ex)                     // SystemIF::KerTask.c; as task_create, plus a 6th arg: the CPU (asserts if > 1). Called from 0xE025CE20, 0xE07D5C48, 0xE07DAB36
+THUMB_FN(0xe03c432c,  create_task_internal)               // (entry, arg, stack, stack_size, prio, flags, name) -> id or -1, called by _task_create (0xE07B93F8, stack 0); a caller's stack is used as is (0xE011E966), 0 = from the DryOS pool (TCB+0x4A bit 7)
+THUMB_FN(0xe03c4456,  start_task_internal)                // (id), called by _task_create (0xE07B9404) after create_task_internal
+THUMB_FN(0xe011e846,  dryos_task_by_id)                   // (id) -> task struct, 0 when that task has ended: whole id (with its generation) at +0x40, slot not free (+0x49 != 0xFF)
 
 /** File I/O **/
 THUMB_FN(0xe07b3676,  _FIO_OpenFile)                      // Storage::Storage.c Open

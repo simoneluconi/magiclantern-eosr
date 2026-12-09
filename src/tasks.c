@@ -537,13 +537,28 @@ int task_count()
 #define CONFIG_TASK_SLOTS_RESERVE 4
 #endif
 
+/* a free task slot for one more task, leaving the reserve to Canon */
+static int task_slot_fits(void)
+{
+#ifndef CONFIG_VXWORKS
+    /* The reserves apply once ML has started: the tasks ML starts at boot
+     * always got their slots and stacks, keep it that way. */
+    extern int ml_started;
+    int slots_reserve = ml_started ? CONFIG_TASK_SLOTS_RESERVE : 0;
+    extern unsigned int task_max __attribute__((weak));
+    int n = task_count();
+    if (n >= 0 && n + 1 + slots_reserve > (int) task_max)
+    {
+        return 0;
+    }
+#endif
+    return 1;
+}
+
 int task_create_fits(uint32_t stack_size)
 {
-    /* The reserves apply once ML has started: the tasks ML starts at boot
-     * always got their stacks, keep it that way. */
     extern int ml_started;
     uint32_t sysmem_reserve = ml_started ? CONFIG_TASK_SYSMEM_RESERVE : 0;
-    int slots_reserve = ml_started ? CONFIG_TASK_SLOTS_RESERVE : 0;
 
     /* 0 = DryOS default stack (not known here; small); 0x40: block header and alignment */
     uint32_t need = (stack_size ? stack_size : 0x1000) + 0x40 + sysmem_reserve;
@@ -554,14 +569,53 @@ int task_create_fits(uint32_t stack_size)
         return 0;
     }
 
-#ifndef CONFIG_VXWORKS
-    extern unsigned int task_max __attribute__((weak));
-    int n = task_count();
-    if (n >= 0 && n + 1 + slots_reserve > (int) task_max)
-    {
-        return 0;
-    }
-#endif
-
-    return 1;
+    return task_slot_fits();
 }
+
+#ifdef CONFIG_TASK_CREATE_WITH_STACK
+/* DryOS internals behind task_create() (stubs.S): create_task_internal
+ * returns the task id, or -1 without asserting (bad priority, no free slot);
+ * a non-zero stack is used as is and never given back to system memory. */
+extern int create_task_internal(void *entry, void *arg, void *stack, uint32_t stack_size,
+                                uint32_t priority, uint32_t flags, const char *name);
+extern int start_task_internal(int id);
+extern void *dryos_task_by_id(int id);
+
+/* odd, as Canon's own "create failed" codes */
+#define TASK_WITH_STACK_FAILED 5
+
+uint32_t task_create_with_stack(const char *name, uint32_t priority, void *stack,
+                                uint32_t stack_size, void *entry, void *arg)
+{
+    if (!entry || !stack || ((uintptr_t) stack & 7) || (stack_size & 7) || stack_size < 0x400
+        || priority == 0 || priority >= 0xFF || !task_slot_fits())
+    {
+        DryosDebugMsg(0, 15, "task_create_with_stack(%s): refused, stack %x size 0x%x prio 0x%x",
+                      name, stack, stack_size, priority);
+        return TASK_WITH_STACK_FAILED;
+    }
+
+    /* flags 0: bit 7 would hand our stack to DryOS system memory when the task ends */
+    int id = create_task_internal(entry, arg, stack, stack_size, priority, 0, name);
+    if (id == -1)
+    {
+        DryosDebugMsg(0, 15, "task_create_with_stack(%s): create failed", name);
+        return TASK_WITH_STACK_FAILED;
+    }
+    start_task_internal(id);
+    return (uint32_t) id << 1;
+}
+
+int task_ended(uint32_t task)
+{
+    /* DryOS frees the task slot and switches away in one critical section,
+     * so once the slot is free the stack is no longer in use. The id holds a
+     * generation count: a reused slot has another id. */
+    if (task & 1)
+    {
+        return 1;
+    }
+    int id = task >> 1;
+    return id <= 0 || dryos_task_by_id(id) == 0;
+}
+#endif

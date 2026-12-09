@@ -227,6 +227,12 @@
 #define CONFIG_TASK_STRUCT_V2_SMP
 #define CONFIG_TASK_ATTR_STRUCT_V5
 
+/* task_create_with_stack(): tasks with a stack from the caller instead of
+ * DryOS system memory, where only about 32 KiB is free in movie LV
+ * (largest block 0x4008). Stubs: create_task_internal, start_task_internal,
+ * dryos_task_by_id. */
+#define CONFIG_TASK_CREATE_WITH_STACK
+
 /* src/rom_values.h assumes 64 MiB ROM1 on DIGIC X, R6 has 32 MiB
  * (gang200.bin, mapped at 0xF0000000). ROM0 is 64 MiB, matching the default. */
 #define ROM1_SIZE 0x2000000
