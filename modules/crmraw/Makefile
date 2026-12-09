@@ -7,5 +7,7 @@ include $(TOP_DIR)/modules/Makefile
 
 # ldrex/strex/dmb and __atomic builtins; Canon calls the callbacks as Thumb code
 CFLAGS += -march=armv7-a -mthumb
+# test builds only, e.g. make CRM_TEST_FLAGS=-DCRM_PLAY_DECODE=1 (in-camera CRM playback trial)
+CFLAGS += $(CRM_TEST_FLAGS)
 
 .DEFAULT_GOAL := $(BUILD_DIR)/module_complete

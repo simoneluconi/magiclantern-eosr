@@ -24,6 +24,10 @@
 #define FC_RESCAN_FILE      0xE0776D94u     /* (handle): one file again, under the catalogue lock */
 #define CTG_DCIM_FOLDER     100u            /* 100CANON */
 #define CTG_TYPE_CRM        7u              /* object type of a CRM in a handle (E03578F8) */
+#define CRM_PLAY_WORK_INSN  0xE0448534u     /* movs r0, #0x82 + the first half of a bl (word-aligned) */
+#ifndef CRM_PLAY_DECODE
+#define CRM_PLAY_DECODE 0                   /* see crm_writer.h: off until playback decodes safely */
+#endif
 
 /* entry (0x2C bytes, ctgFileProlog E06E23A6) and FIO find data */
 #define E_FLAGS             2               /* bit 0 conflict, 1 not valid, 4 protect, 5 archive */
@@ -141,10 +145,22 @@ void crm_play_step(void)
     };
     memcpy(hook.orig_content, ctg_file_set_code, sizeof(ctg_file_set_code));
     static uint8_t hook_code[8];
-    struct patch p;
-    int err = convert_f_patch_to_patch(&hook, &p, hook_code);
-    if (!err) err = mmu_reserve_pages_for_patches(&p, 1);
-    if (!err) err = apply_patches(&p, 1);
+    struct patch p[2];
+    uint32_t n = 1;
+    int err = convert_f_patch_to_patch(&hook, &p[0], hook_code);
+#if CRM_PLAY_DECODE
+    /* The player's CRM memory set-up (E0448520) asks Canon's resource manager for work memory
+     * user 0x82, which none of the R6's tables has: Canon asserts (RscMgrWorkMem.c 720). MP4
+     * playback asks for user 0x33 at the same point (E044848E), large enough for what the CRM
+     * path reads (parts 0 and 1); only one movie plays at a time. movs r0, #0x82 -> #0x33. */
+    p[1] = (struct patch) {
+        .addr = (uint8_t *)CRM_PLAY_WORK_INSN, .old_value = 0xF36A2082u, .new_value = 0xF36A2033u,
+        .size = 4, .description = "crmraw: CRM playback work memory", .is_instruction = 1,
+    };
+    n = 2;
+#endif
+    if (!err) err = mmu_reserve_pages_for_patches(p, n);
+    if (!err) err = apply_patches(p, n);
     play_state = err ? -1 : 1;
     crm_note("playback hook: %s (%d)", err ? "refused" : "on", err);
     if (play_state == 1) { register_all('A'); register_all('B'); }
