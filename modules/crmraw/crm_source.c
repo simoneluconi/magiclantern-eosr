@@ -434,9 +434,15 @@ static const char *wait_edge(uint32_t win[12], uint32_t sizes[5], const uint32_t
  * timer; its callback (interrupt context) only gives the semaphore. */
 static struct semaphore *nap_sem;
 static void nap_cbr(int expiry, void *priv) { (void)expiry; if (priv) give_semaphore((struct semaphore *)priv); }
+void crm_sem_drain(struct semaphore *s)
+{
+    for (int i = 0; s && i < 64 && take_semaphore_now(s) == 0; i++) {}
+}
+
 static void nap(uint32_t us)
 {
     struct semaphore *s = nap_sem;
+    crm_sem_drain(s);   /* a late give of an earlier nap would end this one at once */
     if (s && us && !((uint32_t)SetHPTimerAfterNow((int)us, nap_cbr, nap_cbr, s) & 1u))
     {
         take_semaphore(s, (int)(us / 1000u) + 10);
@@ -733,7 +739,8 @@ static int probe_period(uint32_t period_us, uint32_t need, uint32_t need_obs, ui
             previous_poll = stamp; previous_rd = st.rd; have_previous = 1;
         }
         msleep(1);
-    } while (crm_ms() - start < timeout_ms);
+        /* REC pressed again: the setup ends now (the four checks took up to ~13 s) */
+    } while (crm_ms() - start < timeout_ms && !__atomic_load_n(&crm_stop_request, __ATOMIC_ACQUIRE));
     crm_period_us = keep;
     return 0;
 }
@@ -774,7 +781,7 @@ static int probe_fast(uint32_t p, uint32_t need, uint32_t need_obs)
             prev = t0; prev_rd = st.rd; have = 1;
         }
         msleep(1);
-    } while (crm_ms() - start < 3000u);
+    } while (crm_ms() - start < 3000u && !__atomic_load_n(&crm_stop_request, __ATOMIC_ACQUIRE));
     return 0;
 }
 

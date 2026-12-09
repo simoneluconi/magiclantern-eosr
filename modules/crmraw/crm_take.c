@@ -3,6 +3,7 @@
  * the writer task copies records back to the 16 MiB staging ring and the card task writes them.
  * At the end the CRM header region is written at the start of the file.
  * Port of Lucian Paraian's R6 RAW recorder (GPL). */
+#include <stdarg.h>
 #include <dryos.h>
 #include <propvalues.h>
 #include <lens.h>
@@ -50,6 +51,7 @@ struct record_header            /* first bytes of a record in the store */
 #define RECORD_MAGIC "CRM1"
 
 volatile int crm_busy, crm_recording, crm_setup, crm_stop_request;
+volatile int crm_shutdown;
 char crm_last[40] = "not run";
 uint32_t crm_last_frames, crm_last_take;
 int crm_sound_on = 1;
@@ -161,6 +163,9 @@ static const char *store_lease_all(void)
     for (uint32_t i = 0; i < CRM_STORE_LEASES; i++)
     {
         const struct crm_lease_def *d = &crm_store_defs[i];
+        /* 26 segments in the table, CRM_STORE_SEGMENTS in the store: a lease whose segments do
+         * not fit is not taken (it was held unused, and Canon wanting it stopped the take) */
+        if (store.count + d->count > CRM_STORE_SEGMENTS) continue;
         if (!lease_state_ok(d, 0)) continue;
         struct store_ctx *c = store_spare[i];
         store_spare[i] = 0;
@@ -374,6 +379,15 @@ static void writer_task(void *unused)
     for (;;)
     {
         if (card_on && __atomic_load_n(&writer_error, __ATOMIC_ACQUIRE)) break;
+        /* camera power off: a full store takes 15-20 s to drain and crm_deinit waits a few: what
+         * is staged goes to the card, the rest of the store is dropped, and finalize writes the
+         * header for the frames on the card (without it the whole take was unreadable) */
+        if (__atomic_load_n(&crm_shutdown, __ATOMIC_ACQUIRE))
+        {
+            if (card_on) __atomic_store_n(&staged_all, 1, __ATOMIC_RELEASE);
+            else if (!drain(1)) __atomic_store_n(&writer_error, 1, __ATOMIC_RELEASE);
+            break;
+        }
         uint32_t pos, len;
         if (!crm_store_next(&store, &pos, &len))
         {
@@ -440,6 +454,9 @@ static void meta_begin(void)
         sec_of_day = (uint32_t)t.tm_hour * 3600u + (uint32_t)t.tm_min * 60u + (uint32_t)t.tm_sec;
         snprintf(date19, sizeof(date19), "%04d:%02d:%02d %02d:%02d:%02d", (int)year, (int)month, (int)day, t.tm_hour, t.tm_min, t.tm_sec);
         qt_time = days_1904(year, month, day) * 86400u + sec_of_day;
+        /* QuickTime's dates are UTC, as in Canon's own movies (Exif keeps the local time and its
+         * offset): local minus Canon's zone and daylight saving (shot_read ran first) */
+        if (shot.tz_known) qt_time -= (uint32_t)((shot.tz_offset + (shot.tz_dst ? 60 : 0)) * 60);
     }
 }
 
@@ -717,7 +734,8 @@ static void is_rec(int on)
  * 0 source checks, 1 encoder checks, 2 capture, 3 submit, 4 store copy (50p), 5 encoder wait,
  * 6 intact check, guards, plan, 7 copy to the store, 8 sound, 9 release, 10 the rest (header, heap) */
 #define PHASES 11
-static uint32_t ph_max[PHASES], ph_sum[PHASES], ph_last[PHASES], ph_frames;
+static uint32_t ph_max[PHASES], ph_last[PHASES], ph_frames;
+static uint64_t ph_sum[PHASES];     /* microseconds: 32 bits wrapped after ~72 minutes of one phase */
 static uint64_t ph_t;
 static void ph_mark(int i)
 {
@@ -727,10 +745,26 @@ static void ph_mark(int i)
     ph_last[i] = d; ph_sum[i] += d;
     if (d > ph_max[i]) ph_max[i] = d;
 }
+/* the average of each phase per frame */
+static void ph_avg(uint32_t avg[PHASES])
+{
+    for (int i = 0; i < PHASES; i++) avg[i] = (uint32_t)crm_udiv64(ph_sum[i], ph_frames ? ph_frames : 1u);
+}
+/* appends to b (cap bytes, *n used) and never past its end: a long line is cut */
+static void log_add(char *b, int *n, int cap, const char *fmt, ...)
+{
+    if (*n < 0 || *n >= cap - 1) return;
+    va_list ap;
+    va_start(ap, fmt);
+    int r = vsnprintf(b + *n, cap - *n, fmt, ap);
+    va_end(ap);
+    if (r > 0) *n = *n + r < cap - 1 ? *n + r : cap - 1;
+}
 static int ph_list(char *b, int cap, const uint32_t *v, uint32_t div)
 {
     int n = 0;
-    for (int i = 0; i < PHASES && n < cap; i++) n += snprintf(b + n, cap - n, "%s%d", i ? " " : "", (int)(v[i] / (div ? div : 1)));
+    b[0] = 0;
+    for (int i = 0; i < PHASES; i++) log_add(b, &n, cap, "%s%d", i ? " " : "", (int)(v[i] / (div ? div : 1)));
     return n;
 }
 
@@ -964,12 +998,15 @@ static void end_writer(void)
     }
 }
 
-/* fill in the header region (needs the source component: before returning it) */
+/* fill in the header region (needs the source component: before returning it). Also after a
+ * quarantine (a capture or encoder error): the frames on the card are good and the guards and
+ * ownership checks below still decide whether the size tables and the stage can be used;
+ * without the header the whole take was unreadable */
 static uint32_t crm_frames_written;
 static void finalize(void)
 {
     crm_frames_written = 0;
-    if (!data_file || !w_frames || !__atomic_load_n(&writer_done, __ATOMIC_ACQUIRE) || crm_src_quarantine) return;
+    if (!data_file || !w_frames || !__atomic_load_n(&writer_done, __ATOMIC_ACQUIRE)) return;
     if (!crm_build_guards() || !crm_src_owned()) return;
     /* frames whose whole region reached the card (after a write error the last ones may not) */
     const volatile uint32_t *sz = (const volatile uint32_t *)SIZES_CPU, *snd = (const volatile uint32_t *)SND_CPU;
@@ -1014,25 +1051,24 @@ static int finish(const char *failed)
         (int)crm_src_stats.kept, (int)crm_src_stats.copy_max_ms, (int)crm_src_stats.restarts, (int)crm_enc_jobs, (int)iso,
         date_ok ? date19 : "none", snd_why ? snd_why : "none", (int)snd_samples, is_why ? is_why : "none",
         failed ? failed : "none", stop_why ? stop_why : "none", crm_src_refusal ? crm_src_refusal : "none", label ? label : "none");
+    if (n < 0) n = 0;
+    if (n >= (int)sizeof(text)) n = (int)sizeof(text) - 1;
     /* frame phases in microseconds: source, encoder checks, capture, submit, store copy, encoder wait, rest */
-    if (n > 0 && (uint32_t)n < sizeof(text) - 200u)
-    {
-        n += snprintf(text + n, sizeof(text) - n, "phase_max_us=");
-        n += ph_list(text + n, sizeof(text) - n, ph_max, 1);
-        n += snprintf(text + n, sizeof(text) - n, "\nphase_avg_us=");
-        n += ph_list(text + n, sizeof(text) - n, ph_sum, ph_frames);
-        n += snprintf(text + n, sizeof(text) - n, "\nphase_last_us=");
-        n += ph_list(text + n, sizeof(text) - n, ph_last, 1);
-        n += snprintf(text + n, sizeof(text) - n, "\ncard_write=%s\n", selftest == 1 ? "direct" : "through ML's buffer");
-    }
-    /* what the header says about the exposure and the lens */
-    if (n > 0 && (uint32_t)n < sizeof(text) - 200u)
-        n += snprintf(text + n, sizeof(text) - n, "shot=%d/%d s f/%d.%d tv8=%d av8=%d av8_range=%d-%d %dmm (%d-%d) lens_id=0x%x lens=%s\n"
+    char list[3][PHASES * 11 + 1];
+    uint32_t avg[PHASES];
+    ph_avg(avg);
+    ph_list(list[0], sizeof(list[0]), ph_max, 1);
+    ph_list(list[1], sizeof(list[1]), avg, 1);
+    ph_list(list[2], sizeof(list[2]), ph_last, 1);
+    log_add(text, &n, sizeof(text), "phase_max_us=%s\nphase_avg_us=%s\nphase_last_us=%s\ncard_write=%s\n",
+            list[0], list[1], list[2], selftest == 1 ? "direct" : "through ML's buffer");
+    /* what the header says about the exposure, the lens and the time zone */
+    log_add(text, &n, sizeof(text), "shot=%d/%d s f/%d.%d tv8=%d av8=%d av8_range=%d-%d %dmm (%d-%d) lens_id=0x%x lens=%s\n"
             "time_zone=%s offset_min=%d dst=%d zone=%d\n",
             (int)shot.exp_num, (int)shot.exp_den, (int)shot.fnumber10 / 10, (int)shot.fnumber10 % 10, (int)shot.tv8, (int)shot.av8,
             (int)shot.av_open8, (int)shot.av_close8, (int)shot.focal, (int)shot.focal_min, (int)shot.focal_max, (int)shot.lens_type,
             shot.lens ? shot.lens : "none", shot.tz_known ? "canon" : "unknown", shot.tz_offset, shot.tz_dst, shot.tz_zone);
-    int text_fits = n > 0 && (uint32_t)n < sizeof(text);
+    int text_fits = n > 0;
     if (log_file)
     {
         text_ok = text_fits && FIO_WriteFile(log_file, text, n) == n;
@@ -1050,7 +1086,7 @@ static int finish(const char *failed)
         /* no frame in it: not a movie; the take log stays */
         if (!w_frames && !FIO_RemoveFile(data_path)) data_ok = 1;
         /* a closed movie in DCIM: Canon's playback lists it (crm_play.c) */
-        else if (w_frames) crm_play_register(target, take_no);
+        else if (crm_frames_written) crm_play_register(target, take_no);   /* only with its header written */
     }
     crm_note("take %d end: %s, %d frames, %s; Canon heap free at least %d", (int)take_no, label ? label : "", (int)w_frames,
              stop_why ? stop_why : "stopped", crm_heap_min);
@@ -1072,8 +1108,13 @@ static void take_reset(void)
         if (store_ctx[i] && __atomic_load_n(&store_ctx[i]->phase, __ATOMIC_ACQUIRE) == PH_RETURNED) store_spare[i] = store_ctx[i];
     memset(store_ctx, 0, sizeof(store_ctx));
     memset(seg_lease, 0, sizeof(seg_lease));
+    /* a data file left open by a card that stopped (writer_done never set): closed now, its
+     * handle was lost before. Safe: start_take checked that every task of that take ended */
+    if (data_file) FIO_CloseFile(data_file);
+    if (log_file) FIO_CloseFile(log_file);
     data_file = log_file = 0;
     snd_why = is_why = 0;
+    snd_samples = 0;    /* the log of a take refused before snd_start showed the last take's */
 }
 
 static void refuse(const char *last, const char *msg)
@@ -1146,6 +1187,7 @@ void crm_take_task(void *unused)
             if (!flush_pending()) label = "Store copy failed";
         }
         end_writer();
+        if (__atomic_load_n(&crm_shutdown, __ATOMIC_ACQUIRE) && !stop_why) stop_why = "camera power off: the buffer not yet on the card dropped";
         finalize();
         end_leases();
         int files_ok = finish(failed);

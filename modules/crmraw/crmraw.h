@@ -110,6 +110,10 @@ int crm_src_restart_ok(const char *why, int frames_done);
 int crm_probe_rate(void);
 int crm_at_expected_edge(uint32_t edge, uint32_t first, uint32_t slot);
 void crm_pause(void);               /* short poll pause: 1 ms (finer at 50p / 59.94p) */
+/* signals left on a counting semaphore by a callback nobody waited for (a timer that fired after
+ * its wait timed out, a job that ended before its wait began): taken before the next wait, so
+ * that wait really sleeps (crm_source.c nap, crm_encoder.c 50p jobs) */
+void crm_sem_drain(struct semaphore *s);
 int crm_low_res_50p(void);          /* Canon's Standby: Low res. at 50p halves the frame rate */
 const char *crm_src_environment(uint32_t win[12], uint32_t sizes[5]);
 int crm_cpu_bus(uint32_t cpu, uint32_t n, const uint32_t win[12], struct crm_seg_bus *out);
@@ -144,6 +148,7 @@ void crm_enc_done_sem(int on);
 /* ---- crm_take.c ---- */
 void crm_take_task(void *unused);
 extern volatile int crm_busy, crm_recording, crm_setup, crm_stop_request;
+extern volatile int crm_shutdown;      /* camera power off (crm_deinit): save what is on the card, drop the rest */
 extern char crm_last[40];           /* the last take's result, for the menu */
 extern uint32_t crm_last_frames, crm_last_take;
 extern int crm_sound_on;

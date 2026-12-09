@@ -102,6 +102,25 @@ void crm_play_register(char drive, uint32_t number)
     if (r) crm_note("playback: rescan of card %s 100-%04d refused (%x)", card, (int)number, r);
 }
 
+/* a take whose header was written (an ftyp box first): a take cut off by a power loss has a
+ * zeroed header region, which Canon's browse code is not shown */
+static int has_header(const char *dir, const char *name)
+{
+    char path[48];
+    snprintf(path, sizeof(path), "%s%s", dir, name);
+    uint8_t *buf = fio_malloc(512);
+    if (!buf) return 0;
+    int ok = 0;
+    FILE *f = FIO_OpenFile(path, O_RDONLY | O_SYNC);
+    if (f)
+    {
+        ok = FIO_ReadFile(f, buf, 512) == 512 && !memcmp(buf + 4, "ftyp", 4);
+        FIO_CloseFile(f);
+    }
+    fio_free(buf);
+    return ok;
+}
+
 /* the CRMs already in X:/DCIM/100CANON (the scan at mount left them hidden) */
 static void register_all(char drive)
 {
@@ -110,21 +129,25 @@ static void register_all(char drive)
     if (!is_dir(dir)) return;
     struct fio_file *file = alloc_fio_file();
     if (!file) return;
+    /* the names first, the files read after the directory search is closed */
+    static char names[128][13];
+    int found = 0, n = 0;
     struct fio_dirent *d = FIO_FindFirstEx(dir, file);
-    int n = 0;
     if (!IS_ERROR(d))
     {
         do
         {
             struct file_info info = convert_fio_file_info(file);
             const char *s = info.name;
-            uint32_t num = crm_dcim_number(s);
-            if (!(info.mode & ATTR_DIRECTORY) && num && !strcmp(s + 8, ".CRM")) { crm_play_register(drive, num); n++; }
+            if (!(info.mode & ATTR_DIRECTORY) && crm_dcim_number(s) && !strcmp(s + 8, ".CRM") && found < 128)
+                snprintf(names[found++], sizeof(names[0]), "%s", s);
         } while (FIO_FindNextEx(d, file) == 0);
         FIO_FindClose(d);
     }
     free(file);
-    if (n) crm_note("playback: %d CRM in %s registered", n, dir);
+    for (int i = 0; i < found; i++)
+        if (has_header(dir, names[i])) { crm_play_register(drive, crm_dcim_number(names[i])); n++; }
+    if (n || found) crm_note("playback: %d of %d CRM in %s registered", n, found, dir);
 }
 
 /* once, from the seconds clock: outside playback and Canon dialogs, not recording */

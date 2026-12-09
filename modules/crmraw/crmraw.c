@@ -155,6 +155,10 @@ static int other_modules_on(void)
     return crm_rd(CRM_OPENGATE_WORD) != CRM_OPENGATE_STOCK || crm_rd(CRM_FPS24_WORD) != CRM_FPS24_STOCK;
 }
 static int movie_standby(void) { return lv_movie_select == 2 && shooting_type == 3; }
+/* REC is RAW's: RAW ON in movie standby, and neither open gate nor 24.00p in effect. With one of
+ * them on, REC (key and remote) is Canon's own recording again, as the menu says ("turn it off
+ * for RAW"); before, the press only showed a notice and nothing recorded */
+static int raw_owns_rec(void) { return crm_on && movie_standby() && !other_modules_on(); }
 
 /* 1 if the take task was started */
 static int start_take(void)
@@ -190,7 +194,7 @@ int crmraw_busy(void) { return __atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE); }
 static int rec_event(int release)
 {
     int busy = __atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE);
-    if (!busy && (!crm_on || !movie_standby())) return 1;
+    if (!busy && !raw_owns_rec()) return 1;
     if (release) return 0;
     if (!busy) start_take();
     else __atomic_store_n(&crm_stop_request, 1, __ATOMIC_RELEASE);
@@ -213,7 +217,7 @@ static unsigned int crm_key(unsigned int ctx)
          * recording; with RAW ON in movie standby, and during takes, it is kept from Canon */
         case KEY_AFON_PRESS:
         case KEY_AFON_RELEASE:
-            return __atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE) || (crm_on && movie_standby()) ? 0 : 1;
+            return __atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE) || raw_owns_rec() ? 0 : 1;
     }
     return 1;
 }
@@ -237,7 +241,7 @@ static unsigned int crm_other(unsigned int ctx)
     struct event *e = (struct event *)ctx;
     if (!e || e->type != CRM_EVENT_REMOTE || e->param != CRM_REMOTE_MOVIE) return 1;
     int busy = __atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE), handled = 1;
-    if (!busy && (!crm_on || !movie_standby())) return 1;
+    if (!busy && !raw_owns_rec()) return 1;
     if (busy) __atomic_store_n(&crm_stop_request, 1, __ATOMIC_RELEASE);
     else if (e->obj) handled = start_take();
     remote_reply(handled);
@@ -360,12 +364,14 @@ static unsigned int crm_init(void)
  * so the callbacks, contexts, timers and sound block Canon may still hold stay valid. This
  * module must not be unloaded at runtime: a take, a quarantined lease or a context left with
  * Canon would call into freed memory. At shutdown a running take is asked to stop and given a
- * few seconds to close its files. */
+ * few seconds to close its files: the writer stops draining the store (crm_shutdown) so the
+ * header of the frames already on the card is written in time. */
 #define DEINIT_WAIT_MS 5000u
 static unsigned int crm_deinit(void)
 {
     if (__atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE))
     {
+        __atomic_store_n(&crm_shutdown, 1, __ATOMIC_RELEASE);
         __atomic_store_n(&crm_stop_request, 1, __ATOMIC_RELEASE);
         for (uint32_t start = crm_ms(); __atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE) && crm_ms() - start < DEINIT_WAIT_MS;) msleep(50);
     }

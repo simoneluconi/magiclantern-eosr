@@ -400,13 +400,18 @@ static int ready_wait(uint32_t m)
     return 1;
 }
 
-/* Lease the pool, then have Canon's encoder task add it to the manager. */
+/* The manager idle, its hook free, no pool: reads only, nothing asked of Canon yet. */
+static int crm_enc_idle(uint32_t m)
+{
+    return ready(m) && broker_clear() && pool_resource_ok(0) && !crm_rd(m + MGR_HOOK_CBR) && !crm_rd(m + MGR_HOOK_CTX)
+        && !crm_rd(m + MGR_POOL_BUSY) && !crm_rd(m + MGR_POOL_COUNT) && !crm_rd(m + MGR_PENDING)
+        && crm_rd(m + MGR_NODES) == m + MGR_NODES && crm_rd(m + MGR_NODES + 4) == m + MGR_NODES;
+}
+
+/* Lease the pool, then have Canon's encoder task add it to the manager (crm_enc_idle first). */
 static int crm_enc_prepare(struct crm_ctx *c)
 {
     uint32_t m = c->manager;
-    if (!ready(m) || !broker_clear() || !pool_resource_ok(0) || crm_rd(m + MGR_HOOK_CBR) || crm_rd(m + MGR_HOOK_CTX)
-        || crm_rd(m + MGR_POOL_BUSY) || crm_rd(m + MGR_POOL_COUNT) || crm_rd(m + MGR_PENDING)
-        || crm_rd(m + MGR_NODES) != m + MGR_NODES || crm_rd(m + MGR_NODES + 4) != m + MGR_NODES) return 0;
     __atomic_store_n(&c->lease_phase, PH_REQUESTED, __ATOMIC_RELEASE);
     crm_lease_get(CRM_POOL_LEASE, (void *)pool_granted, c);
     if (!wait_word(&c->lease_phase, PH_GRANTED, PH_REFUSED) || !crm_enc_pool_owned(c)) return 0;
@@ -579,6 +584,10 @@ const char *crm_enc_submit(struct crm_ctx *c, uint32_t manager, const uint32_t l
     memcpy(c->limits, limits, sizeof(c->limits));
     const char *e = recheck();
     if (e) return e;
+    /* a busy encoder or a broker row in use is only a refusal: nothing was asked of Canon, so
+     * no quarantine (which needed a camera restart before the next take) */
+    if (!crm_enc_idle(manager)) return "encoder not idle";
+    if (crm_direct) crm_sem_drain(done_sem);    /* gives of jobs that ended before their wait */
     *clean = 0;
     if (!crm_enc_prepare(c)) { crm_enc_quarantine(c); return "owned buffer setup refused"; }
     struct crm_request req;

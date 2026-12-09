@@ -49,17 +49,19 @@ extern void* _prop_cleanup(void* token, int property);
  * loaded after prop_init) go to Canon as extra slaves, each with its own token for
  * _prop_cleanup. Before this a module only got the properties the core listened to anyway
  * (R6: PROP_MOVIE_DIGITAL_IS never reached opengate). */
-#define PROP_EXTRA_SLAVES 4
+/* one per prop_update_registration that adds properties: the module load at boot, and one
+ * per Lua script that adds a property handler */
+#define PROP_EXTRA_SLAVES 8
 static int registered;                  /* the first slave is registered */
 static int registered_props;            /* property_list entries Canon has */
 static int extra_slaves;
 static void * extra_token[PROP_EXTRA_SLAVES];
-static void extra_token_0(void * token) { extra_token[0] = token; }
-static void extra_token_1(void * token) { extra_token[1] = token; }
-static void extra_token_2(void * token) { extra_token[2] = token; }
-static void extra_token_3(void * token) { extra_token[3] = token; }
+#define EXTRA_TOKEN_HANDLER(i) static void extra_token_##i(void * token) { extra_token[i] = token; }
+EXTRA_TOKEN_HANDLER(0) EXTRA_TOKEN_HANDLER(1) EXTRA_TOKEN_HANDLER(2) EXTRA_TOKEN_HANDLER(3)
+EXTRA_TOKEN_HANDLER(4) EXTRA_TOKEN_HANDLER(5) EXTRA_TOKEN_HANDLER(6) EXTRA_TOKEN_HANDLER(7)
 static void (* const extra_token_handlers[PROP_EXTRA_SLAVES])(void *) =
-    { extra_token_0, extra_token_1, extra_token_2, extra_token_3 };
+    { extra_token_0, extra_token_1, extra_token_2, extra_token_3,
+      extra_token_4, extra_token_5, extra_token_6, extra_token_7 };
 
 //~ static int current_prop_handler = 0;
 
