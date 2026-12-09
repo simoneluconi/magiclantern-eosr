@@ -20,8 +20,6 @@
 static CONFIG_INT("crmraw.on", crm_on, 0);
 static CONFIG_INT("crmraw.size", crm_size, CRM_SIZE_DEFAULT);
 static CONFIG_INT("crmraw.sound", crm_sound_cfg, 1);
-static CONFIG_INT("crmraw.location", crm_location, 0);
-int crm_dcim;
 
 /* Canon's button events (type 0) */
 #define KEY_REC_PRESS       0x2D    /* record button */
@@ -136,28 +134,17 @@ static int dcim_scan(char drive, uint8_t used[CRM_USED_BYTES])
 }
 
 static uint8_t dcim_used[CRM_USED_BYTES];
-static uint32_t root_next;
-static char root_drive;
 
+/* X:/DCIM/100CANON/MVI_nnnn.CRM next to Canon's movies, its log X:/MVI_nnnn.TXT */
 uint32_t crm_take_names(char drive, char data[32], char log[32])
 {
-    if (crm_dcim)
-    {
-        if (!dcim_scan(drive, dcim_used)) return 0;
-        uint32_t n = crm_dcim_pick(dcim_used, drive, exists, 0);
-        if (!n) return 0;
-        crm_dcim_name(data, drive, n);
-        crm_dcim_log_name(log, drive, n);
-        /* the pick skips numbers in the folder and existing logs; the data name is checked too */
-        return exists(data, 0) ? 0 : n;
-    }
-    if (drive != root_drive) { root_drive = drive; root_next = 0; }
-    uint32_t n = crm_root_free(drive, root_next, exists, 0);
+    if (!dcim_scan(drive, dcim_used)) return 0;
+    uint32_t n = crm_dcim_pick(dcim_used, drive, exists, 0);
     if (!n) return 0;
-    crm_root_name(data, drive, n, "CRM");
-    crm_root_name(log, drive, n, "TXT");
-    root_next = n + 1u;
-    return n;
+    crm_dcim_name(data, drive, n);
+    crm_dcim_log_name(log, drive, n);
+    /* the pick skips numbers in the folder and existing logs; the data name is checked too */
+    return exists(data, 0) ? 0 : n;
 }
 
 /* ---- record button ---- */
@@ -179,7 +166,6 @@ static int start_take(void)
     if (!crm_tasks_ended()) { crm_notice(3000, "RAW: the last take is still ending"); return 0; }
     crm_geom = &crm_sizes[(uint32_t)crm_size < CRM_SIZES ? (uint32_t)crm_size : CRM_SIZE_DEFAULT];
     crm_sound_on = crm_sound_cfg;
-    crm_dcim = crm_location;
     __atomic_store_n(&crm_stop_request, 0, __ATOMIC_RELEASE);
     __atomic_store_n(&crm_busy, 1, __ATOMIC_RELEASE);
     /* 50p and 59.94p (columns 1 and 0): at 0x19, 50p takes stopped after 2-14 s with this
@@ -319,15 +305,6 @@ static struct menu_entry crm_menu[] =
                 .help    = "Canon's mic or jack, 48 kHz 16-bit stereo.",
             },
             {
-                .name    = "File location",
-                .priv    = &crm_location,
-                .max     = 1,
-                .update  = crm_locked_update,
-                .choices = CHOICES("Card root", "DCIM (Canon playback)"),
-                .help    = "Card root: RAW_nnnn.CRM. DCIM: MVI_nnnn.CRM",
-                .help2   = "next to Canon's movies. The .TXT log is in the root.",
-            },
-            {
                 .name    = "Last take",
                 .update  = crm_last_update,
                 .icon_type = IT_ALWAYS_ON,
@@ -381,5 +358,4 @@ MODULE_CONFIGS_START()
     MODULE_CONFIG(crm_on)
     MODULE_CONFIG(crm_size)
     MODULE_CONFIG(crm_sound_cfg)
-    MODULE_CONFIG(crm_location)
 MODULE_CONFIGS_END()

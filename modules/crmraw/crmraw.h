@@ -150,7 +150,6 @@ extern int crm_sound_on;
 void crm_take_progress(uint32_t *seconds, uint32_t *buffered, uint32_t *store_total, int *saving);
 
 /* ---- crmraw.c ---- */
-extern int crm_dcim;                /* file location: 0 card root, 1 DCIM */
 char crm_find_target(char *boot);   /* the other card, without AUTOEXEC.BIN */
 /* the take's file names: data and log; 0 if no free number */
 uint32_t crm_take_names(char drive, char data[32], char log[32]);
