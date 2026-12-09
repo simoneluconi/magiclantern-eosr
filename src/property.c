@@ -41,23 +41,62 @@ static void global_token_handler(void * token)
     global_token = token;
 }
 
+/* Canon stub */
+extern void* _prop_cleanup(void* token, int property);
+
+/* Without CONFIG_UNREGISTER_PROP (no prop_unregister_slave stub: every port so far) the first
+ * registration cannot be replaced, so the properties added after it (the handlers of modules,
+ * loaded after prop_init) go to Canon as extra slaves, each with its own token for
+ * _prop_cleanup. Before this a module only got the properties the core listened to anyway
+ * (R6: PROP_MOVIE_DIGITAL_IS never reached opengate). */
+#define PROP_EXTRA_SLAVES 4
+static int registered;                  /* the first slave is registered */
+static int registered_props;            /* property_list entries Canon has */
+static int extra_slaves;
+static void * extra_token[PROP_EXTRA_SLAVES];
+static void extra_token_0(void * token) { extra_token[0] = token; }
+static void extra_token_1(void * token) { extra_token[1] = token; }
+static void extra_token_2(void * token) { extra_token[2] = token; }
+static void extra_token_3(void * token) { extra_token[3] = token; }
+static void (* const extra_token_handlers[PROP_EXTRA_SLAVES])(void *) =
+    { extra_token_0, extra_token_1, extra_token_2, extra_token_3 };
+
 //~ static int current_prop_handler = 0;
+
+static void prop_dispatch(unsigned property, void * priv, void * buf, unsigned len);
 
 static void *
 global_property_handler(
     unsigned        property,
-    void *          UNUSED_ATTR( priv ),
+    void *          priv,
     void *          buf,
     unsigned        len
 )
 {
-    /* Canon stub */
-    extern void* _prop_cleanup(void* token, int property);
-    
 #ifdef CONFIG_5DC
     if (property == 0x80010001) return (void*)_prop_cleanup(global_token, property);
 #endif
+    prop_dispatch(property, priv, buf, len);
+    return (void*)_prop_cleanup(global_token, property);
+}
 
+/* an extra slave's property: priv is the slave's index */
+static void *
+extra_property_handler(
+    unsigned        property,
+    void *          priv,
+    void *          buf,
+    unsigned        len
+)
+{
+    const unsigned slave = (unsigned) priv;
+    prop_dispatch(property, priv, buf, len);
+    if (slave >= PROP_EXTRA_SLAVES || !extra_token[slave]) return 0;
+    return (void*)_prop_cleanup(extra_token[slave], property);
+}
+
+static void prop_dispatch(unsigned property, void * priv, void * buf, unsigned len)
+{
     for (int entry = 0; entry < actual_num_handlers; entry++)
     {
         struct prop_handler *handler = &property_handlers[entry];
@@ -82,7 +121,6 @@ global_property_handler(
             }
         }
     }
-    return (void*)_prop_cleanup(global_token, property);
 }
 
 
@@ -163,6 +201,7 @@ prop_unregister_handlers()
     {
         prop_unregister_slave(global_token);
         global_token = 0;
+        registered = 0;
     }
 #endif
 }
@@ -170,8 +209,10 @@ prop_unregister_handlers()
 static void
 prop_register_handlers()
 {
-    if (global_token == NULL)
+    if (!registered)
     {
+        registered = 1;
+        registered_props = actual_num_properties;
         prop_register_slave(
             property_list,
             actual_num_properties,
@@ -179,7 +220,25 @@ prop_register_handlers()
             NULL,
             global_token_handler
         );
+        return;
     }
+#if !defined(CONFIG_UNREGISTER_PROP)
+    /* the properties added since: one more slave (property_list only grows; a property already
+     * in it is not added twice, so no property reaches two slaves) */
+    if (actual_num_properties > registered_props)
+    {
+        if (extra_slaves >= PROP_EXTRA_SLAVES)
+        {
+            DryosDebugMsg(0, 15, "prop: no extra slave left for %d properties", actual_num_properties - registered_props);
+            return;
+        }
+        const int slave = extra_slaves++;
+        unsigned * const list = &property_list[registered_props];
+        const int count = actual_num_properties - registered_props;
+        registered_props = actual_num_properties;
+        prop_register_slave(list, count, extra_property_handler, (void *) slave, extra_token_handlers[slave]);
+    }
+#endif
 }
 
 /* reset handler setup to the state after startup */

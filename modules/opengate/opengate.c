@@ -1855,6 +1855,7 @@ struct og_mcp { uint32_t fps100, size, readout; };
 static struct og_mcp og_mcp;            /* the movie setting */
 static volatile int og_mcp_calls;
 static volatile int og_crop;            /* movie crop on */
+static volatile int og_dis;             /* Canon's Movie digital IS on (its own movie path, 4) */
 static volatile int og_setting_changes; /* counts posted changes of the setting */
 
 #define OG_MCP_SIZE_UHD     5
@@ -2012,6 +2013,21 @@ PROP_HANDLER(PROP_MOVIE_CROP_MODE)
     og_in_handler = 0;
 }
 
+/* Movie digital IS: Canon posts it while its menu is open, before the LV restarts on path 4.
+ * The patches must go now: a path-4 LV started with them in restarted the camera within a
+ * second (camera 2026-12-09, issue #6) */
+PROP_HANDLER(PROP_MOVIE_DIGITAL_IS)
+{
+    og_in_handler = 1;
+    og_event(PROP_MOVIE_DIGITAL_IS, buf[0], 0, 0, 0, 0, 0);
+    if (og_pend_since) og_pend_switch = 1;
+    int d = buf[0] != 0;
+    if (d != og_dis) og_setting_changes++;
+    og_dis = d;
+    if (d) og_setting_lost("Movie digital IS on");
+    og_in_handler = 0;
+}
+
 /* HDMI connected / disconnected (Canon's connection status, posted at the hot-plug): only
  * noted. Open gate works over HDMI (3:2 and 4:3 seen on a capture card, LV on HDMI from the
  * boot and plugged in under the running LV), and removing the patches here, under the running
@@ -2162,7 +2178,7 @@ static void og_observe_setting(void)
     int cap = og_capmode(), slot = og_slot(), col = og_rd(OG_TIMING_INFO + 0x24);
     if (cap == 0) { cand_n = 0; return; }   /* no capture mode: LV starting or stopping */
     int bad = 0;
-    if (path == OG_PATH_MOVIE_DIS) bad = 4;  /* Canon's digital IS has its own movie path */
+    if (path == OG_PATH_MOVIE_DIS || og_dis) bad = 4;  /* Canon's digital IS has its own movie path */
     else if (cap == OG_CAPMODE_4KCROP || og_crop) bad = 2;
     else if (cap != OG_CAPMODE_4K30 || slot != OG_SLOT_4K30 || !og_rate_of_col(col)) bad = 1;
     else if (!og_prop_ok(col)) bad = 3;
@@ -2548,6 +2564,7 @@ static void og_step(void)
                     !is_movie_mode() || (lv && og_photo_lv()) ? "photo mode" :
                     !lv && !og_menu_stop() ? "no LV" : !og_safe_point() ? "not a safe point" :
                     og_pend_since ? "setting posted" :
+                    og_dis ? "Movie digital IS on" :
                     !r ? "setting unknown" : og_setting_seq != og_setting_changes ? "setting changed" :
                     !og_prop_ok(col) ? "movie setting" : 0;
                 static const char * logged_wait;
@@ -2716,7 +2733,7 @@ static MENU_UPDATE_FUNC(og_update)
                 MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Turn Canon movie cropping OFF.");
             else if (og_setting_bad == 3)
                 MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Use 4K 25p, 29.97p or 23.98p.");
-            else if (og_setting_bad == 4)
+            else if (og_setting_bad == 4 || og_dis)
                 MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Turn Canon Movie digital IS OFF.");
             else if (og_setting_bad || !og_setting_col)
                 MENU_SET_WARNING(MENU_WARN_ADVICE, "Set Canon movie size to 4K 25/29.97/23.98p, crop OFF.");
@@ -2829,6 +2846,7 @@ MODULE_CONFIGS_END()
 MODULE_PROPHANDLERS_START()
     MODULE_PROPHANDLER(PROP_MOVIE_CONTROL_PARAM)
     MODULE_PROPHANDLER(PROP_MOVIE_CROP_MODE)
+    MODULE_PROPHANDLER(PROP_MOVIE_DIGITAL_IS)
     MODULE_PROPHANDLER(PROP_HDMI_CHANGE)
     MODULE_PROPHANDLER(PROP_LV_ACTION)
     MODULE_PROPHANDLER(PROP_TEMP_DRAM)

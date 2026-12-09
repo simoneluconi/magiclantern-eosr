@@ -517,6 +517,9 @@
 #define PROP_MOVIE_CONTROL_PARAM 0x800000CC
 #define PROP_MOVIE_CONTROL_PARAM_LEN 0x34
 #define PROP_MOVIE_CROP_MODE     0x80020054 // buf[0]: movie crop (non-zero = on)
+// Movie digital IS, two equal words: 0 off, 1 on, 2 enhanced (R6 1.9.0, read on the camera
+// 2026-12-09); posted as soon as it changes in Canon's menu
+#define PROP_MOVIE_DIGITAL_IS    0x80000055
 
 #define PROP_DOF_PREVIEW_MAYBE 0x8005000B
 
