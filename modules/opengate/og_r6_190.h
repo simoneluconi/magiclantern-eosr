@@ -20,6 +20,7 @@
 #define OG_MEMNAV       0xA000      /* MemoryNavigator object pointer, +8 active sub-map */
 
 #define OG_PATH_MOVIE   3
+#define OG_PATH_MOVIE_DIS 4         /* 4K movie with Canon's Movie digital IS on (issue #6: capmode 0x1B, slot 10) */
 #define OG_PATH_PHOTO   0x35
 #define OG_PATH_PHOTO_SMOOTH 0x32   /* photo LV with Disp. performance: Smooth */
 #define OG_CAPMODE_4K30 0x1B        /* 4K UHD <= 30p, no crop */

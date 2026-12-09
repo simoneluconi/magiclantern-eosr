@@ -73,7 +73,7 @@ static const char * og_reason = "";     /* why the last apply was refused or rem
 
 /* the movie setting, learnt from Canon's stock 4K <= 30p LV */
 static volatile int og_setting_col;      /* timing column 2/3/4, 0 = unknown or not OK */
-static volatile int og_setting_bad;      /* 1 not 4K <= 30p, 2 crop, 3 fps not supported */
+static volatile int og_setting_bad;      /* 1 not 4K <= 30p, 2 crop, 3 fps not supported, 4 Movie digital IS */
 static volatile int og_setting_seq;      /* og_setting_changes when the setting was learnt */
 static volatile int og_hdmi;
 static const struct og_rate * og_rate;   /* rate applied, then the live one (all columns are patched) */
@@ -2156,12 +2156,14 @@ static void og_save_setting(int col)
 static void og_observe_setting(void)
 {
     static int cand_bad = -1, cand_col, cand_n;
-    if (!lv || og_path() != OG_PATH_MOVIE || og_removal_needed()) { cand_n = 0; return; }
+    const int path = og_path();
+    if (!lv || (path != OG_PATH_MOVIE && path != OG_PATH_MOVIE_DIS) || og_removal_needed()) { cand_n = 0; return; }
     int seq = og_setting_changes;
     int cap = og_capmode(), slot = og_slot(), col = og_rd(OG_TIMING_INFO + 0x24);
     if (cap == 0) { cand_n = 0; return; }   /* no capture mode: LV starting or stopping */
     int bad = 0;
-    if (cap == OG_CAPMODE_4KCROP || og_crop) bad = 2;
+    if (path == OG_PATH_MOVIE_DIS) bad = 4;  /* Canon's digital IS has its own movie path */
+    else if (cap == OG_CAPMODE_4KCROP || og_crop) bad = 2;
     else if (cap != OG_CAPMODE_4K30 || slot != OG_SLOT_4K30 || !og_rate_of_col(col)) bad = 1;
     else if (!og_prop_ok(col)) bad = 3;
     if (seq != og_setting_changes) { cand_n = 0; return; }   /* the setting changed while reading */
@@ -2245,12 +2247,14 @@ static int og_bad_samples;
  * the patches are removed at the next safe point and the entry is turned off */
 static void og_check_live(void)
 {
-    if (!lv || og_path() != OG_PATH_MOVIE) { og_active_since = 0; og_bad_samples = 0; return; }
+    /* Canon's Movie digital IS (path 4) turned on with the patches in: a wrong live state */
+    const int path = og_path();
+    if (!lv || (path != OG_PATH_MOVIE && path != OG_PATH_MOVIE_DIS)) { og_active_since = 0; og_bad_samples = 0; return; }
     if (!og_active_since) { og_active_since = get_ms_clock(); return; }
     if (get_ms_clock() - og_active_since < 1500) return;
     int cap = og_capmode(), slot = og_slot(), vd = og_rd(OG_IMGCTRL + 0x10);
     const struct og_rate * live = og_rate_of_col(og_rd(OG_TIMING_INFO + 0x24));
-    int ok = cap == OG_CAPMODE_4K30 && slot == OG_SLOT_FULL && live
+    int ok = path == OG_PATH_MOVIE && cap == OG_CAPMODE_4K30 && slot == OG_SLOT_FULL && live
           && vd >= live->fl && vd <= live->fl + 2;
     if (ok)
     {
@@ -2301,14 +2305,15 @@ static void og_check_live(void)
     /* logged from the 3rd sample: the LV teardown at power off shows one or two samples of
      * capture mode 0, and nothing should be written to the card then */
     if (++og_bad_samples == 3)
-        og_log("live state wrong: capmode %x slot %d VD %d fps idx %d", cap, slot, vd, og_rd(OG_TIMING_INFO + 0x24));
+        og_log("live state wrong: path %x capmode %x slot %d VD %d fps idx %d", path, cap, slot, vd, og_rd(OG_TIMING_INFO + 0x24));
     if (RECORDING) return;
     int give_up = og_state == OG_ACTIVE ? og_bad_samples >= OG_BAD_SAMPLES
                 : get_ms_clock() - og_active_since > 4000;
     if (!give_up) return;
     og_log("live check failed (%s): capmode %x slot %d VD %d",
            og_state == OG_ACTIVE ? "active" : "after start", cap, slot, vd);
-    og_reason = og_state == OG_ACTIVE ? "Unexpected movie mode" : "Not taking effect";
+    og_reason = path == OG_PATH_MOVIE_DIS ? "Movie digital IS on"
+              : og_state == OG_ACTIVE ? "Unexpected movie mode" : "Not taking effect";
     NotifyBox(6000, "Open gate: %s.\nTurned off: open the menu once.", og_reason);
     og_ui = 0;
     og_state = OG_REMOVING;
@@ -2711,6 +2716,8 @@ static MENU_UPDATE_FUNC(og_update)
                 MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Turn Canon movie cropping OFF.");
             else if (og_setting_bad == 3)
                 MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Use 4K 25p, 29.97p or 23.98p.");
+            else if (og_setting_bad == 4)
+                MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Turn Canon Movie digital IS OFF.");
             else if (og_setting_bad || !og_setting_col)
                 MENU_SET_WARNING(MENU_WARN_ADVICE, "Set Canon movie size to 4K 25/29.97/23.98p, crop OFF.");
             else
