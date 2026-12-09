@@ -32,3 +32,12 @@ Open gate 4K, 24.00p, ALL-I
     \helplabel{Open gate 4K}\helplabel{24.00p}\helplabel{ALL-I}
 
 Modules: **opengate**, the whole sensor in 3:2 or 4:3; **fps24**, true 24.00p; **alli**, Canon's ALL-I. Load them in the **Modules** tab, then turn the entry on here. Q on a module there: how to set the camera.
+
+RAW video (CRM)
+```````````````
+
+.. raw:: latex
+
+    \helplabel{RAW video (CRM)}
+
+Module **crmraw**: Canon RAW (.CRM) movies, by Canon's encoder, on the card without ML. **REC** starts and stops a take, in 23.98p, 25p, 50p or 59.94p.

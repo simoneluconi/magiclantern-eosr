@@ -64,6 +64,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - How to set the camera for each one is on its info screen: select the module in the **Modules** tab and press **Q**.
 - Open gate clips play on the camera with the whole picture, on the screen and in the viewfinder: **Playback** in the open gate submenu, ON by default. It works with the open gate entry OFF too. Change it outside playback.
 - In photo mode the open gate turns off. Back in movie mode, open the menu once (ML's or Canon's) and it is on again, with the size you chose.
+- Open gate needs Canon's **Movie digital IS** off (the lens and sensor IS work). Turned on, it turns the open gate off at once; the entry waits and says so, and turning digital IS off brings the open gate back.
 
 ### Movie > ALL-I
 
@@ -74,6 +75,19 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - High Frame Rate is IPB: turning it on with an ALL-I setting gives Canon's High Frame Rate setting.
 - Not together with open gate.
 - Tested in Canon Log, 4K and FHD 25p: every frame is an I-frame (4K about 440 Mbps), and the clips play on the camera.
+
+### Movie > RAW video (CRM)
+
+- From the module **crmraw**: Canon RAW movies (.CRM, Canon's lossy CRX), made by Canon's own RAW encoder. Premiere Pro opens them like Canon's Cinema RAW Light files.
+- Put a fast card in the slot without ML: the takes go there. ML stays on its own card.
+- Turn it ON, then in movie mode (23.98p, 25p, 50p or 59.94p) **REC** starts and stops a take. The screen shows the time and the buffer while it records, then "Saving" while the rest goes to the card.
+- 23.98p and 25p run on with a fast card (about 65 MB/s at 4352x2448). At 50p and 59.94p the camera buffers about 2 GB: on a V60 card that is about 30 s.
+- 59.94p needs **Movie Servo AF: Disable** (AF menu); the module tells you if it is on.
+- **Frame size**: a centred window of the sensor's RAW frame, from 5496x1920 to 3840x2160 (4352x2448 by default). A new size takes effect after a restart. **Sound**: Canon's mic or jack, 48 kHz stereo.
+- The takes are `DCIM/100CANON/MVI_nnnn.CRM`, with the exposure, the lens and the date, time and time zone of the take. They show up in Canon's playback but don't play there. A short log of each take (`MVI_nnnn.TXT`) goes to the card root; **Last take** in the submenu says how the last one ended.
+- With open gate or 24.00p on, REC records Canon's own movie; turn them off for RAW.
+- Turning the camera off while it saves keeps the frames already on the card.
+- Premiere opens CRM files as Canon Log 2 / Cinema Gamut: choose Canon Log 3 in its Canon RAW source settings if you prefer.
 
 ### Overlay > Cropmarks
 

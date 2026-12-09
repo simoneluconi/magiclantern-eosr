@@ -167,7 +167,7 @@ metadata says UHD. It was not pursued. For the full 4096 width today, open gate 
 | **HD 1280x720** | kinds 23–30, 94–106, captions 0x329–0x32E [data] | menu cells only | low value next to stock FHD 100/119.88 |
 | **Clear scan** | `TvApex2Clearscan` in the AE conversion (E049D696) [code] | no menu and no property found | not traced |
 | Canon hardware false colour / waveform | ORCA FalseColor parameters, `OrcaSubWfm` [names; meaning H] | no user path | ML already has both |
-| Canon RAW movie (CRM) | encoder, CRX writer, player | LiveView front end missing | see [RAW.md](RAW.md) |
+| Canon RAW movie (CRM) | encoder, CRX writer, player | LiveView front end missing; the player's work memory too | done by the crmraw module, which feeds the encoder itself; see [RAW.md](RAW.md) |
 | 4K crop row, Spatial oversampling | hidden rows of Movie rec. quality | dead setters; R5 features [code, H] | nothing to gain |
 
 **Checked and not possible** (missing in the sensor, hardware or ROM):

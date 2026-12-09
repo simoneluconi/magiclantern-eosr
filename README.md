@@ -1,7 +1,7 @@
 Magic Lantern for the Canon EOS R6
 ==================================
 
-**Open gate 4K in 3:2 and 4:3, anamorphic preview, shutter angle, ALL-I, true 24.00p, two-hour clips and more, on the original EOS R6 (firmware 1.9.0).**
+**Canon RAW video, open gate 4K in 3:2 and 4:3, anamorphic preview, shutter angle, ALL-I, true 24.00p, two-hour clips and more, on the original EOS R6 (firmware 1.9.0).**
 
 Magic Lantern (ML) runs next to Canon's firmware, straight from the memory card. This unofficial
 fork brings it to the R6, with extra video features.
@@ -16,6 +16,7 @@ fork brings it to the R6, with extra video features.
 
 | | Feature | What you get |
 |---|---|---|
+| 🎥 | **RAW&nbsp;video** | **Canon RAW (.CRM)** movies from Canon's own RAW encoder: 23.98p and 25p continuous, 50p and 59.94p in bursts, up to 5496 pixels wide, with sound, and the exposure, lens and time zone in the file. *Module, experimental.* |
 | 🎞️ | **Open&nbsp;gate&nbsp;4K** | Record the **whole sensor height**: 4096x2736 in 3:2, or 3840x2880 in 4:3 for anamorphic lenses. HEVC 4:2:2 10-bit with Canon Log, or H.264. 25p, 29.97p, 23.98p. The clips play on the camera too, whole picture. *Module, experimental.* |
 | 🔭 | **Anamorphic&nbsp;preview** | See your anamorphic lens **desqueezed** on the screen and in the viewfinder, sharp and smooth, also while recording, and in playback. 1.25x, 1.33x, 1.5x, 1.6x, 1.8x or 2x, with open gate 4:3 too, and on HDMI with open gate. |
 | 📐 | **Shutter&nbsp;angle** | Set the shutter as on cinema cameras: **360° to 45°** with the main dial, 180° and 172.8° included, also while recording. It follows the frame rate, exact to one sensor line, also with open gate. |
@@ -29,8 +30,8 @@ fork brings it to the R6, with extra video features.
 | 🗑️ | **Erase&nbsp;on&nbsp;both&nbsp;cards** | Recording to both cards? Erase a clip in playback and its copy on the other card goes too. |
 | 🖼️ | **Cropmarks** | Framing guides on the LiveView, including your own bitmaps. |
 
-The modules sit in the **Modules** tab and turn on from the ML menu; open gate and 24.00p are
-used one at a time. Their limits are in their own info screen on the camera.
+The modules sit in the **Modules** tab and turn on from the ML menu; RAW video, open gate and
+24.00p are used one at a time. Their limits are in their own info screen on the camera.
 
 ### Open gate 4K
 
@@ -68,7 +69,7 @@ the clips play back on the camera with the whole picture.
 
 Zebras, focus peaking, the histogram, the intervalometer, the bulb timer and silent shooting
 (Canon's electronic shutter) are left to Canon, which already does them well. Not available yet:
-RAW / MLV video ([research notes](docs/r6/RAW.md)), dual ISO, and Lua scripts that change camera settings.
+MLV raw video, dual ISO, and Lua scripts that change camera settings.
 
 ## Getting started
 
@@ -105,7 +106,7 @@ firmware addresses are for R6 1.9.0. All R6 docs are listed in [docs/r6](docs/r6
 | [Open gate internals](docs/r6/OPEN-GATE-INTERNALS.md) | Open gate 4K on DIGIC X: sensor readout, LiveView pipeline, buffers, encoder and playback at 4096x2736 |
 | [Video unlocks](docs/r6/VIDEO-UNLOCKS.md) | How ALL-I, true 24.00p and clips up to 1:59:59 were unlocked |
 | [Hidden Canon features](docs/r6/HIDDEN-FEATURES.md) | 4K DCI (and why it fails), Canon Log 3, pre-recording, FHD 24.00p |
-| [RAW video](docs/r6/RAW.md) | The LiveView raw tap, card slots and data rates, Canon's own RAW encoder |
+| [RAW video](docs/r6/RAW.md) | How the RAW module feeds Canon's CRM encoder, the CRM file, Canon's playback chain, the LiveView raw tap and data rates |
 | [Porting notes](docs/r6/PORTING-NOTES.md) | patch_mmu, dials and the CameraConductor, redraw while recording, menu text widths |
 | [Developer tools](tools/r6/ptp/README.md) | Drive the camera over USB: call functions, read memory, flash, screenshots |
 
@@ -118,6 +119,7 @@ camera hung, say how it came back (battery pull, card out).
 
 - The **Magic Lantern** developers, for ML and the DIGIC X groundwork: [magiclantern.fm](https://www.magiclantern.fm/)
 - **andrewpoison**, for the first R6 1.9.0 port
+- **Lucian Paraian**, for the [R6 RAW recorder](https://github.com/LucianParaian/magiclantern-r6-raw) behind the RAW video module
 - **lclevy**, for the [Canon Basic examples](https://github.com/lclevy/cbasic_examples) behind the boot flag scripts
 - The **CHDK** project, for the PTP protocol and `ptpcam`
 

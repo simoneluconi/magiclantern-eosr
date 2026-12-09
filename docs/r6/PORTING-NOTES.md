@@ -251,6 +251,11 @@ When it returns 1 the hook answers 3 (callers that get 3 don't read `func`).
 | Temperatures | The 30 / 40 min 4K limits come from a time-based heat budget table (0xE0D9CEA4, 24 rows), not a temperature reading; sensor thresholds are a separate mechanism. Movie > Heat timer scales only the table's seconds. See [OVERHEAT](OVERHEAT.md) [code + cam] |
 | lens_info | When reading ML's `lens_info` from outside (PTP), compute offsets from the build: `raw_shutter` is byte +125, after `picstyle` [cam] |
 | ROM1 | 32 MiB on the R6, not the 64 MiB `src/rom_values.h` assumes for DIGIC X (`ROM1_SIZE`) |
+| Property handlers of modules | ML registers its property list with Canon once, at boot. No port has a `prop_unregister_slave` stub, so `prop_update_registration()` could not add the properties of modules loaded later: a module (or Lua script) only got the properties the core listened to anyway. Now each update that adds properties registers them as an extra Canon slave with its own token (up to 8; `src/property.c`) [code + cam] |
+| Movie digital IS | PROP_MOVIE_DIGITAL_IS 0x80000055, two equal words: 0 off, 1 on, 2 enhanced; posted while Canon's menu is open. On, the 4K movie LV runs on Y2V path 4 instead of 3 (found with a property log) [cam] |
+| Time zone | `LoadCalendarFromRTC` leaves `tm_isdst` and `tm_gmtoff` at 0. Canon's setting is a struct at [0x6F38]: +0x20 table length (33), +0x24 table of {offset in minutes, zone}, +0x28 daylight saving 0/1, +0x2C offset of a zone not in the table, +0x30 zone. The zone indexes are the makernote TimeZoneCity codes (19 Paris, 20 London). `get_time_zone()` in `src/util.c` reads it (`CANON_TIME_ZONE` in `consts.h`; layout from andrewpoison's notes) [cam] |
+| Lens aperture range | `lens_info.raw_aperture_min/max` come from PROP_LENS_DYNAMIC_DATA AVO / AVMAX, Code768 converted (`CONFIG_EXPO_CODE768`); they were 0 before [cam] |
+| Task stacks | DryOS system memory has ~33 KB free with this build, largest block ~16 KB: a 16 KB `task_create()` stack fails. `task_create_with_stack()` (`src/tasks.c`) starts a task on a stack the caller owns (R6 stubs create_task_internal / start_task_internal) [code + cam] |
 
 ### 4.1 From the first R6 fork to standard ML
 
@@ -263,7 +268,8 @@ ML's standard code and platform switches, and skips what the R6 already does nat
 - **Native on the R6, left to Canon:** zebras, focus peaking, histogram, intervalometer, bulb timer, AEB, silent
   shutter, magnify.
 - **Still blocked:** anything that writes exposure properties (ML's Expo menus, ETTR apply, Lua `camera.*` writes),
-  rack / follow focus (lens drive property), and RAW video (no raw LV path in the standard modules; see [RAW](RAW.md)).
+  rack / follow focus (lens drive property), and MLV raw video (no raw LV path in the standard modules). Canon RAW
+  (.CRM) video works through the crmraw module; see [RAW](RAW.md).
 
 ## 5. Menu text width on the R6 LCD
 

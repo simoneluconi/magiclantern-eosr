@@ -239,6 +239,10 @@ That held at three line times. [cam] At the start, the rate was about one error 
   Hence the user rule: change size and rate in Canon's MENU, and turn the entry off before using the Q menu for them.
 - **Photo mode:** the patches go, and come back at the next menu stop in movie mode. If they stay in, Canon's direct
   photo → movie mode change into slot 9 freezes the camera. [cam]
+- **Movie digital IS:** on, Canon's 4K movie LiveView runs on Y2V path 4 (capture mode 0x1B, slot 10) instead of
+  path 3. A path-4 LiveView started with the patches in restarted the camera within a second. PROP_MOVIE_DIGITAL_IS
+  (0x80000055) is posted while Canon's menu is still open, so the handler removes the patches there, as for movie
+  crop; the entry then waits with "Turn Canon Movie digital IS OFF", and turning it off applies again. [cam, issue #6]
 - **Logging:** with the debug entry on, an assert hook writes file and line of any assert to `ML/LOGS/OPENGATE.LOG`.
 
 ## 10. In-camera playback
@@ -269,7 +273,10 @@ active with the open gate off too) applies a separate patch set that only acts o
   card write). The clip stayed an unfinalized `.DAT` with three full 32 MiB mux buffers of valid chunks, which could
   be rebuilt into an MP4. Three later tries, stock and 4:3, finalized normally. [cam]
 - **Not available with open gate:** ALL-I (the alli module refuses it; the encoder path has never run at 2736 / 2880
-  rows), crop modes, 50p and up, 24.00p.
+  rows), crop modes, 50p and up, 24.00p, Canon's Movie digital IS, RAW video (with open gate on, REC records the
+  open gate MP4).
+- **Memory:** the ROM patch pages (~1.1 MB of Canon's AllocateMemory) stay reserved until power off, also after the
+  entry is turned off; ML's patch_mmu never unmaps a remapped page.
 
 ## 12. Porting to another DIGIC X body
 

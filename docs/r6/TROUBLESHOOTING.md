@@ -47,6 +47,22 @@ Canon's player rejects clips over 30 minutes unless ML patches it. ML does that 
 
 With the time limit above 29:59 this should not happen. Note the movie mode and when it stopped, and report it. With **29:59 (Canon)** selected, ML changes nothing in the movie writer.
 
+## RAW video: REC does nothing, or the take stops early
+
+- **"RAW refused"** with a reason: the module says what to change (for example *59.94p: set Movie Servo AF to Disable*, or a frame rate it does not record). **Last take** in the RAW video submenu repeats it.
+- **"Buffer full, saved"**: the card is slower than the take. At 50p and 59.94p this is expected after about 30 s on a V60 card; at 23.98p and 25p use a faster card, or a smaller frame size.
+- **"Restart required"**: a Canon resource did not come back after an error. Turn the camera off and on before the next take. The take itself is saved.
+- With open gate or 24.00p on, REC records Canon's movie instead.
+- Each take's `MVI_nnnn.TXT` in the card root has the details; attach it when you report a problem.
+
+## A RAW take says "Cannot play back movie" on the camera
+
+That is expected: Canon's player on the R6 lists CRM files but cannot play them. Play them on a computer.
+
+## Open gate stays on "Waiting"
+
+The entry's help line says what is missing: a 4K UHD setting at 25p, 29.97p or 23.98p, movie crop off, Canon's **Movie digital IS** off, or 24.00p off. In photo mode it waits for movie mode; once the camera is set, open the menu once.
+
 ## A new ML build does not start after an update
 
 Remove the battery and put the card in a PC. On the R6 the memory ML may reserve at start-up is small: a build that reserves too much stops the camera before Canon's start-up completes (screen off, or lit but black). Report which build it was.

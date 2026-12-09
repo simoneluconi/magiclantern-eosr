@@ -22,6 +22,6 @@ developers, with firmware addresses for R6 1.9.0. No Canon code is reproduced.
 | [OPEN-GATE-INTERNALS](OPEN-GATE-INTERNALS.md) | How open gate 4K works on DIGIC X: sensor readout, LiveView pipeline, BUF_A / HEAD BUFFER FULL, encoder and MP4 at 4096x2736, in-camera playback |
 | [VIDEO-UNLOCKS](VIDEO-UNLOCKS.md) | How ALL-I, true 24.00p and clips up to 1:59:59 were unlocked: menu tables, CameraConductor, writer limits |
 | [HIDDEN-FEATURES](HIDDEN-FEATURES.md) | Canon features in the R6 firmware but hidden: 4K DCI (and why it fails), Canon Log 3, pre-recording, FHD 24.00p |
-| [RAW](RAW.md) | RAW video: LiveView raw tap, card slots and DRAM channels, data rates, Canon's CRM encoder |
-| [PORTING-NOTES](PORTING-NOTES.md) | ML internals on the R6: patch_mmu, dials and the CameraConductor, redraw while recording, menu text widths |
+| [RAW](RAW.md) | RAW video: how the crmraw module feeds Canon's CRM encoder, the CRM file and its metadata, Canon's playback chain, LiveView raw tap, data rates |
+| [PORTING-NOTES](PORTING-NOTES.md) | ML internals on the R6: patch_mmu, dials and the CameraConductor, redraw while recording, menu text widths, property handlers of modules, time zone, task stacks |
 | [Developer tools over USB](../../tools/r6/ptp/README.md) | Python / shell tools: call functions, read memory, upload and flash, screenshots, restart |

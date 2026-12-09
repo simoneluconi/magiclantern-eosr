@@ -57,7 +57,8 @@ ML_MODULES = \
     yolo \
     opengate \
     fps24 \
-    alli
+    alli \
+    crmraw
 
 .PHONY: clean $(BUILD_DIR)
 

@@ -2,17 +2,21 @@
 
 Back to [README](../../README.md).
 
-RAW video is not in this port. This page collects what was found while trying, in December 2026, so that
-anyone picking it up does not start from zero. It is written for Magic Lantern developers.
+RAW video is in this port as the **crmraw** module: Canon RAW (.CRM) movies made by Canon's own CRX encoder, fed
+by the module (§0). The rest of this page is what was found before that, in December 2026, so that anyone picking
+up other RAW work does not start from zero. It is written for Magic Lantern developers.
 
 **In short:**
 
-- Getting Canon's LiveView raw frames to the card **works**. Full 5648x3000 frames were dumped at 14, 12 and 10
-  bit, and an EDMAC crop copy runs in 2.3 ms per 1080p frame.
-- **Continuous 4K RAW does not fit an SD card.** The full frame needs 500–740 MB/s at 25p; a UHS-II slot gives at
-  best ~200 MB/s. Crops up to ~2.8K (or short bursts) are the realistic target, and the work stopped there.
-- **Canon's own RAW movie encoder (CRM, as on the R5) is in the R6 ROM, but the LiveView side that feeds it is
-  missing**, so it cannot be unlocked the way ALL-I was.
+- **Canon RAW movies work**: the module takes the LiveView raw frames, has Canon's CRX hardware encoder compress
+  them and writes a CRM file that Canon's tools read. 4352x2448 at 23.98p/25p runs continuously at ~65 MB/s;
+  50p and 59.94p fill a ~2 GB buffer in about 30 s on a V60 card. Based on Lucian Paraian's R6 RAW recorder.
+- Getting Canon's LiveView raw frames to the card uncompressed **works** too. Full 5648x3000 frames were dumped at
+  14, 12 and 10 bit, and an EDMAC crop copy runs in 2.3 ms per 1080p frame.
+- **Continuous uncompressed 4K RAW does not fit an SD card.** The full frame needs 500–740 MB/s at 25p; a UHS-II
+  slot gives at best ~200 MB/s. Crops up to ~2.8K (or short bursts) are the realistic target for MLV.
+- **Canon's own RAW movie chain (CRM, as on the R5) is in the R6 ROM, but the LiveView side that feeds it is
+  missing**, so it cannot be unlocked the way ALL-I was: the module does that feeding itself.
 
 All addresses are for R6 firmware 1.9.0 (ROM0 at E0000000). Labels: **[code]** read in the disassembly,
 **[data]** ROM tables, **[cam]** measured on the camera, **[H]** hypothesis. No Canon code is reproduced here.
@@ -21,6 +25,46 @@ Prior work: Bilal Fakhouri's DIGIC X raw research (branch `digic-x-is-happening`
 [bilalfakhouri/magiclantern_simplified](https://github.com/bilalfakhouri/magiclantern_simplified)) and the R8 port.
 
 ---
+
+## 0. The crmraw module
+
+The module (`modules/crmraw`) is a port of Lucian Paraian's R6 RAW recorder
+([magiclantern-r6-raw](https://github.com/LucianParaian/magiclantern-r6-raw), GPL): the capture, the encoder
+driving and the CRM writer are his work, rebuilt as a module and reworked for this port.
+
+**Per frame** [code, cam]: the take task waits for the LiveView raw frame (a "band" of Canon's raw buffer), copies
+the centred window by DMA into a component it leases from Canon, asks Canon's encoder task for one CRX job
+(codec 13, 12 bit) on it, and copies the encoded pieces plus the frame's metadata record (timecode, CTMD, sound)
+into a store of 19 Canon memory leases (~2 GB, DRAM banks 3–5). A writer task drains the store through a 16 MiB
+staging ring in 8 MiB card writes. The 16 MiB header region at the start of the file is written last, from a CRM
+template, with the frame tables.
+
+**What it took on this port** [cam]:
+
+- Tasks on the module's own stacks (`task_create_with_stack()` in `src/tasks.c`): DryOS system memory has about
+  33 KB free, too little for a 16 KB stack.
+- The take task at priority 0x14 at every rate; waits of 1 ms through Canon's microsecond timer (`msleep` is a 10 ms
+  tick); the status line drawn once a second (a NotifyBox redraw costs ~10 % CPU). With Movie Servo AF and face
+  detection on, 59.94p has no time left (~20 % CPU), so the module asks for Servo AF off.
+- Memory reads of Canon structures are checked against ML's MMU tables (ML replaces Canon's), one MiB at a time.
+- A 2 MB Canon heap reserve: this build leaves ~3.5 MB free (after open gate's patch pages, ~2.4 MB).
+- On power off while saving, the writer stops at a record boundary and the header covers the frames on the card.
+
+**The file** [cam]: ISO-BMFF with Canon's boxes. The moov's Canon uuid (85c0b687) holds CNCV, CCTP, CTBO, CMT1–4
+(Exif and makernote TIFFs) and THMB; after the moov come an XMP uuid, a PRVW uuid (a 960x540 JPEG), a free box and
+the mdat at 16 MiB − 16. The module writes the take's real metadata into the template: exposure, f-number, focal
+length, lens type and name, lens focal and aperture range in CMT2/CMT3 and in every frame's CTMD record (types 4
+and 5, and the makernotes in types 7–9); the time zone from Canon's setting (struct at [0x6F38]: table of 33
+zones, the indexes are the makernote TimeZoneCity codes; +0x28 daylight saving, +0x30 zone) into Exif OffsetTime
+and the makernote TimeInfo. QuickTime dates are UTC, as in Canon's MP4. CMT3 keeps the R5 model id (Resolve reads
+it); a CNOP{CNMI} box at the end of the Canon uuid carries the R6 id for Canon's own reader.
+
+**Canon's playback** [code, cam]: the R6 lists CRM files once the catalogue scan (ctgFileSet E06E2D2C, which has
+no case for the CRM class 0x80) is hooked and each take is re-scanned (FC_ReScanFile E0776D94). Its CRM reader then
+needs CTBO entries 1 and 2 (XMP, PRVW), the CNOP model id and the makernote tag 0x34 (MovieDescEx, with the file
+size). Decoding asks Canon's resource manager for work memory user 0x82, which none of the R6's tables has: an
+assert (RscMgrWorkMem.c 720). Borrowing MP4's user 0x33 hangs the camera. So takes are listed ("Cannot play back
+movie") and play on a computer only; tag 0x34 and the borrow stay behind `CRM_PLAY_DECODE` (off).
 
 ## 1. Camera results
 
@@ -126,9 +170,10 @@ The R6 ROM contains the R5's RAW movie chain, from the record start to the file:
    found. [code, negative]
 4. **The readout modes** the R5 uses for RAW (8KFIT_*, FULL_*) are "Mode Is Not Equipped" stubs on the R6. [code]
 
-So the encoder and writer are there, but feeding them would mean writing Canon's missing LiveView RAW path inside
-ML: possible in principle, very hard and risky in practice. Card speed (§5) would still limit it: a CRM-like
-compressed stream at 4K 24/25p would need roughly 60–120 MB/s [H, from Canon's published R5 rates].
+So the encoder and writer are there, but feeding them means writing Canon's missing LiveView RAW path inside
+ML. The crmraw module (§0) does it without Canon's MVR: it drives the CRX encoder job by job and writes the CRM
+itself. Card speed (§5) still sets the limit: 4352x2448 at
+23.98p measured ~65 MB/s (4.08 GB in 62.8 s on a V60 card) [cam].
 
 ## 7. Open points
 
