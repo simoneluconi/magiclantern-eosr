@@ -1,0 +1,11 @@
+MODULE_NAME = crmraw
+MODULE_OBJS = $(BUILD_DIR)/crmraw.o $(BUILD_DIR)/crm_mem.o $(BUILD_DIR)/crm_source.o $(BUILD_DIR)/crm_encoder.o $(BUILD_DIR)/crm_take.o
+TOP_DIR = ../..
+
+# include modules environment
+include $(TOP_DIR)/modules/Makefile
+
+# ldrex/strex/dmb and __atomic builtins; Canon calls the callbacks as Thumb code
+CFLAGS += -march=armv7-a -mthumb
+
+.DEFAULT_GOAL := $(BUILD_DIR)/module_complete

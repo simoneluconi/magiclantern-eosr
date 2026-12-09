@@ -1,0 +1,315 @@
+/* crmraw: lossy Canon RAW (.CRM) video on the EOS R6 1.9.0, with Canon's own CRX encoder.
+ *
+ * Movie > RAW video (CRM): while it is ON in movie mode, the record button (and a lens or
+ * assigned movie button) starts and stops a RAW take instead of Canon's recording. The take
+ * goes to the card without AUTOEXEC.BIN; 23.98p, 25p, 50p and 59.94p.
+ *
+ * Port of the R6 RAW video recorder by Lucian Paraian (GPL): the capture, encoder and CRM
+ * writer logic are his; this module repackages the final path of his recorder for this tree.
+ * This file: menu, record button, file names, notes. */
+#include <module.h>
+#include <dryos.h>
+#include <menu.h>
+#include <config.h>
+#include <propvalues.h>
+#include <notify_box.h>
+#include <stdarg.h>
+#include "crmraw.h"
+#include "crm_names.h"
+
+static CONFIG_INT("crmraw.on", crm_on, 0);
+static CONFIG_INT("crmraw.size", crm_size, CRM_SIZE_DEFAULT);
+static CONFIG_INT("crmraw.sound", crm_sound_cfg, 1);
+static CONFIG_INT("crmraw.location", crm_location, 0);
+int crm_dcim;
+
+/* Canon's button events (type 0) */
+#define KEY_REC_PRESS       0x2D    /* record button */
+#define KEY_REC_RELEASE     0x2E
+#define KEY_LENS_REC        0xD9    /* lens or assigned movie button: press only */
+#define KEY_Q               0x2B
+#define KEY_AFON_PRESS      0x46
+#define KEY_AFON_RELEASE    0x47
+#define Q_GUARD_MS          1500u   /* a start just after Q is refused (Q opened the Quick menu) */
+#define TAKE_PRIO_5994      0x14    /* 59.94p needs the take task above Canon's display tasks */
+#define TAKE_PRIO           0x19
+#define TAKE_STACK          0x4000
+
+/* ---- notes and notices ---- */
+void crm_notice(int ms, const char *fmt, ...)
+{
+    char text[160];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(text, sizeof(text), fmt, ap);
+    va_end(ap);
+    NotifyBox(ms, "%s", text);
+}
+
+/* one line in ML/LOGS/CRMRAW.LOG; take task only (file I/O) */
+void crm_note(const char *fmt, ...)
+{
+    char text[200];
+    int n = snprintf(text, sizeof(text), "%d ", (int)crm_ms());
+    va_list ap;
+    va_start(ap, fmt);
+    if (n > 0 && n < (int)sizeof(text)) vsnprintf(text + n, sizeof(text) - n, fmt, ap);
+    va_end(ap);
+    n = strlen(text);
+    if (n >= (int)sizeof(text) - 1) n = sizeof(text) - 2;
+    text[n++] = '\n';
+    FILE *f = FIO_CreateFileOrAppend("ML/LOGS/CRMRAW.LOG");
+    if (!f) return;
+    FIO_WriteFile(f, text, n);
+    FIO_CloseFile(f);
+}
+
+/* ---- cards and names ---- */
+/* the card in the other slot from the one with AUTOEXEC.BIN */
+char crm_find_target(char *boot)
+{
+    char boot_path[] = "A:/AUTOEXEC.BIN", root[] = "A:/";
+    uint32_t size;
+    *boot = 0;
+    for (char d = 'A'; d <= 'B'; d++)
+    {
+        boot_path[0] = d;
+        if (FIO_GetFileSize(boot_path, &size)) continue;
+        if (*boot) return 0;        /* both: no way to tell */
+        *boot = d;
+    }
+    if (!*boot) return 0;
+    root[0] = *boot == 'A' ? 'B' : 'A';
+    return is_dir(root) ? root[0] : 0;
+}
+
+static int exists(const char *path, void *ctx)
+{
+    (void)ctx;
+    uint32_t size;
+    return !FIO_GetFileSize(path, &size);
+}
+
+/* numbers of the files in X:/DCIM/100CANON */
+static int dcim_scan(char drive, uint8_t used[CRM_USED_BYTES])
+{
+    char dir[] = "A:/" CRM_DCIM_DIR "/";
+    dir[0] = drive;
+    memset(used, 0, CRM_USED_BYTES);
+    if (!is_dir(dir)) return 0;
+    struct fio_file *file = alloc_fio_file();
+    if (!file) return 0;
+    struct fio_dirent *d = FIO_FindFirstEx(dir, file);
+    if (IS_ERROR(d)) { free(file); return 0; }
+    do
+    {
+        struct file_info info = convert_fio_file_info(file);
+        if (!(info.mode & ATTR_DIRECTORY)) crm_used_mark(used, crm_dcim_number(info.name));
+    } while (FIO_FindNextEx(d, file) == 0);
+    FIO_FindClose(d);
+    free(file);
+    return 1;
+}
+
+static uint8_t dcim_used[CRM_USED_BYTES];
+static uint32_t root_next;
+static char root_drive;
+
+uint32_t crm_take_names(char drive, char data[32], char log[32])
+{
+    if (crm_dcim)
+    {
+        if (!dcim_scan(drive, dcim_used)) return 0;
+        uint32_t n = crm_dcim_pick(dcim_used, drive, exists, 0);
+        if (!n) return 0;
+        crm_dcim_name(data, drive, n);
+        crm_dcim_log_name(log, drive, n);
+        /* the pick skips numbers in the folder and existing logs; the data name is checked too */
+        return exists(data, 0) ? 0 : n;
+    }
+    if (drive != root_drive) { root_drive = drive; root_next = 0; }
+    uint32_t n = crm_root_free(drive, root_next, exists, 0);
+    if (!n) return 0;
+    crm_root_name(data, drive, n, "CRM");
+    crm_root_name(log, drive, n, "TXT");
+    root_next = n + 1u;
+    return n;
+}
+
+/* ---- record button ---- */
+static uint32_t q_ms;
+
+static int other_modules_on(void)
+{
+    return crm_rd(CRM_OPENGATE_WORD) != CRM_OPENGATE_STOCK || crm_rd(CRM_FPS24_WORD) != CRM_FPS24_STOCK;
+}
+static int movie_standby(void) { return lv_movie_select == 2 && shooting_type == 3; }
+
+static void start_take(void)
+{
+    if (gui_menu_shown()) { crm_notice(2000, "Close the menu to record RAW"); return; }
+    if (crm_rd(CRM_GUI_MODE) != 0) { crm_notice(2000, "Close Canon's menu to record RAW"); return; }
+    if (q_ms && crm_ms() - q_ms < Q_GUARD_MS) { crm_notice(2000, "RAW not started (Q pressed)"); return; }
+    if (other_modules_on()) { crm_notice(3000, "RAW: turn off Open gate and 24.00p first"); return; }
+    crm_geom = &crm_sizes[(uint32_t)crm_size < CRM_SIZES ? (uint32_t)crm_size : CRM_SIZE_DEFAULT];
+    crm_sound_on = crm_sound_cfg;
+    crm_dcim = crm_location;
+    __atomic_store_n(&crm_stop_request, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&crm_busy, 1, __ATOMIC_RELEASE);
+    int prio = crm_rd(CRM_RATE_COLUMN) == 0u ? TAKE_PRIO_5994 : TAKE_PRIO;
+    if (task_create("crmraw", prio, TAKE_STACK, crm_take_task, 0) & 1u)
+    {
+        __atomic_store_n(&crm_busy, 0, __ATOMIC_RELEASE);
+        crm_notice(3000, "RAW: task failed");
+    }
+}
+
+/* While a take runs every press stops it (or cancels its setup) whatever the screen; with no
+ * take, a press in movie standby with RAW ON starts one. The release is kept from Canon too. */
+static int rec_event(int release)
+{
+    int busy = __atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE);
+    if (!busy && (!crm_on || !movie_standby())) return 1;
+    if (release) return 0;
+    if (!busy) start_take();
+    else __atomic_store_n(&crm_stop_request, 1, __ATOMIC_RELEASE);
+    return 0;
+}
+
+static unsigned int crm_key(unsigned int ctx)
+{
+    struct event *e = (struct event *)ctx;
+    if (!e || e->type != 0) return 1;
+    switch (e->param)
+    {
+        case KEY_REC_PRESS:  return rec_event(0);
+        case KEY_LENS_REC:   return rec_event(0);
+        case KEY_REC_RELEASE: return rec_event(1);
+        case KEY_Q:
+            q_ms = crm_ms() | 1u;
+            return 1;
+        /* Canon's AF-ON switch event was seen arriving unpressed and starting Canon's own movie
+         * recording; with RAW ON in movie standby, and during takes, it is kept from Canon */
+        case KEY_AFON_PRESS:
+        case KEY_AFON_RELEASE:
+            return __atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE) || (crm_on && movie_standby()) ? 0 : 1;
+    }
+    return 1;
+}
+
+/* recording indicator */
+static unsigned int crm_clock(unsigned int unused)
+{
+    (void)unused;
+    if (!__atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE)) return 0;
+    uint32_t s, buffered, total;
+    int saving;
+    crm_take_progress(&s, &buffered, &total, &saving);
+    if (saving) crm_notice(1100, "Saving RAW: %d MB left", (int)(buffered >> 20));
+    else if (__atomic_load_n(&crm_recording, __ATOMIC_ACQUIRE))
+        crm_notice(1100, "RAW %d:%02d  buffer %d / %d MB", (int)(s / 60u), (int)(s % 60u), (int)(buffered >> 20), (int)(total >> 20));
+    return 0;
+}
+
+/* ---- menu ---- */
+static MENU_UPDATE_FUNC(crm_update)
+{
+    if (crm_busy) MENU_SET_RINFO("%s", crm_recording ? "REC" : "busy");
+    if (other_modules_on())
+        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Open gate or 24.00p is ON: turn it off for RAW.");
+    else if (crm_on && !movie_standby())
+        MENU_SET_WARNING(MENU_WARN_ADVICE, "Works in movie mode, 23.98p/25p/50p/59.94p.");
+}
+
+static MENU_UPDATE_FUNC(crm_last_update)
+{
+    if (crm_last_take) MENU_SET_VALUE("%s, %d fr.", crm_last, (int)crm_last_frames);
+    else MENU_SET_VALUE("%s", crm_last);
+}
+
+static MENU_UPDATE_FUNC(crm_locked_update)
+{
+    if (crm_busy) MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Applies to the next take.");
+}
+
+static struct menu_entry crm_menu[] =
+{
+    {
+        .name   = "RAW video (CRM)",
+        .priv   = &crm_on,
+        .max    = 1,
+        .update = crm_update,
+        .help   = "Canon RAW (.CRM) with Canon's encoder. REC starts it.",
+        .help2  = "Saved on the card without AUTOEXEC.BIN.",
+        .children = (struct menu_entry[]) {
+            {
+                .name    = "Frame size",
+                .priv    = &crm_size,
+                .max     = CRM_SIZES - 1,
+                .update  = crm_locked_update,
+                .choices = CHOICES("5496x1920", "5120x2144", "4352x2448", "4096x2304", "4096x2160", "3840x2160"),
+                .help    = "Centred window of the sensor's RAW frame.",
+                .help2   = "A new size needs a camera restart.",
+            },
+            {
+                .name    = "Sound",
+                .priv    = &crm_sound_cfg,
+                .max     = 1,
+                .update  = crm_locked_update,
+                .help    = "Canon's mic or jack, 48 kHz 16-bit stereo.",
+            },
+            {
+                .name    = "File location",
+                .priv    = &crm_location,
+                .max     = 1,
+                .update  = crm_locked_update,
+                .choices = CHOICES("Card root", "DCIM (Canon playback)"),
+                .help    = "Card root: RAW_nnnn.CRM. DCIM: MVI_nnnn.CRM",
+                .help2   = "next to Canon's movies. The .TXT log is in the root.",
+            },
+            {
+                .name    = "Last take",
+                .update  = crm_last_update,
+                .icon_type = IT_ALWAYS_ON,
+                .help    = "Result of the last take; details in its .TXT log.",
+            },
+            MENU_EOL,
+        },
+    },
+};
+
+/* ---- module ---- */
+static unsigned int crm_init(void)
+{
+    if (!is_camera("R6", "1.9.0"))
+    {
+        printf("crmraw: EOS R6 1.9.0 only\n");
+        return CBR_RET_ERROR;
+    }
+    menu_add("Movie", crm_menu, COUNT(crm_menu));
+    return 0;
+}
+
+static unsigned int crm_deinit(void)
+{
+    if (crm_busy) __atomic_store_n(&crm_stop_request, 1, __ATOMIC_RELEASE);
+    menu_remove("Movie", crm_menu, COUNT(crm_menu));
+    return 0;
+}
+
+MODULE_INFO_START()
+    MODULE_INIT(crm_init)
+    MODULE_DEINIT(crm_deinit)
+MODULE_INFO_END()
+
+MODULE_CBRS_START()
+    MODULE_CBR(CBR_KEYPRESS_RAW, crm_key, 0)
+    MODULE_CBR(CBR_SECONDS_CLOCK, crm_clock, 0)
+MODULE_CBRS_END()
+
+MODULE_CONFIGS_START()
+    MODULE_CONFIG(crm_on)
+    MODULE_CONFIG(crm_size)
+    MODULE_CONFIG(crm_sound_cfg)
+    MODULE_CONFIG(crm_location)
+MODULE_CONFIGS_END()

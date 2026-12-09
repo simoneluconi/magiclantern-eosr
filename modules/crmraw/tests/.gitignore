@@ -1,0 +1,5 @@
+test_mmu
+test_writer
+test_names
+test_store
+*.o
