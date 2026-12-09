@@ -277,16 +277,29 @@ static void status_clear(void)
     status_text[0] = 0;
 }
 
+/* While recording: the take's time (Canon's REC indicator stays off, Canon is not recording).
+ * The buffer only once it really fills (50p / 59.94p, or a card slower than the take), in % of
+ * the store, then for the rest of the take; at 23.98p / 25p on a fast card it stays near 0 */
+#define BUFFER_SHOW_MB 64u
+static int buffer_shown;
 static unsigned int crm_clock(unsigned int unused)
 {
     (void)unused;
-    if (!__atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE)) { status_clear(); crm_play_step(); return 0; }
+    if (!__atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE)) { status_clear(); buffer_shown = 0; crm_play_step(); return 0; }
     uint32_t s, buffered, total;
     int saving;
     crm_take_progress(&s, &buffered, &total, &saving);
-    if (saving) status_show("Saving RAW: %d MB left", (int)(buffered >> 20));
+    const uint32_t used_mb = buffered >> 20, total_mb = total >> 20;
+    if (saving) status_show("Saving RAW: %d MB left", (int)used_mb);
     else if (__atomic_load_n(&crm_recording, __ATOMIC_ACQUIRE))
-        status_show("RAW %d:%02d  buffer %d / %d MB", (int)(s / 60u), (int)(s % 60u), (int)(buffered >> 20), (int)(total >> 20));
+    {
+        if (used_mb >= BUFFER_SHOW_MB) buffer_shown = 1;
+        /* "%d%s" with "%": Canon's vsnprintf drops an argument after "%%" */
+        if (buffer_shown && total_mb)
+            status_show("RAW %d:%02d  buffer %d%s", (int)(s / 60u), (int)(s % 60u), (int)(used_mb * 100u / total_mb), "%");
+        else
+            status_show("RAW %d:%02d", (int)(s / 60u), (int)(s % 60u));
+    }
     return 0;
 }
 
