@@ -86,6 +86,45 @@ static void build(uint32_t l1)
     }
 }
 
+/* the page-by-page definition crm_mmu_range_ok() must match */
+static int ref_range_ok(const struct crm_mmu *m, uint32_t a, uint32_t n)
+{
+    if (!n || a + (n - 1u) < a) return 0;
+    for (uint32_t p = a & ~0xFFFu, last = (a + n - 1u) & ~0xFFFu; ; p += 0x1000u)
+    {
+        if (!crm_mmu_page_ok(m, p, 1)) return 0;
+        if (p == last) return 1;
+    }
+}
+
+/* ranges around every MiB that has a descriptor, plus pseudo-random ones */
+static int range_sweep(const struct crm_mmu *m)
+{
+    static const uint32_t mbs[] = { 0x000, 0x001, 0x01F, 0x020, 0x021, 0x400, 0x401, 0x402, 0x710, 0x71F, 0x720,
+                                    0xC02, 0xD00, 0xE01, 0xE07, 0xE08, 0xE09, 0xF00 };
+    static const uint32_t offs[] = { 0, 0x1, 0xFFF, 0x1000, 0x44FFF, 0x45000, 0x7F000, 0x80000, 0xFF000, 0xFFFFF };
+    static const uint32_t lens[] = { 1, 4, 0x1000, 0x1001, 0x40000, 0xFF000, 0x100000, 0x100001, 0x200000, 0x1000000 };
+    int bad = 0, n = 0;
+    for (unsigned i = 0; i < sizeof(mbs) / sizeof(mbs[0]); i++)
+        for (unsigned j = 0; j < sizeof(offs) / sizeof(offs[0]); j++)
+            for (unsigned k = 0; k < sizeof(lens) / sizeof(lens[0]); k++)
+                for (int back = 0; back < 2; back++)
+                {
+                    uint32_t a = (mbs[i] << 20) + offs[j] - (back ? lens[k] : 0);
+                    n++;
+                    if (crm_mmu_range_ok(m, a, lens[k]) != ref_range_ok(m, a, lens[k])) { bad++; if (bad < 5) printf("  differs at %08x + %x\n", a, lens[k]); }
+                }
+    uint32_t x = 12345u;
+    for (int r = 0; r < 200000; r++)
+    {
+        x = x * 1664525u + 1013904223u; uint32_t a = x;
+        x = x * 1664525u + 1013904223u; uint32_t len = (x >> 8) & 0x3FFFFFu;
+        n++;
+        if (crm_mmu_range_ok(m, a, len) != ref_range_ok(m, a, len)) { bad++; if (bad < 5) printf("  differs at %08x + %x\n", a, len); }
+    }
+    return n > 0 && bad == 0;
+}
+
 static void set_areas(struct crm_mmu *m, uint32_t l1, int with_runtime)
 {
     crm_mmu_reset(m);
@@ -151,6 +190,16 @@ int main(void)
     CHECK(!crm_mmu_range_ok(&m, 0x00001000u, 0));
     CHECK(!crm_mmu_range_ok(&m, 0xFFFFF000u, 0x2000u)); /* wraps */
     CHECK(crm_mmu_range_ok(&m, 0x40000000u, 0x00200000u));
+    CHECK(crm_mmu_range_ok(&m, 0x71000000u, 0x01000000u));  /* a whole supersection */
+    CHECK(!crm_mmu_range_ok(&m, 0xE0740000u, 0x00050000u)); /* runs into the fault entry */
+    reads_outside = 0;
+    CHECK(range_sweep(&m));                                 /* same answers as page by page */
+    CHECK(reads_outside == 0);
+    set_areas(&m, L1, 0);
+    CHECK(crm_mmu_init(&m, L1 + 0x4800, L1, 7) == 0);
+    CHECK(range_sweep(&m));                                 /* runtime table not listed */
+    set_areas(&m, L1, 1);
+    CHECK(crm_mmu_init(&m, L1 + 0x4800, L1, 7) == 0);
 
     /* memory for Canon's callbacks (exclusive access) */
     const uint32_t sctlr = 5u, actlr = 1u << 6, dacr = 0x55555555u;
@@ -174,6 +223,7 @@ int main(void)
     CHECK(crm_mmu_page_ok(&m, 0x00001000u, 1));
     CHECK(crm_mmu_page_ok(&m, 0x71410000u, 1));
     CHECK(!crm_mmu_page_ok(&m, 0xE0700000u, 0));        /* runtime L2 not in Canon's area */
+    CHECK(range_sweep(&m));
 
     printf("test_mmu: %d failures\n", failures);
     return failures != 0;

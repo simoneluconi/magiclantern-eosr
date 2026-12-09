@@ -138,14 +138,30 @@ static inline int crm_mmu_page_ok(const struct crm_mmu *m, uint32_t va, int norm
     return normal ? crm_attr_normal(&a) : a.ap10 != 0;
 }
 
-/* 1 if every page of [a, a+n) is readable Normal memory */
+/* 1 if every page of [a, a+n) is readable Normal memory. Same answer as crm_mmu_page_ok() on
+ * every page, one MiB at a time: a section's attributes hold for its whole MiB, and a page
+ * table's entries for that MiB are checked to lie in one table area together (the encoder's
+ * buffers are tens of MiB: page by page this took about a millisecond per frame). */
 static inline int crm_mmu_range_ok(const struct crm_mmu *m, uint32_t a, uint32_t n)
 {
-    if (!n || a + (n - 1u) < a) return 0;
+    if (!n || a + (n - 1u) < a || !m->l1_1) return 0;
     for (uint32_t p = a & ~0xFFFu, last = (a + n - 1u) & ~0xFFFu; ; p += 0x1000u)
     {
-        if (!crm_mmu_page_ok(m, p, 1)) return 0;
-        if (p == last) return 1;
+        uint32_t mb_last = p | 0x000FF000u, stop = last < mb_last ? last : mb_last;
+        uint32_t at = (p < CRM_MMU_TTBR0_SPAN ? m->l1_0 : m->l1_1) + (p >> 20) * 4u;
+        if (!crm_mmu_in_tables(m, at, 4)) return 0;
+        uint32_t d = CRM_RD32(at);
+        struct crm_attr attr;
+        if ((d & 3u) == 1u)
+        {
+            uint32_t t = d & ~0x3FFu, i0 = (p >> 12) & 0xFFu, i1 = (stop >> 12) & 0xFFu;
+            if (!crm_mmu_in_tables(m, t + i0 * 4u, (i1 - i0 + 1u) * 4u)) return 0;
+            for (uint32_t i = i0; i <= i1; i++)
+                if (!crm_attr_decode(d, CRM_RD32(t + i * 4u), &attr) || !crm_attr_normal(&attr)) return 0;
+        }
+        else if (!crm_attr_decode(d, 0, &attr) || !crm_attr_normal(&attr)) return 0;
+        if (stop == last) return 1;
+        p = stop;
     }
 }
 
