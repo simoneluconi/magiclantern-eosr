@@ -1063,6 +1063,9 @@ void crm_take_task(void *unused)
     if (!target) refuse("No card", "RAW needs a card without AUTOEXEC.BIN\nin the other slot");
     else if (power_size && power_size != crm_geom) refuse("Restart for new size", "Restart the camera\nto record at this frame size");
     else if (crm_low_res_50p()) refuse("Low res. ON", "50p: set Standby: Low res. OFF,\nshutter 1/50 or faster");
+    /* 59.94p leaves no room for Canon's Movie Servo AF (AF and face tasks about a fifth of the
+     * CPU): takes stopped after 2-3 s with it, ran until the buffer was full without (R6 2026-12-09) */
+    else if (crm_rd(CRM_RATE_COLUMN) == 0u && continuous_af_movie) refuse("Servo AF ON", "59.94p: set Movie Servo AF\nto Disable");
     else if (!crm_rom_ok()) refuse("Firmware differs", "RAW refused: Canon code differs\nfrom R6 1.9.0");
     else if (!crm_src_callbacks_ok() || !crm_enc_callbacks_ok() || !CRM_THUMB(store_granted_cb) || !CRM_THUMB(store_returned_cb)
              || !CRM_THUMB(snd_cb0) || !CRM_THUMB(snd_cb1) || !CRM_THUMB(snd_cb2) || !CRM_THUMB(snd_cb3))

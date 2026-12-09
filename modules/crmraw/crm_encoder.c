@@ -375,6 +375,8 @@ refused:
 }
 #undef STAGE
 
+/* Waits on Canon's tasks poll with crm_pause(): a 1 ms timer nap at 50p / 59.94p (DryOS's own
+ * sleep rounds to its 10 ms tick, more than half a 59.94p frame), the plain sleep otherwise. */
 static int wait_word(uint32_t *p, uint32_t value, uint32_t failed)
 {
     uint32_t start = crm_ms();
@@ -383,7 +385,7 @@ static int wait_word(uint32_t *p, uint32_t value, uint32_t failed)
         uint32_t n = __atomic_load_n(p, __ATOMIC_ACQUIRE);
         if (n == value) return 1;
         if (n == failed || crm_ms() - start >= CRM_WAIT_MS) return 0;
-        msleep(10);
+        crm_pause();
     }
 }
 
@@ -393,7 +395,7 @@ static int ready_wait(uint32_t m)
     while (!ready(m))
     {
         if (crm_ms() - start >= CRM_WAIT_MS) return 0;
-        msleep(10);
+        crm_pause();
     }
     return 1;
 }
@@ -437,7 +439,7 @@ static int pool_release(struct crm_ctx *c)
         if (ready(m) && crm_rd(m + MGR_NODES) == m + MGR_NODES && crm_rd(m + MGR_NODES + 4) == m + MGR_NODES && !crm_rd(m + MGR_POOL_BUSY)
             && !crm_rd(m + MGR_POOL_COUNT) && crm_rd(m + MGR_HANDLES + 4) == m + MGR_HANDLES && crm_rd(m + MGR_JOBS + 4) == m + MGR_JOBS) break;
         if (crm_ms() - start >= CRM_WAIT_MS) return 0;
-        msleep(10);
+        crm_pause();
     }
     if (!crm_enc_pool_owned(c) || !broker_clear() || !pool_resource_ok(1) || crm_rd(m + MGR_PENDING)) return 0;
     __atomic_store_n(&c->lease_phase, PH_RETURNING, __ATOMIC_RELEASE);

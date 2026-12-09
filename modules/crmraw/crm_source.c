@@ -392,6 +392,7 @@ static void late_edge(uint32_t now)
 }
 
 static int src_ok_during_wait(void) { return src_resource(1) && src_pages() && band_guards(); }
+static void pause_poll(void);
 
 /* 23.98p / 25p: the next reader change, seen by two polls at most EDGE_GAP_MAX apart, or a
  * frame already one or two buffers on (late catch) */
@@ -425,7 +426,7 @@ static const char *wait_edge(uint32_t win[12], uint32_t sizes[5], const uint32_t
             previous_rd = before.rd; previous_ms = stamp; have_previous = 1;
         }
         if (crm_ms() - start >= 2000) return "no timely fresh RAW buffer edge";
-        msleep(1);
+        pause_poll();
     }
 }
 
@@ -436,14 +437,17 @@ static void nap_cbr(int expiry, void *priv) { (void)expiry; if (priv) give_semap
 static void nap(uint32_t us)
 {
     struct semaphore *s = nap_sem;
-    if (crm_direct && s && us && !((uint32_t)SetHPTimerAfterNow((int)us, nap_cbr, nap_cbr, s) & 1u))
+    if (s && us && !((uint32_t)SetHPTimerAfterNow((int)us, nap_cbr, nap_cbr, s) & 1u))
     {
         take_semaphore(s, (int)(us / 1000u) + 10);
         return;
     }
     msleep(1);
 }
-static void pause_poll(void) { if (crm_direct) nap(1000u); else msleep(1); }
+/* 1 ms at every rate: at 23.98p / 25p too the RAW edge is timed by these polls, and DryOS's
+ * msleep(1) (its 10 ms tick) put the edges up to 10 ms off, enough for the cadence check to stop
+ * takes when the camera is busy (the first minute after power-on, R6 2026-12-09) */
+static void pause_poll(void) { nap(1000u); }
 void crm_pause(void) { pause_poll(); }
 int crm_src_callbacks_ok(void) { return CRM_THUMB(src_granted) && CRM_THUMB(src_returned) && CRM_THUMB(nap_cbr); }
 #define RETRY_US 250u
@@ -670,7 +674,7 @@ void crm_src_take_start(void)
     crm_direct = crm_period_us < 30000u;
     late_max = crm_direct ? 2u * crm_period_us / 1000u - 8u : LATE_MAX;
     gap50_max = 2u * crm_period_us / 1000u - 3u;
-    if (crm_direct && !nap_sem) { struct semaphore *s = create_named_semaphore("crmnap", 0); if (own_sem_ok(s)) nap_sem = s; }
+    if (!nap_sem) { struct semaphore *s = create_named_semaphore("crmnap", 0); if (own_sem_ok(s)) nap_sem = s; }
     last_valid = 0; rotation_proved = 0; crm_src_missed = 0; crm_src_restart_now = 0; crm_src_refusal = 0;
     e50_seen_old_ms = 0; e50_next_hi_us = 0; e50_idx_owed = 0; crm_edge_skip2 = 0;
 }

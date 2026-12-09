@@ -13,6 +13,7 @@
 #include <config.h>
 #include <propvalues.h>
 #include <notify_box.h>
+#include <bmp.h>
 #include <stdarg.h>
 #include "crmraw.h"
 #include "crm_names.h"
@@ -29,8 +30,7 @@ static CONFIG_INT("crmraw.sound", crm_sound_cfg, 1);
 #define KEY_AFON_PRESS      0x46
 #define KEY_AFON_RELEASE    0x47
 #define Q_GUARD_MS          1500u   /* a start just after Q is refused (Q opened the Quick menu) */
-#define TAKE_PRIO_HIGH      0x14    /* 50p / 59.94p: the take task above Canon's display tasks */
-#define TAKE_PRIO           0x19
+#define TAKE_PRIO_HIGH      0x14    /* the take task above Canon's display tasks */
 
 /* ---- task stacks ----
  * In movie LV DryOS system memory has about 32 KiB free in pieces (largest block 0x4008 on
@@ -168,10 +168,11 @@ static int start_take(void)
     crm_sound_on = crm_sound_cfg;
     __atomic_store_n(&crm_stop_request, 0, __ATOMIC_RELEASE);
     __atomic_store_n(&crm_busy, 1, __ATOMIC_RELEASE);
-    /* 50p and 59.94p (columns 1 and 0): at 0x19, 50p takes stopped after 2-14 s with this
-     * build's load ("frame overwritten during encode"); at 0x14 they ran until the buffer was full
-     * (R6, 2026-12-09) */
-    int prio = crm_rd(CRM_RATE_COLUMN) <= 1u ? TAKE_PRIO_HIGH : TAKE_PRIO;
+    /* The take task above Canon's display tasks at every rate. At 0x19, 50p takes stopped after
+     * 2-14 s with this build's load ("frame overwritten during encode") and half the 23.98p takes
+     * started in the first half minute after power-on stopped at a missed frame; at 0x14, 50p and
+     * 59.94p ran until the buffer was full and 5 of 5 such 23.98p takes ran (R6, 2026-12-09). */
+    int prio = TAKE_PRIO_HIGH;
     if (crm_task_start(CRM_TASK_TAKE, "crmraw", prio, crm_take_task) & 1u)
     {
         __atomic_store_n(&crm_busy, 0, __ATOMIC_RELEASE);
@@ -244,16 +245,44 @@ static unsigned int crm_other(unsigned int ctx)
 }
 
 /* recording indicator */
+/* The take's status line, where NotifyBox writes, drawn only when its text changes (once a
+ * second). A NotifyBox stays on screen by printing every 50 ms and redraws ML's screen on each
+ * new text: during a take that kept ML's display conversion busy at 20 Hz (about 10% of the
+ * CPU, R6 2026-12-09), time the 50p / 59.94p frames need. */
+#define STATUS_X 50
+#define STATUS_Y 50
+#define STATUS_H 40
+static char status_text[64];
+static void status_show(const char *fmt, ...)
+{
+    char text[sizeof(status_text)];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(text, sizeof(text), fmt, ap);
+    va_end(ap);
+    if (!strcmp(text, status_text)) return;
+    int old_w = status_text[0] ? bmp_string_width(FONT_LARGE, status_text) : 0, new_w = bmp_string_width(FONT_LARGE, text);
+    if (old_w > new_w) bmp_fill(COLOR_EMPTY, STATUS_X + new_w, STATUS_Y, old_w - new_w, STATUS_H);
+    bmp_printf(FONT_LARGE, STATUS_X, STATUS_Y, "%s", text);
+    memcpy(status_text, text, sizeof(status_text));
+}
+static void status_clear(void)
+{
+    if (!status_text[0]) return;
+    bmp_fill(COLOR_EMPTY, STATUS_X, STATUS_Y, bmp_string_width(FONT_LARGE, status_text), STATUS_H);
+    status_text[0] = 0;
+}
+
 static unsigned int crm_clock(unsigned int unused)
 {
     (void)unused;
-    if (!__atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE)) { crm_play_step(); return 0; }
+    if (!__atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE)) { status_clear(); crm_play_step(); return 0; }
     uint32_t s, buffered, total;
     int saving;
     crm_take_progress(&s, &buffered, &total, &saving);
-    if (saving) crm_notice(1100, "Saving RAW: %d MB left", (int)(buffered >> 20));
+    if (saving) status_show("Saving RAW: %d MB left", (int)(buffered >> 20));
     else if (__atomic_load_n(&crm_recording, __ATOMIC_ACQUIRE))
-        crm_notice(1100, "RAW %d:%02d  buffer %d / %d MB", (int)(s / 60u), (int)(s % 60u), (int)(buffered >> 20), (int)(total >> 20));
+        status_show("RAW %d:%02d  buffer %d / %d MB", (int)(s / 60u), (int)(s % 60u), (int)(buffered >> 20), (int)(total >> 20));
     return 0;
 }
 
