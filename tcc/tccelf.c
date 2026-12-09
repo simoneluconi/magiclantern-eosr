@@ -671,8 +671,10 @@ ST_FUNC void relocate_section(TCCState *s1, Section *s)
 
                 /* Relocation infos */
                 to_thumb = val & 1;
+                /* no PLT section when linking into memory (ML modules):
+                 * s1->plt is NULL there */
                 plt = s1->plt;
-                to_plt = (val >= plt->sh_addr) &&
+                to_plt = plt && (val >= plt->sh_addr) &&
                          (val < plt->sh_addr + plt->data_offset);
                 is_call = (type == R_ARM_THM_CALL);
 
