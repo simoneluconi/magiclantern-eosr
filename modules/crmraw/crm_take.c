@@ -944,7 +944,9 @@ static void finalize(void)
     uint32_t n = 0;
     while (n < w_frames && done + crm_region_bytes(sz[n], snd[n]) <= w_file) { done += crm_region_bytes(sz[n], snd[n]); n++; }
     if (!n) return;
-    struct crm_movie mv = { crm_geom->width, crm_geom->height, cfg, { 0, 0, 0 }, qt_time, iso, date_ok ? date19 : 0 };
+    struct card_info *card = get_card(target == 'B' ? CARD_B : CARD_A);
+    uint32_t cluster = card && card->cluster_size > 0 ? (uint32_t)card->cluster_size : 0u;
+    struct crm_movie mv = { crm_geom->width, crm_geom->height, cfg, { 0, 0, 0 }, qt_time, iso, date_ok ? date19 : 0, cluster };
     if (!crm_rate_for_period(crm_period_us, &mv.rate)) return;
     if (!crm_header((uint8_t *)STAGE_CPU, n, (const uint32_t *)SIZES_CPU, (const uint32_t *)SND_CPU, &mv, (uint64_t)CRM_REGION + w_file)) return;
     if (FIO_SeekSkipFile(data_file, 0, SEEK_SET) != 0) return;

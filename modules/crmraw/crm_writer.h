@@ -31,18 +31,6 @@
 #define CRM_CFG_BYTES           64u         /* CRX configuration (codec 13 main header) */
 #define CRM_SND_MAX_PER_FRAME   1048576u    /* sanity limit on one frame's sound samples */
 
-#ifndef CRM_NO_PLAYBACK_BOXES
-#include "crm_preview.h"
-/* The XMP and preview boxes of Canon's own CR3/CRM files, after the moov: Canon's CRM reader
- * (CrmPrvw E0440C2E, CrmBody E0440DE8 on the R6 1.9.0) finds them through CTBO entries 1 and
- * 2 and refuses the file without them (seen on the camera: "CrmBody: Unknown Version Error",
- * the prolog size taken as entry 1 minus the moov offset). PRVW as CrmBody reads it: 0x38
- * bytes, +0x18 and +0x28 zero, +0x34 the JPEG size (big-endian), then the JPEG. */
-static const uint8_t crm_uuid_xmp[16] =  { 0xbe, 0x7a, 0xcf, 0xcb, 0x97, 0xa9, 0x42, 0xe8, 0x9c, 0x71, 0x99, 0x94, 0x91, 0xe3, 0xaf, 0xac };
-static const uint8_t crm_uuid_prvw[16] = { 0xea, 0xf4, 0x2b, 0x5e, 0x1c, 0x98, 0x4b, 0x88, 0xb9, 0xfb, 0xb7, 0xdc, 0x40, 0x6e, 0x4d, 0x16 };
-#define CRM_XMP_BOX     (24u + (uint32_t)sizeof(crm_xmp))
-#define CRM_PRVW_BOX    (0x38u + (uint32_t)sizeof(crm_preview_jpeg))
-#endif
 
 static uint32_t crm_frame_bytes(uint32_t size) { return (CRM_CRX_AT + size + 511u) & ~511u; }
 static uint32_t crm_snd_bytes(uint32_t samples) { return (samples * 4u + 511u) & ~511u; }
@@ -102,7 +90,106 @@ struct crm_movie
     uint32_t qt_time;               /* seconds since 1904-01-01, 0 = unknown */
     uint32_t iso;                   /* 0 = unknown: the template's value stays */
     const char *date19;             /* "YYYY:MM:DD HH:MM:SS" or NULL */
+    uint32_t cluster_bytes;         /* the card's cluster size, 0 = unknown */
 };
+
+#ifndef CRM_NO_PLAYBACK_BOXES
+#include "crm_preview.h"
+/* The XMP and preview boxes of Canon's own CR3/CRM files, after the moov: Canon's CRM reader
+ * (CrmPrvw E0440C2E, CrmBody E0440DE8 on the R6 1.9.0) finds them through CTBO entries 1 and
+ * 2 and refuses the file without them (seen on the camera: "CrmBody: Unknown Version Error",
+ * the prolog size taken as entry 1 minus the moov offset). PRVW as CrmBody reads it: 0x38
+ * bytes, +0x18 and +0x28 zero, +0x34 the JPEG size (big-endian), then the JPEG. */
+static const uint8_t crm_uuid_xmp[16] =  { 0xbe, 0x7a, 0xcf, 0xcb, 0x97, 0xa9, 0x42, 0xe8, 0x9c, 0x71, 0x99, 0x94, 0x91, 0xe3, 0xaf, 0xac };
+static const uint8_t crm_uuid_prvw[16] = { 0xea, 0xf4, 0x2b, 0x5e, 0x1c, 0x98, 0x4b, 0x88, 0xb9, 0xfb, 0xb7, 0xdc, 0x40, 0x6e, 0x4d, 0x16 };
+#define CRM_XMP_BOX     (24u + (uint32_t)sizeof(crm_xmp))
+#define CRM_PRVW_BOX    (0x38u + (uint32_t)sizeof(crm_preview_jpeg))
+
+/* Canon makernote tag 0x0034 (MovieDescEx), LONG x 47, as the R6's own movies carry it. Canon's
+ * playback compares the file size in it (+0x70, or the u64 at +0xA0 when that is 0) with the
+ * real size (fmGetThumbnailInfo E032B140) and marks the file broken ("Cannot play back movie")
+ * without it. Layout from an R6 MP4 and the readers E030E7D8 / E03E31CA. */
+#define CRM_MDE_TAG     0x0034u
+#define CRM_MDE_BYTES   188u
+static void crm_movie_desc(uint8_t d[CRM_MDE_BYTES], const struct crm_movie *mv, uint32_t n, int sound, uint64_t file_bytes)
+{
+    static const uint32_t slots[6] = { 0x01000000u, 0x09000020u, 0x0A000000u, 0x03000000u, 0x04000000u, 0x05000000u };
+    const uint32_t scale = mv->rate.scale, delta = mv->rate.delta;
+    const uint64_t ms = scale ? crm_udiv64((uint64_t)n * delta * 1000u, scale) : 0u;
+    memset(d, 0, CRM_MDE_BYTES);
+    crm_le32(d + 0x00, CRM_MDE_BYTES);
+    crm_le32(d + 0x04, 6);
+    for (uint32_t i = 0; i < 6; i++) crm_le32(d + 0x08 + 4 * i, slots[i]);
+    crm_le32(d + 0x44, scale); crm_le32(d + 0x48, delta);      /* rate class (meta catalogue) */
+    crm_le32(d + 0x4C, scale); crm_le32(d + 0x50, delta);      /* fps */
+    crm_le32(d + 0x54, 500);
+    crm_le32(d + 0x64, mv->qt_time > 2082844800u ? mv->qt_time - 2082844800u : 0u);   /* first frame, seconds since 1970 */
+    crm_le32(d + 0x70, file_bytes < 0x100000000ull ? (uint32_t)file_bytes : 0u);       /* compared with the file */
+    crm_le32(d + 0x74, 12); crm_le32(d + 0x78, 12); crm_le32(d + 0x7C, 1);
+    crm_le32(d + 0x80, ms < 0xFFFFFFFFull ? (uint32_t)ms : 0xFFFFFFFFu);               /* duration, ms */
+    if (sound)
+    {
+        crm_le32(d + 0x84, CRM_SND_RATE * 32u);                 /* 16-bit stereo, bits per second */
+        crm_le32(d + 0x88, CRM_SND_RATE); crm_le32(d + 0x8C, 2); crm_le32(d + 0x90, 1);
+    }
+    crm_le32(d + 0x94, 0x43524157u);                            /* 'CRAW' */
+    crm_le32(d + 0x98, ms ? (uint32_t)crm_udiv64(file_bytes * 8u * 1000u, (uint32_t)(ms < 0xFFFFFFFFull ? ms : 0xFFFFFFFFu)) : 0u);
+    crm_le32(d + 0x9C, 0xFFFFFFFFu);
+    if (file_bytes >= 0x100000000ull) { crm_le32(d + 0xA0, (uint32_t)file_bytes); crm_le32(d + 0xA4, (uint32_t)(file_bytes >> 32)); }
+    crm_le32(d + 0xB8, mv->cluster_bytes);
+}
+
+/* bytes of one value of a TIFF type (0: unknown type) */
+static uint32_t crm_tiff_size(uint32_t type)
+{
+    static const uint8_t s[14] = { 0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4 };
+    return type < 14u ? s[type] : 0u;
+}
+
+/* inserts tag 0x0034 into the CMT3 makernote box at c (header of 8 bytes, then a little-endian
+ * TIFF with one IFD); out has o bytes of boxes. Returns the bytes added (0: left as it was). */
+static uint32_t crm_cmt3_add_mde(uint8_t *out, uint32_t c, uint32_t o, const uint8_t d[CRM_MDE_BYTES])
+{
+    uint8_t *t = out + c + 8;
+    const uint32_t box = crm_rd_be32(out + c), tiff = box - 8u, add = 12u + CRM_MDE_BYTES;
+    if (box < 16u || c + box > o || memcmp(t, "II*\0", 4) || ((tiff + 12u) & 1u)) return 0;
+    const uint32_t ifd = crm_rd_le32(t + 4);
+    if (ifd + 2u > tiff) return 0;
+    const uint32_t n = t[ifd] | (uint32_t)t[ifd + 1] << 8, entries = ifd + 2u, after = entries + 12u * n;
+    if (after + 4u > tiff) return 0;
+    uint32_t at = n;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        uint32_t tag = t[entries + 12 * i] | (uint32_t)t[entries + 12 * i + 1] << 8;
+        if (tag == CRM_MDE_TAG) return 0;
+        if (tag > CRM_MDE_TAG && at == n) at = i;
+    }
+    /* out-of-line values past the entries move by the new entry's 12 bytes */
+    for (uint32_t i = 0; i < n; i++)
+    {
+        uint8_t *e = t + entries + 12 * i;
+        uint32_t sz = crm_tiff_size(e[2] | (uint32_t)e[3] << 8), cnt = crm_rd_le32(e + 4), v = crm_rd_le32(e + 8);
+        if (!sz) return 0;
+        if ((uint64_t)sz * cnt > 4u && v >= after) crm_le32(e + 8, v + 12u);
+    }
+    uint32_t next = crm_rd_le32(t + after);
+    if (next >= after) crm_le32(t + after, next + 12u);
+    /* the entry, then the data at the end of the TIFF */
+    const uint32_t ins = c + 8u + entries + 12u * at;
+    memmove(out + ins + 12u, out + ins, o - ins);
+    o += 12u;
+    uint8_t *e = out + ins;
+    e[0] = (uint8_t)CRM_MDE_TAG; e[1] = 0; e[2] = 4; e[3] = 0;
+    crm_le32(e + 4, CRM_MDE_BYTES / 4u);
+    crm_le32(e + 8, tiff + 12u);
+    t[ifd] = (uint8_t)(n + 1u); t[ifd + 1] = (uint8_t)((n + 1u) >> 8);
+    const uint32_t end = c + box + 12u;
+    memmove(out + end + CRM_MDE_BYTES, out + end, o - end);
+    memcpy(out + end, d, CRM_MDE_BYTES);
+    crm_be32(out + c, box + add);
+    return add;
+}
+#endif
 
 /* Bytes one table entry adds, and the count of entries (cnt[0] frames, cnt[1] sound chunks,
  * cnt[2] sound stsc runs). */
@@ -253,6 +340,31 @@ static __attribute__((noinline)) int crm_header(uint8_t *out, uint32_t n, const 
      * into the header (sample offsets point past the region, CTBO's XMP and PRVW follow). */
     static const uint8_t canon_uuid[16] = { 0x85, 0xc0, 0xb6, 0x87, 0x82, 0x0f, 0x11, 0xe0, 0x81, 0x11, 0xf4, 0xce, 0x46, 0x2b, 0x6a, 0x48 };
     const uint32_t u = CRM_MOOV_AT + 8u, cnop = 20u;
+    /* MovieDescEx (tag 0x0034) in the uuid's CMT3 makernote. With it Canon's browse checks
+     * pass and the player decodes the first frame, which on the R6 1.9.0 asserts
+     * (RscMgrWorkMem.c 720, AllocWork 0x82; camera 2026-12-09): off until that is solved, so a
+     * take is listed with "Cannot play back movie" and nothing worse. */
+#ifndef CRM_PLAY_DECODE
+#define CRM_PLAY_DECODE 0
+#endif
+    if (CRM_PLAY_DECODE && !memcmp(out + CRM_MOOV_AT + 4, "moov", 4) && !memcmp(out + u + 4, "uuid", 4) && !memcmp(out + u + 8, canon_uuid, 16)
+        && u + crm_rd_be32(out + u) <= o && CRM_REGION - 16u - o >= 12u + CRM_MDE_BYTES + cnop + 8u)
+    {
+        uint32_t c = u + 24u, end = u + crm_rd_be32(out + u);
+        while (c + 8u <= end && crm_rd_be32(out + c) >= 8u && memcmp(out + c + 4, "CMT3", 4)) c += crm_rd_be32(out + c);
+        if (c + 8u <= end && !memcmp(out + c + 4, "CMT3", 4))
+        {
+            uint8_t d[CRM_MDE_BYTES];
+            crm_movie_desc(d, mv, n, cnt[1] != 0u, file_bytes);
+            uint32_t add = crm_cmt3_add_mde(out, c, o, d);
+            if (add)
+            {
+                crm_be32(out + u, crm_rd_be32(out + u) + add);
+                crm_be32(out + CRM_MOOV_AT, crm_rd_be32(out + CRM_MOOV_AT) + add);
+                o += add;
+            }
+        }
+    }
     if (!memcmp(out + CRM_MOOV_AT + 4, "moov", 4) && !memcmp(out + u + 4, "uuid", 4) && !memcmp(out + u + 8, canon_uuid, 16)
         && u + crm_rd_be32(out + u) <= o && CRM_REGION - 16u - o >= cnop + 8u)
     {

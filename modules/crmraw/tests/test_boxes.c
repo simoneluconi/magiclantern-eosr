@@ -12,6 +12,84 @@ static int failures;
 
 static uint64_t rd64(const uint8_t *p) { return (uint64_t)crm_rd_be32(p) << 32 | crm_rd_be32(p + 4); }
 
+/* the CMT3 TIFF of a buffer: its start and length, 0 if none */
+static const uint8_t *cmt3_of(const uint8_t *b, uint32_t len, uint32_t *tiff)
+{
+    for (uint32_t i = 0; i + 8 <= len && i < 0x8000; i++)
+        if (!memcmp(b + i + 4, "CMT3", 4)) { *tiff = crm_rd_be32(b + i) - 8u; return b + i + 8; }
+    return 0;
+}
+static uint32_t le16(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8; }
+
+/* entry of tag in the IFD (count n at t+ifd), 0 if none */
+static const uint8_t *tiff_entry(const uint8_t *t, uint32_t tag)
+{
+    uint32_t ifd = crm_rd_le32(t + 4), n = le16(t + ifd);
+    for (uint32_t i = 0; i < n; i++) if (le16(t + ifd + 2 + 12 * i) == tag) return t + ifd + 2 + 12 * i;
+    return 0;
+}
+static const uint8_t *tiff_data(const uint8_t *t, const uint8_t *e, uint32_t *len)
+{
+    uint32_t sz = crm_tiff_size(le16(e + 2)), cnt = crm_rd_le32(e + 4);
+    *len = sz * cnt;
+    return *len > 4 ? t + crm_rd_le32(e + 8) : e + 8;
+}
+
+/* CMT3 after the writer: entries sorted and in bounds, every template tag with the same data,
+ * MovieDescEx with the file size */
+static void check_cmt3(const uint8_t *out, uint64_t file_bytes)
+{
+    uint32_t tl = 0, ol = 0;
+    const uint8_t *tt = cmt3_of(crm_head, sizeof(crm_head), &tl), *ot = cmt3_of(out, 0x10000, &ol);
+    CHECK(tt && ot);
+    if (!tt || !ot) return;
+    uint32_t ifd = crm_rd_le32(ot + 4), n = le16(ot + ifd), prev = 0;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        const uint8_t *e = ot + ifd + 2 + 12 * i;
+        uint32_t tag = le16(e), len;
+        const uint8_t *d = tiff_data(ot, e, &len);
+        CHECK(i == 0 || tag > prev);
+        CHECK(d >= ot && d + len <= ot + ol);
+        prev = tag;
+    }
+    uint32_t tn = le16(tt + crm_rd_le32(tt + 4));
+    CHECK(n == tn + 1);
+    for (uint32_t i = 0; i < tn; i++)
+    {
+        const uint8_t *te = tt + crm_rd_le32(tt + 4) + 2 + 12 * i, *oe = tiff_entry(ot, le16(te));
+        uint32_t a, b;
+        CHECK(oe != 0);
+        if (!oe) continue;
+        const uint8_t *td = tiff_data(tt, te, &a), *od = tiff_data(ot, oe, &b);
+        if (le16(te) == 0x0010) continue;       /* the model id: written by the writer */
+        if (le16(te) == 0x0004 && a == b && a >= 6)  /* ShotInfo: the take's BaseISO at +4 */
+        {
+            CHECK(le16(od + 4) == (uint32_t)crm_base_iso(400));
+            CHECK(!memcmp(td, od, 4) && !memcmp(td + 6, od + 6, a - 6));
+            continue;
+        }
+        if (a != b || memcmp(td, od, a))
+        {
+            uint32_t k = 0;
+            while (k < a && k < b && td[k] == od[k]) k++;
+            printf("  tag 0x%04x differs from the template at +%u (len %u/%u)\n", le16(te), k, a, b);
+            failures++;
+        }
+    }
+    const uint8_t *m = tiff_entry(ot, 0x0034);
+    CHECK(m && le16(m + 2) == 4 && crm_rd_le32(m + 4) == 47);
+    if (m)
+    {
+        uint32_t len;
+        const uint8_t *d = tiff_data(ot, m, &len);
+        CHECK(len == 188 && crm_rd_le32(d) == 188 && crm_rd_le32(d + 0x94) == 0x43524157u);
+        CHECK(file_bytes < 0x100000000ull ? crm_rd_le32(d + 0x70) == (uint32_t)file_bytes
+                                          : crm_rd_le32(d + 0x70) == 0 && (crm_rd_le32(d + 0xA0) | (uint64_t)crm_rd_le32(d + 0xA4) << 32) == file_bytes);
+        CHECK(crm_rd_le32(d + 0xB8) == 131072u);
+    }
+}
+
 static void one(uint32_t n, int sound)
 {
     static uint8_t cfg[CRM_CFG_BYTES];
@@ -24,7 +102,7 @@ static void one(uint32_t n, int sound)
         file_bytes += crm_region_bytes(sizes[i], snd[i]);
     }
     uint8_t *out = calloc(1, CRM_REGION);
-    struct crm_movie mv = { 4352, 2448, cfg, { 0, 0, 0 }, 0, 400, "2026:12:09 20:00:00" };
+    struct crm_movie mv = { 4352, 2448, cfg, { 0, 0, 0 }, 3850000000u, 400, "2026:12:09 20:00:00", 131072u };
     CHECK(crm_rate_for_period(40000, &mv.rate));
     CHECK(crm_header(out, n, sizes, sound ? snd : 0, &mv, file_bytes));
 
@@ -73,6 +151,8 @@ static void one(uint32_t n, int sound)
     int cmt3 = 0;
     for (uint32_t i = u; i + 4 <= u + usz; i++) if (!memcmp(out + i, "CMT3", 4)) { cmt3 = 1; break; }
     CHECK(cmt3);
+
+    check_cmt3(out, file_bytes);
 
     /* XMP: the packet, after the 24-byte uuid header (CrmBody: offset + 24, size - 24) */
     CHECK(!memcmp(out + xmp + 24, "<?xpacket begin=", 16));

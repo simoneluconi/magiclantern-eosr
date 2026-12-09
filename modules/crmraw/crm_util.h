@@ -31,6 +31,10 @@ static inline uint32_t crm_rd_be32(const uint8_t *p)
 {
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
 }
+static inline uint32_t crm_rd_le32(const uint8_t *p)
+{
+    return (uint32_t)p[3] << 24 | (uint32_t)p[2] << 16 | (uint32_t)p[1] << 8 | p[0];
+}
 
 /* CRC-32 (IEEE), bitwise: used once per frame on a 64-byte block. */
 static inline uint32_t crm_crc32(const uint8_t *p, uint32_t n)

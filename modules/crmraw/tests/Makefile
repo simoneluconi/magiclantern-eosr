@@ -27,7 +27,7 @@ test_writer: test_writer.c oracle_writer.o ../crm_writer.h ../crm_util.h ../crm_
 	$(CC) $(CFLAGS) -DCRM_NO_PLAYBACK_BOXES -o $@ test_writer.c oracle_writer.o
 
 test_boxes: test_boxes.c ../crm_writer.h ../crm_util.h ../crm_template.h ../crm_preview.h
-	$(CC) $(CFLAGS) -o $@ test_boxes.c
+	$(CC) $(CFLAGS) -DCRM_PLAY_DECODE=1 -o $@ test_boxes.c
 
 clean:
 	rm -f $(TESTS) *.o
