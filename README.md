@@ -50,11 +50,11 @@ the clips play back on the camera with the whole picture.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/r6/img/movie-menu.png" alt="ML Movie menu on the R6: time limit 59:59, REC with HDMI + screen, shutter angle 180°, heat timer, ALL-I, 24.00p, open gate 4K"></td>
+<td width="50%"><img src="docs/r6/img/movie-menu.png" alt="ML Movie menu on the R6: time limit 59:59, REC with HDMI + screen, shutter angle, heat timer, ALL-I, RAW video (CRM) ON, 24.00p, open gate 4K"></td>
 <td width="50%"><img src="docs/r6/img/internal-temp.png" alt="Debug > Internal Temp: the R6's temperature sensors, heat timer and heat budget"></td>
 </tr>
 <tr>
-<td align="center"><em>The Movie menu: clip length, HDMI + screen, shutter angle, heat timer, ALL-I, 24.00p and open gate.</em></td>
+<td align="center"><em>The Movie menu: clip length, HDMI + screen, shutter angle, heat timer, ALL-I, RAW video, 24.00p and open gate.</em></td>
 <td align="center"><em>Internal Temp: every sensor, the heat timer and the heat budget, live.</em></td>
 </tr>
 </table>
