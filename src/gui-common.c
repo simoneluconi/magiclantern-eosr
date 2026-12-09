@@ -99,6 +99,9 @@ int handle_other_events(struct event * event)
     extern int ml_started;
     if (!ml_started) return 1;
 
+    /* modules first: one may own a request (e.g. a remote movie start/stop) */
+    if (handle_module_other_events(event) == 0) return 0;
+
 #ifdef CONFIG_LVAPP_HACK
 
     unsigned short int lv_refreshing = lv && event->type == 2 && event->param == GMT_LOCAL_DIALOG_REFRESH_LV;
@@ -448,6 +451,8 @@ static int handle_digital_zoom_shortcut(struct event * event)
 
 static int null_event_handler(struct event * event) { return 1; }
 int handle_module_keys(struct event * event) __attribute__((weak,alias("null_event_handler")));
+int handle_module_keys_first(struct event * event) __attribute__((weak,alias("null_event_handler")));
+int handle_module_other_events(struct event * event) __attribute__((weak,alias("null_event_handler")));
 int handle_flexinfo_keys(struct event * event) __attribute__((weak,alias("null_event_handler")));
 
 int handle_common_events_by_feature(struct event * event)
@@ -457,6 +462,9 @@ int handle_common_events_by_feature(struct event * event)
 
     /* log button codes, if enabled from the Debug menu */
     spy_event(event);
+
+    /* a module that owns a button sees it before ML's own handlers can use or eat it */
+    if (handle_module_keys_first(event) == 0) return 0;
 
 #ifdef FEATURE_POWERSAVE_LIVEVIEW
     // these are required for correct shutdown from "LV paused" state

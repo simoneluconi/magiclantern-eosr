@@ -279,6 +279,8 @@ int handle_select_config_file_by_key_at_startup(struct event * event);
 int handle_disp_preset_key(struct event * event);
 //int handle_av_short_for_menu(struct event * event);
 int handle_module_keys(struct event * event);
+int handle_module_keys_first(struct event * event);    /* CBR_KEYPRESS_RAW_FIRST */
+int handle_module_other_events(struct event * event);  /* CBR_OTHER_EVENT */
 int handle_flexinfo_keys(struct event * event);
 int handle_picoc_keys(struct event * event);
 //int handle_digital_zoom_shortcut(struct event * event);

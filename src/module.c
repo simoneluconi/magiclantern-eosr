@@ -1343,6 +1343,31 @@ int handle_module_keys(struct event * event)
     return 1;
 }
 
+/* raw event CBRs of one type (CBR_KEYPRESS_RAW_FIRST, CBR_OTHER_EVENT): 0 if one blocked it */
+static int module_raw_event_cbrs(struct event * event, unsigned int type)
+{
+    for(int mod = 0; mod < MODULE_COUNT_MAX; mod++)
+    {
+        module_cbr_t *cbr = module_list[mod].cbr;
+        if(!module_list[mod].valid || !cbr) continue;
+        for (; cbr->name; cbr++)
+        {
+            if (cbr->type == type && !cbr->handler((int)event)) return 0;
+        }
+    }
+    return 1;
+}
+
+int handle_module_keys_first(struct event * event)
+{
+    return module_raw_event_cbrs(event, CBR_KEYPRESS_RAW_FIRST);
+}
+
+int handle_module_other_events(struct event * event)
+{
+    return module_raw_event_cbrs(event, CBR_OTHER_EVENT);
+}
+
 int module_display_filter_enabled()
 {
 #ifdef CONFIG_DISPLAY_FILTERS

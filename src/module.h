@@ -61,6 +61,10 @@
 
 #define CBR_RAW_INFO_UPDATE          14 /* called after raw_info is updated successfully */
 
+/* raw (struct event *) as ctx; return 0 to block the event from ML and Canon, 1 to pass it */
+#define CBR_KEYPRESS_RAW_FIRST       15 /* buttons (type 0), before ML's own key handling (powersave, Q, long press, zoom): for a module that owns a button */
+#define CBR_OTHER_EVENT              16 /* non-button GUI events (type != 0), e.g. remote requests */
+
 /* return values from CBRs */
 #define CBR_RET_CONTINUE              0             /* keep calling other CBRs of the same type */
 #define CBR_RET_STOP                  1             /* stop calling other CBRs */
