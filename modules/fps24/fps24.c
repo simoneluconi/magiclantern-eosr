@@ -134,10 +134,13 @@ static int f24_opengate_in(void)
     return RD32(F24_OPENGATE_WORD) != F24_OPENGATE_STOCK;
 }
 
-/* LiveView, no playback, no recording: no Canon menu dialog is open */
+/* the crmraw module (RAW video) while a take runs; 0 when it is not loaded */
+extern WEAK_FUNC(ret_0) int crmraw_busy(void);
+
+/* LiveView, no playback, no recording (Canon's or a RAW take): no Canon menu dialog is open */
 static int f24_can_change(void)
 {
-    return lv && !is_play_or_qr_mode() && !RECORDING;
+    return lv && !is_play_or_qr_mode() && !RECORDING && !crmraw_busy();
 }
 
 /* ------------------------------------------------------------------------
@@ -198,6 +201,7 @@ static uint32_t f24_bufs[F24_NG][2][F24_MAX_WORDS];     /* old / new bytes (appl
 static int f24_apply(void)
 {
     if (f24_opengate_in()) { f24_why = "Turn the open gate feature OFF first"; return 0; }
+    if (crmraw_busy()) { f24_why = "Stop the RAW take first"; return 0; }
 
     struct patch p[F24_NG + 1];                 /* + P6, for the page reservation only */
     int np = 0, gs[F24_NG];

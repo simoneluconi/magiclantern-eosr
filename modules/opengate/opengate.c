@@ -1143,9 +1143,13 @@ static int og_fps24_in(void)
     return RD32(OG_FPS24_ROW_WORD) != 0;
 }
 
+/* the crmraw module (RAW video) while a take runs; 0 when it is not loaded */
+extern WEAK_FUNC(ret_0) int crmraw_busy(void);
+
 static int og_commit(void)
 {
     if (RECORDING) { og_reason = "Stop recording first"; return 0; }
+    if (crmraw_busy()) { og_reason = "Stop the RAW take first"; return 0; }
     int e = og_apply_rom();
     if (e) { og_reason = e == E_PATCH_TOO_MANY_PATCHES ? "Too many ML patches active"
                        : e == E_PATCH_CANNOT_MALLOC || e == OG_E_NO_PAGES ? "Not enough memory for the patches"
@@ -2533,6 +2537,7 @@ static void og_step(void)
                 const char * wait =
                     og_pending_deferred ? "deferred restore" :
                     og_fps24_in() ? "fps24 module on" :
+                    crmraw_busy() ? "RAW take running" :
                     /* never in photo mode: the photo -> movie entry with the patches in froze
                      * the camera (see og_step); in movie mode, at a menu stop */
                     !is_movie_mode() || (lv && og_photo_lv()) ? "photo mode" :
@@ -2553,7 +2558,7 @@ static void og_step(void)
                 int need_stop = r && lv && og_path() == OG_PATH_MOVIE && !RECORDING
                     && (wait == 0 || !strcmp(wait, "not a safe point") || !strcmp(wait, "deferred restore"))
                     && og_setting_seq == og_setting_changes && og_prop_ok(col)
-                    && !og_pend_since && !og_fps24_in();
+                    && !og_pend_since && !og_fps24_in() && !crmraw_busy();
                 if (!need_stop) hint_shown = 0;
                 else if (!hint_shown)
                 {
