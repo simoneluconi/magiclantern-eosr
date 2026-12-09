@@ -246,6 +246,27 @@ static __attribute__((noinline)) int crm_header(uint8_t *out, uint32_t n, const 
     crm_le32(out + crm_moved(CRM_CMT3_MODEL_AT, cnt), CRM_CMT3_MODEL_ID);
 
 #ifndef CRM_NO_PLAYBACK_BOXES
+    /* CNOP {CNMI: model id} at the end of the moov's Canon uuid (85c0b687, where CNCV and THMB
+     * are): Canon's CRM reader takes the model id from it (GetCnopAtomInfo E0441558) and the
+     * player plays a CRM only with the camera's own id (E04EC30A). CMT3 keeps the R5 id, which
+     * Resolve reads. The boxes after the uuid move 20 bytes on: nothing in the header points
+     * into the header (sample offsets point past the region, CTBO's XMP and PRVW follow). */
+    static const uint8_t canon_uuid[16] = { 0x85, 0xc0, 0xb6, 0x87, 0x82, 0x0f, 0x11, 0xe0, 0x81, 0x11, 0xf4, 0xce, 0x46, 0x2b, 0x6a, 0x48 };
+    const uint32_t u = CRM_MOOV_AT + 8u, cnop = 20u;
+    if (!memcmp(out + CRM_MOOV_AT + 4, "moov", 4) && !memcmp(out + u + 4, "uuid", 4) && !memcmp(out + u + 8, canon_uuid, 16)
+        && u + crm_rd_be32(out + u) <= o && CRM_REGION - 16u - o >= cnop + 8u)
+    {
+        uint32_t end = u + crm_rd_be32(out + u);
+        memmove(out + end + cnop, out + end, o - end);
+        uint8_t *c = out + end;
+        crm_be32(c, cnop); memcpy(c + 4, "CNOP", 4);
+        crm_be32(c + 8, 12); memcpy(c + 12, "CNMI", 4);
+        crm_be32(c + 16, CRM_MODEL_R6);
+        crm_be32(out + u, crm_rd_be32(out + u) + cnop);
+        crm_be32(out + CRM_MOOV_AT, crm_rd_be32(out + CRM_MOOV_AT) + cnop);
+        o += cnop;
+    }
+
     /* XMP and preview after the moov; CTBO (in the moov's first uuid, before the tables that
      * grow) entries 1 and 2 point at them: {index, offset, size}, big-endian, 20 bytes each */
     uint8_t *ctbo = 0;

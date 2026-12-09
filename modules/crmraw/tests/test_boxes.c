@@ -61,6 +61,19 @@ static void one(uint32_t n, int sound)
     CHECK(p[0x38] == 0xFF && p[0x39] == 0xD8 && p[0x38 + jl - 2] == 0xFF && p[0x38 + jl - 1] == 0xD9);
     CHECK(crm_rd_be32(p + 0x2C) == (1u << 16 | CRM_PREVIEW_W) && crm_rd_be32(p + 0x30) == (CRM_PREVIEW_H << 16 | 1u));
 
+    /* the moov's Canon uuid: its children end exactly at its end, the last one CNOP{CNMI = R6} */
+    const uint32_t u = CRM_MOOV_AT + 8u, usz = crm_rd_be32(out + u);
+    CHECK(!memcmp(out + u + 4, "uuid", 4) && u + usz <= xmp);
+    uint32_t ch = u + 24u, last = 0;
+    while (ch + 8u <= u + usz && crm_rd_be32(out + ch) >= 8u) { last = ch; ch += crm_rd_be32(out + ch); }
+    CHECK(ch == u + usz);
+    CHECK(last && !memcmp(out + last + 4, "CNOP", 4) && crm_rd_be32(out + last) == 20u);
+    CHECK(last && !memcmp(out + last + 12, "CNMI", 4) && crm_rd_be32(out + last + 8) == 12u && crm_rd_be32(out + last + 16) == CRM_MODEL_R6);
+    /* CMT3 keeps the R5 id (Resolve) */
+    int cmt3 = 0;
+    for (uint32_t i = u; i + 4 <= u + usz; i++) if (!memcmp(out + i, "CMT3", 4)) { cmt3 = 1; break; }
+    CHECK(cmt3);
+
     /* XMP: the packet, after the 24-byte uuid header (CrmBody: offset + 24, size - 24) */
     CHECK(!memcmp(out + xmp + 24, "<?xpacket begin=", 16));
     CHECK(!memcmp(out + xmp + crm_rd_be32(out + xmp) - 19, "<?xpacket end='w'?>", 19));
