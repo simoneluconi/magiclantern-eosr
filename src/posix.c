@@ -62,7 +62,11 @@ void *calloc(size_t nmemb, size_t size)
 void *realloc(void *ptr, size_t size)
 {
     void *ret = malloc(size);
-    
+
+    /* on failure the old block stays valid, as C's realloc */
+    if (!ret)
+        return NULL;
+
     if (ptr)
     {
         memcpy(ret, ptr, size);

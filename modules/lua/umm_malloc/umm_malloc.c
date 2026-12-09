@@ -662,6 +662,8 @@ static int integrity_check(void) {
 
   if (umm_heap == NULL) {
     umm_init();
+    if (umm_heap == NULL)
+      return 0;
   }
 
   /* Iterate through all free blocks */
@@ -863,6 +865,8 @@ static int check_poison_all_blocks(void) {
 
   if (umm_heap == NULL) {
     umm_init();
+    if (umm_heap == NULL)
+      return 0;
   }
 
   /* Now iterate through the blocks list */
@@ -965,6 +969,12 @@ UMM_HEAP_INFO ummHeapInfo;
 void *umm_info( void *ptr, int force ) {
 
   unsigned short int blockNo = 0;
+
+  if (umm_heap == NULL) {
+    /* no heap (yet): nothing to walk, all sizes 0 */
+    memset( &ummHeapInfo, 0, sizeof( ummHeapInfo ) );
+    return NULL;
+  }
 
   /* Protect the critical section... */
   UMM_CRITICAL_ENTRY();
@@ -1183,6 +1193,11 @@ static unsigned short int umm_assimilate_down( unsigned short int c, unsigned sh
 void umm_init( void ) {
   /* init heap pointer and size, and memset it to 0 */
   umm_heap = (umm_block *)UMM_MALLOC_CFG__HEAP_ADDR;
+  if (umm_heap == NULL) {
+    /* no memory for the heap: callers see umm_heap NULL and fail, a later call tries again */
+    umm_numblocks = 0;
+    return;
+  }
   umm_numblocks = (UMM_MALLOC_CFG__HEAP_SIZE / sizeof(umm_block));
   memset(umm_heap, 0x00, UMM_MALLOC_CFG__HEAP_SIZE);
 
@@ -1334,6 +1349,8 @@ static void *_umm_malloc( size_t size ) {
 
   if (umm_heap == NULL) {
     umm_init();
+    if (umm_heap == NULL)
+      return NULL;
   }
 
   /*
@@ -1464,6 +1481,8 @@ static void *_umm_realloc( void *ptr, size_t size ) {
 
   if (umm_heap == NULL) {
     umm_init();
+    if (umm_heap == NULL)
+      return NULL;
   }
 
   /*

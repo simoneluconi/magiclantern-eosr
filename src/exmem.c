@@ -85,9 +85,9 @@ void _shoot_free_suite(struct memSuite *hSuite)
     {
         // FreeMemoryResource is not null pointer safe on D678, crashes
         FreeMemoryResource(hSuite, freeCBR, 0);
-        hSuite = NULL;
+        // only freeCBR gives free_sem: waiting without a free would hang
+        take_semaphore_nc(free_sem, 0);
     }
-    take_semaphore_nc(free_sem, 0);
 }
 
 static void allocCBR(unsigned int priv, struct memSuite *hSuite)
@@ -165,6 +165,12 @@ unsigned int exmem_clear(struct memSuite *hSuite, char fill)
 /* when size is set to zero, it will try to allocate the maximum possible block */
 static struct memSuite *shoot_malloc_suite_int(size_t size)
 {
+#if defined(CONFIG_MEMORY_SHOOT_MALLOC_NOT_WORKING)
+    // Canon's shoot memory gives Err 70 on these cams (see mem.c): callers
+    // of shoot_malloc_suite / _contig get NULL, as when it is full
+    (void) size;
+    return NULL;
+#endif
     alloc_msg_t *suite_info = _malloc(sizeof(alloc_msg_t));
     
     suite_info->ret = NULL;
@@ -305,6 +311,10 @@ REQUIRES(mem_sem)
 struct memSuite * _shoot_malloc_suite_contig(size_t size)
 {
     //qprintf("_shoot_malloc_suite_contig(%x)\n", size);
+
+#if defined(CONFIG_MEMORY_SHOOT_MALLOC_NOT_WORKING)
+    return NULL;    // as in shoot_malloc_suite_int
+#endif
 
     if (size == 0 || size > 1024*1024)
     {

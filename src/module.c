@@ -699,7 +699,7 @@ static void _module_load_all(uint32_t list_only)
             {
                 module_list[mod].error = 1;
                 snprintf(module_list[mod].status, sizeof(module_list[mod].status), "FileErr");
-                snprintf(module_list[mod].long_status, sizeof(module_list[mod].long_status), "Load failed: %s, ret 0x%02X");
+                snprintf(module_list[mod].long_status, sizeof(module_list[mod].long_status), "Load failed: %s, ret 0x%02X", module_list[mod].filename, ret);
                 printf("  [E] %s\n", module_list[mod].long_status);
             }
         }
@@ -713,9 +713,18 @@ static void _module_load_all(uint32_t list_only)
     if (size > 0)
     {
         void* buf = (void*) malloc(size);
-        
-        reloc_status = tcc_relocate(state, buf);
-        module_code = buf;
+
+        /* tcc_relocate(state, NULL) only returns the size again: without
+         * a buffer the modules would be linked at address 0 */
+        if (buf)
+        {
+            reloc_status = tcc_relocate(state, buf);
+            module_code = buf;
+        }
+        else
+        {
+            printf("  [E] no memory to link modules (%d bytes)\n", size);
+        }
     }
     if(size < 0 || reloc_status < 0)
 #else

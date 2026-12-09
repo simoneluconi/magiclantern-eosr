@@ -614,23 +614,26 @@ ST_FUNC void relocate_section(TCCState *s1, Section *s)
                 is_call = (type == R_ARM_CALL);
                 x += val - addr;
                 h = x & 2;
+                /* A target out of branch range always needs a veneer, also for a
+                 * Thumb call that BLX could otherwise reach (as upstream tinycc). */
 #ifdef TCC_HAS_RUNTIME_PLTGOT
                 if (s1->output_type == TCC_OUTPUT_MEMORY) {
-                    if ((x & 3) || x >= 0x2000000 || x < -0x2000000)
-                        if (!(x & 3) || !blx_avail || !is_call) {
-                            x += add_jmp_table(s1, val) - val; /* add veneer */
-                            is_thumb = 0; /* Veneer uses ARM instructions */
-                        }
+                    if (x >= 0x2000000 || x < -0x2000000 ||
+                        ((x & 3) && (!blx_avail || !is_call))) {
+                        x += add_jmp_table(s1, val) - val; /* add veneer */
+                        is_thumb = 0; /* Veneer uses ARM instructions */
+                    }
                 }
 #endif
-                if ((x & 3) || x >= 0x2000000 || x < -0x2000000)
-                    if (!(x & 3) || !blx_avail || !is_call)
-                        tcc_error("can't relocate value at %x",addr);
+                if (x >= 0x2000000 || x < -0x2000000 ||
+                    ((x & 3) && (!blx_avail || !is_call)))
+                    tcc_error("can't relocate value at %x",addr);
                 x >>= 2;
                 x &= 0xffffff;
                 /* Only reached if blx is avail and it is a call */
                 if (is_thumb) {
-                    x |= h << 24;
+                    /* h is 0 or 2: BLX's H bit (bit 24) is the halfword offset */
+                    x |= h << 23;
                     (*(int *)ptr) = 0xfa << 24; /* bl -> blx */
                 }
                 (*(int *)ptr) |= x;
@@ -934,10 +937,11 @@ ST_FUNC int get_plt_got_size_for_relocate_section(TCCState *s1, Section *s)
                 x += val - addr;
 #ifdef TCC_HAS_RUNTIME_PLTGOT
                 if (s1->output_type == TCC_OUTPUT_MEMORY) {
-                    if ((x & 3) || x >= 0x2000000 || x < -0x2000000)
-                        if (!(x & 3) || !blx_avail || !is_call) {
-                            extra_ram += JMP_TABLE_ENTRY_SIZE;
-                        }
+                    /* same veneer rule as in relocate_section */
+                    if (x >= 0x2000000 || x < -0x2000000 ||
+                        ((x & 3) && (!blx_avail || !is_call))) {
+                        extra_ram += JMP_TABLE_ENTRY_SIZE;
+                    }
                 }
 #endif
             }

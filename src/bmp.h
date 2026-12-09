@@ -511,6 +511,10 @@ int bfnt_draw_char(int c, int px, int py, int fg, int bg);
 /* return the width of a Canon built-in character */
 int bfnt_char_get_width(int c);
 
+/* 1 if Canon's built-in bitmap font is there (not on DIGIC 6+): only ICON_ML_*
+ * (c < 0) can be drawn without it */
+int bfnt_ok(void);
+
 // kitor TODO? if CONFIG_NO_BFNT and font was loaded, this should work anyway, right?
 #if !defined(CONFIG_DIGIC_678X)
 // Canon built-in icons (CanonGothic font)

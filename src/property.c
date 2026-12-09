@@ -108,6 +108,14 @@ void prop_add_handler (uint32_t property, void *handler)
 #if defined(POSITION_INDEPENDENT)
     handler[entry].handler = PIC_RESOLVE(handler[entry].handler);
 #endif
+    // both tables are fixed size: refuse instead of writing past their end
+    // (module and Lua handlers can be added after boot)
+    if (actual_num_handlers >= COUNT(property_handlers))
+    {
+        bmp_printf(FONT_CANON, 0, 0, "Too many prop handlers");
+        return;
+    }
+
     property_handlers[actual_num_handlers].handler = handler;
     property_handlers[actual_num_handlers].property = property;
     actual_num_handlers++;

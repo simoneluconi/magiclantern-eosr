@@ -1362,7 +1362,7 @@ void bmp_draw_scaled_ex(struct bmp_file_t * bmp, int x0, int y0, int w, int h, u
 // http://chdk.setepontos.com/index.php?topic=6204.0
 
 // quick sanity test
-static int bfnt_ok()
+int bfnt_ok(void)
 {
     int* codes = (int*) BFNT_CHAR_CODES;
     int i;
