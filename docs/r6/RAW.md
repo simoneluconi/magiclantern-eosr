@@ -9,8 +9,9 @@ up other RAW work does not start from zero. It is written for Magic Lantern deve
 **In short:**
 
 - **Canon RAW movies work**: the module takes the LiveView raw frames, has Canon's CRX hardware encoder compress
-  them and writes a CRM file that Canon's tools read. 4352x2448 at 23.98p/25p runs continuously at ~65 MB/s;
-  50p and 59.94p fill a ~2 GB buffer in about 30 s on a V60 card. Based on Lucian Paraian's R6 RAW recorder.
+  them and writes a CRM file that Canon's tools read. 4352x2448 at 23.98p/25p runs continuously at ~65 MB/s.
+  50p needs ~135 MB/s and 59.94p ~160 MB/s: a V60 card (~68 MB/s) fills the ~2 GB buffer in about 30 s at 50p; a
+  card that sustains those rates in the slot should run on [H, untested]. Based on Lucian Paraian's R6 RAW recorder.
 - Getting Canon's LiveView raw frames to the card uncompressed **works** too. Full 5648x3000 frames were dumped at
   14, 12 and 10 bit, and an EDMAC crop copy runs in 2.3 ms per 1080p frame.
 - **Continuous uncompressed 4K RAW does not fit an SD card.** The full frame needs 500–740 MB/s at 25p; a UHS-II

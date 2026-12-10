@@ -81,7 +81,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - From the module **crmraw**: Canon RAW movies (.CRM, Canon's lossy CRX), made by Canon's own RAW encoder. Premiere Pro opens them like Canon's Cinema RAW Light files.
 - Put a fast card in the slot without ML: the takes go there. ML stays on its own card.
 - Turn it ON, then in movie mode (23.98p, 25p, 50p or 59.94p) **REC** starts and stops a take. The screen shows the take's time while it records (and the buffer in %, once it fills), then "Saving" while the rest goes to the card.
-- 23.98p and 25p run on with a fast card (about 65 MB/s at 4352x2448). At 50p and 59.94p the camera buffers about 2 GB: on a V60 card that is about 30 s.
+- At 4352x2448 a take needs about 65 MB/s at 23.98p and 25p, 135 MB/s at 50p and 160 MB/s at 59.94p. When the card is slower, the camera buffers about 2 GB: on a V60 card that is about 30 s at 50p. A card that keeps up should run on at 50p too (not tested yet).
 - 59.94p needs **Movie Servo AF: Disable** (AF menu); the module tells you if it is on.
 - **Frame size**: a centred window of the sensor's RAW frame, from 5496x1920 to 3840x2160 (4352x2448 by default). A new size takes effect after a restart. **Sound**: Canon's mic or jack, 48 kHz stereo.
 - The takes are `DCIM/100CANON/MVI_nnnn.CRM`, with the exposure, the lens and the date, time and time zone of the take. They show up in Canon's playback but don't play there. A short log of each take (`MVI_nnnn.TXT`) goes to the card root; **Last take** in the submenu says how the last one ended.
