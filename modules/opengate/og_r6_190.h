@@ -224,12 +224,28 @@ static const struct og_edit og_rec_edits[] =
 /* ---- ROM words (code or data), each with its stock value ---- */
 struct og_word { uint32_t addr, stock, val; uint8_t insn; const char * what; };
 
-/* SAP stage 2/6/8 windows to row 3767 */
+/* SAP stage 2/6/8 windows to row 3767.
+ * Stage 8 (modes 9/16/17, E0C781EA) also corrects the rows of the 40 Dual Pixel AF line
+ * groups: register D24143AC = start | end << 16 (ctx 0x38C78 +0x30 / +0x34), D24143B8 = 3 |
+ * 40 << 16 (+0x2C / +0x44); the groups lie every 72 readout rows from the start. Canon's start
+ * 144 is in readout rows, but the sensor puts the AF lines at fixed sensor rows (CMOS 0x064 /
+ * 0x065, rows 554..3372), and the open gate readout starts 384 rows higher: they are at
+ * readout row 528 on. With start 144 the correction lands 24 rows (384 mod 72) off and leaves
+ * fixed horizontal bands, a bright and a dark pair every 72 rows (camera 12-11: +-4 codes at
+ * luma ~200, issue #7). Start 528 = 0x84 << 2 (no 16-bit movs for it): the four words below
+ * rewrite E0C781EE..E0C78203 as
+ *   movs r0,#0x84 / (str.w sb / strd ip,fp as stock) / lsls r0,r0,#2 / str r1,[r6,#0x2c] /
+ *   str r0,[r6,#0x30] / movw r0,#0xE8F (end 2959 -> 3727) / str r0,[r6,#0x34]
+ * The stock strd also stored +0x38 = 0: every branch of the switch writes 0 there, so it is
+ * always 0 already */
 static const struct og_word og_sapwin_words[] =
 {
     { 0xE0C7780C, 0x0BB70087, 0x0EB70087, 0, "OG SAP stage 2 window" },
     { 0xE0C77DD0, 0x0BB70060, 0x0EB70060, 0, "OG SAP stage 6 window" },
-    { 0xE0C781FC, 0x308FF640, 0x608FF640, 1, "OG SAP stage 8 window" },
+    { 0xE0C781EC, 0x20908B04, 0x20848B04, 1, "OG SAP stage 8: movs r0,#0x84" },
+    { 0xE0C781F8, 0x100BE9C6, 0x62F10080, 1, "OG SAP stage 8: lsls r0,#2; str r1,+0x2c" },
+    { 0xE0C781FC, 0x308FF640, 0xF6406330, 1, "OG SAP stage 8: str r0,+0x30 (AF start 528); movw" },
+    { 0xE0C78200, 0x040DE9C6, 0x6370608F, 1, "OG SAP stage 8: #0xE8F (end 3727); str r0,+0x34" },
 };
 
 /* stage-8 SetPath loads 120 knots for modes 9/16/17, mode 10 keeps 96 */

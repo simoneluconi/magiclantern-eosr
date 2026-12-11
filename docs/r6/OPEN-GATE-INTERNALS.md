@@ -123,6 +123,14 @@ and the SSG words from the timing cells, so the module never writes them. [code]
   This was the hidden limit behind the first HEAD errors: any readout record above it overflowed BUF_A every time.
   [cam] The stage windows, the stage-8 (HIVSHD) per-row tables (96 → 120 knots) and the defect list (re-based
   384 rows down, extended to the last pixel, in a 4 KiB-aligned buffer reserved at boot) follow.
+- **Dual Pixel AF line correction.** Stage 8 also corrects the image rows of the 40 AF line groups, one group
+  every 72 readout rows from a start row (register D24143AC = start | end << 16, D24143B8 = 3 | 40 << 16). Canon's
+  start, 144, is counted from the top of the readout, but the sensor puts the AF lines at fixed sensor rows (CMOS
+  0x064 / 0x065: 554..3372). The open gate readout starts 384 rows higher, so the AF lines sit at readout row 528
+  on. Left at 144, the correction landed 24 rows (384 mod 72) away from them: fixed horizontal bands, a bright and
+  a dark pair every 72 sensor rows, about ±2 % of the signal and absent in the dark (issue #7). The module sets
+  the start to 528. [code, cam: row profile on a flat wall 1.6 → 0.3 codes at 25p, 29.97p and
+  23.98p; stock 4K 0.3 to 0.5]
 - **Raw ring** (region 5, DRAM channel 4): three full-height slots are 58 KB too big, so there are two. [data, cam]
 - **Develop.** The path 3 record holds two vertical input bands per pipe and about 42 vertical fields per pipe that
   depend on them: per-stage pairs, the pyramid unit's 1/8 and 1/16 levels, and its EDMAC row counts and jumps. The
