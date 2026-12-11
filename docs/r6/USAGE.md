@@ -28,7 +28,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - Up to 30p a clip can last up to 1:59:59. At 50/60p it stops at 59:59 at most.
 - Recording to two cards at once (Canon's *Rec. to multiple*): up to 59:59 up to 30p, 29:59 at 50/60p, 7:29 at high frame rate. Two clips at once need twice the memory, so ML uses lighter patches. It switches by itself when you change the setting.
 - The shooting screen shows the remaining time in minutes, for example 119:59, as Canon's recording counter does.
-- High Frame Rate (100/120p): with a limit above 29:59 it records up to 29:59; with 29:59 (Canon) or less it keeps Canon's 7:29. A 10-minute 100p clip was recorded and played on a PC; playback on the camera past 7:29 is not tested yet.
+- High Frame Rate (100/120p): with a limit above 29:59 it records up to 29:59; with 29:59 (Canon) or less it keeps Canon's 7:29. A 10-minute 100p clip was recorded and played on a PC. An 8-minute 119.88p clip ran past 7:29 without a stop, and the camera shows its whole length and starts it; playback on the camera past the 7:29 point is not tested yet.
 - Above 29:59 ML also patches Canon's movie writer (its per-clip tables, the audio tables and the 8 MB index buffer). Without that the camera would stop with Err 70 after the limit, or leave an unplayable file.
 - It also lets Canon's player open clips over 30 minutes; without that the camera says "Cannot playback movie".
 - Tested: a 60-minute FHD 50p clip on exFAT stopped at 59:59, played fine on a PC and plays back on the camera. The 2-hour limits were tested at 1/16 scale (every table scaled down, clips stopped cleanly at the limit and played on the camera); a full 2-hour clip is not tested yet.
@@ -81,7 +81,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - From the module **crmraw**: Canon RAW movies (.CRM, Canon's lossy CRX), made by Canon's own RAW encoder. Premiere Pro opens them like Canon's Cinema RAW Light files.
 - Put a fast card in the slot without ML: the takes go there. ML stays on its own card.
 - Turn it ON, then in movie mode (23.98p, 25p, 50p or 59.94p) **REC** starts and stops a take. The screen shows the take's time while it records (and the buffer in %, once it fills), then "Saving" while the rest goes to the card.
-- At 4352x2448 a take needs about 65 MB/s at 23.98p and 25p, 135 MB/s at 50p and 160 MB/s at 59.94p. When the card is slower, the camera buffers about 2 GB: on a V60 card that is about 30 s at 50p. A card that keeps up should run on at 50p too (not tested yet).
+- At 4352x2448 a take needs about 65 MB/s at 23.98p and 25p (a 10-minute 25p take ran without a stop on a V60 card), 135 MB/s at 50p and 160 MB/s at 59.94p. When the card is slower, the camera buffers about 2 GB: on a V60 card that is about 30 s at 50p. A card that keeps up should run on at 50p too (not tested yet).
 - 59.94p needs **Movie Servo AF: Disable** (AF menu); the module tells you if it is on.
 - **Frame size**: a centred window of the sensor's RAW frame, from 5496x1920 to 3840x2160 (4352x2448 by default). A new size takes effect after a restart. **Sound**: Canon's mic or jack, 48 kHz stereo.
 - The takes are `DCIM/100CANON/MVI_nnnn.CRM`, with the exposure, the lens and the date, time and time zone of the take. They show up in Canon's playback but don't play there. A short log of each take (`MVI_nnnn.TXT`) goes to the card root; **Last take** in the submenu says how the last one ended.

@@ -9,7 +9,8 @@ up other RAW work does not start from zero. It is written for Magic Lantern deve
 **In short:**
 
 - **Canon RAW movies work**: the module takes the LiveView raw frames, has Canon's CRX hardware encoder compress
-  them and writes a CRM file that Canon's tools read. 4352x2448 at 23.98p/25p runs continuously at ~65 MB/s.
+  them and writes a CRM file that Canon's tools read. 4352x2448 at 23.98p/25p runs continuously at ~65 MB/s
+  (a 10:21 take at 25p, 15540 frames, 31.6 GB on a V60 card in slot 2, without a stop [cam]).
   50p needs ~135 MB/s and 59.94p ~160 MB/s: a V60 card (~68 MB/s) fills the ~2 GB buffer in about 30 s at 50p; a
   card that sustains those rates in the slot should run on [H, untested]. Based on Lucian Paraian's R6 RAW recorder.
 - Getting Canon's LiveView raw frames to the card uncompressed **works** too. Full 5648x3000 frames were dumped at
@@ -174,7 +175,7 @@ The R6 ROM contains the R5's RAW movie chain, from the record start to the file:
 So the encoder and writer are there, but feeding them means writing Canon's missing LiveView RAW path inside
 ML. The crmraw module (§0) does it without Canon's MVR: it drives the CRX encoder job by job and writes the CRM
 itself. Card speed (§5) still sets the limit: 4352x2448 at
-23.98p measured ~65 MB/s (4.08 GB in 62.8 s on a V60 card) [cam].
+23.98p measured ~65 MB/s (4.08 GB in 62.8 s on a V60 card); a 10:21 take at 25p ran without a stop [cam].
 
 ## 7. Open points
 

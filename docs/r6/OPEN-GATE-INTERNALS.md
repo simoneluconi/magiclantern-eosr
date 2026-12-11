@@ -273,8 +273,11 @@ active with the open gate off too) applies a separate patch set that only acts o
 
 - **Tested** [cam]: LV soaks of 60–120 min at 25p (3:2 and 4:3) since the AE fix. REC: 12 × 60 s (4:3) and 6 × 60 s
   (3:2), then one 12 min 4:3 clip (~18.4 GB) and one 10 min 3:2 clip (~14.3 GB) with HDMI connected; the 12 min
-  clip plays on the camera. 29.97p and 23.98p: LV soaks of 8.5 min and 20 s clips at both sizes. Longer takes, and
-  long takes at 29.97p / 23.98p, are not tested.
+  clip plays on the camera. 29.97p and 23.98p: LV soaks of 8.5 min and 20 s clips at both sizes, then one 10 min
+  3:2 clip at each rate, recorded and played on the camera (10'02" and 10'01"). With v0.3.2: 5 min clips at 25p in
+  3:2 and 4:3 and 3 min at 29.97p in 3:2, complete to the last frame. Canon's auto power off request with open gate
+  active: the camera turns off in 2 s and boots clean (the real timer, which needs USB unplugged, is not tested).
+  Takes longer than 12 min are not tested.
 - **Err 70 has two ways in** [code]: a DryOS assert (EID 101, the only one the assert hook sees), or an error word
   posted to property 0x80030002 by the encoder (0x82150201, EID 150), the movie writer (0x82150801, EID 151) or a job
   timeout (0x82150109, EID 153). The second way never asserts. Canon's error history keeps the 4 newest asserts with
@@ -311,7 +314,7 @@ All addresses and pids here are R6-only.
 
 ## 13. Open points
 
-- Long takes past ~12 min, at every rate; the cause of the single Err 70 at power off during REC.
+- Takes past 12 min at 25p and past 10 min at 29.97p / 23.98p; the cause of the single Err 70 at power off during REC.
 - ALL-I with open gate: one exclusion in the alli module stands in the way; never recorded.
 - Which Canon job the AE window end starts, and why it stalls BUF_A.
 - 4096x3072: blocked by the encoder's motion-estimation mode above 2880 rows. HDMI 1080p window widths are untested.
