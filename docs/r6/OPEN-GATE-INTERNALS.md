@@ -131,6 +131,8 @@ and the SSG words from the timing cells, so the module never writes them. [code]
   a dark pair every 72 sensor rows, about ±2 % of the signal and absent in the dark (issue #7). The module sets
   the start to 528. [code, cam: row profile on a flat wall 1.6 → 0.3 codes at 25p, 29.97p and
   23.98p; stock 4K 0.3 to 0.5]
+  Flat wall crops, scene removed, contrast x40: [25p before / after](img/og-af-rows-25p.png),
+  [29.97p and 23.98p after](img/og-af-rows-ntsc.png).
 - **Raw ring** (region 5, DRAM channel 4): three full-height slots are 58 KB too big, so there are two. [data, cam]
 - **Develop.** The path 3 record holds two vertical input bands per pipe and about 42 vertical fields per pipe that
   depend on them: per-stage pairs, the pyramid unit's 1/8 and 1/16 levels, and its EDMAC row counts and jumps. The
