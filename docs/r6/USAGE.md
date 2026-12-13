@@ -63,7 +63,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - From the modules **opengate** (the whole sensor height: 4096x2736 in 3:2, or 3840x2880 in 4:3 for anamorphic lenses; 25p, 29.97p, 23.98p) and **fps24** (true 24.00p in 4K UHD). Load them in the **Modules** tab, then turn the entry on in the Movie menu. One at a time.
 - How to set the camera for each one is on its info screen: select the module in the **Modules** tab and press **Q**.
 - Open gate clips play on the camera with the whole picture, on the screen and in the viewfinder: **Playback** in the open gate submenu, ON by default. It works with the open gate entry OFF too. Change it outside playback.
-- In photo mode the open gate turns off. Back in movie mode, open the menu once (ML's or Canon's) and it is on again, with the size you chose.
+- The open gate is remembered: at power-on it turns on by itself. In photo mode it turns off, and back in movie mode it is on again, with the size you chose. Canon's menu shows for a moment while it turns on: that is the LiveView restarting with the open gate.
 - Open gate needs Canon's **Movie digital IS** off (the lens and sensor IS work). Turned on, it turns the open gate off at once; the entry waits and says so, and turning digital IS off brings the open gate back.
 
 ### Movie > ALL-I
@@ -88,6 +88,12 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - With open gate or 24.00p on, REC records Canon's own movie; turn them off for RAW.
 - Turning the camera off while it saves keeps the frames already on the card.
 - Premiere opens CRM files as Canon Log 2 / Cinema Gamut: choose Canon Log 3 in its Canon RAW source settings if you prefer.
+
+### Movie > Gyro data (Gyroflow)
+
+- From the module **gyrolog**: the camera's gyroscope, accelerometer and lens focal length, saved next to each clip as `<clip>.jsonl`, to stabilize it in Gyroflow. Zoom during the take and open gate included.
+- Turn it ON and record as usual. Turn the lens IS, the body IS and Movie digital IS off.
+- In Gyroflow: open the clip, **Motion data → Open file** with the `.jsonl`, then **Auto sync**. The full guide: [Gyro data for Gyroflow](GYROFLOW.md).
 
 ### Overlay > Cropmarks
 
@@ -123,7 +129,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 
 ### Display > Anamorphic
 
-- Shows the image desqueezed for anamorphic lenses: **1.25x, 1.33x, 1.5x, 1.6x, 1.8x and 2x**. It works on the screen and in the viewfinder, in photo and movie mode, at full resolution and frame rate, also while recording.
+- Shows the image desqueezed for anamorphic lenses: **1.25x, 1.33x, 1.5x, 1.6x, 1.8x and 2x**. It works on the screen and in the viewfinder, in photo and movie mode, at full resolution and frame rate, also while recording. At power-on it is there from the start (Canon's menu may show for a moment).
 - Canon's display does the stretch itself, and ML's overlays follow the desqueezed image.
 - The change shows when the ML menu closes. A change made while recording applies after the clip.
 - With open gate (3:2 or 4:3) the whole frame is shown desqueezed, on HDMI too.

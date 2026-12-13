@@ -16,6 +16,8 @@
 005 ALL-I
 005 RAW video
 005 RAW video (CRM)
+005 Gyro data
+005 Gyro data (Gyroflow)
 006 Global Draw
 006 Cropmarks
 006 Spotmeter

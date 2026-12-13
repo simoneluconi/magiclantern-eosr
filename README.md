@@ -1,7 +1,7 @@
 Magic Lantern for the Canon EOS R6
 ==================================
 
-**Canon RAW video, open gate 4K in 3:2 and 4:3, anamorphic preview, shutter angle, ALL-I, true 24.00p, two-hour clips and more, on the original EOS R6 (firmware 1.9.0).**
+**Canon RAW video, open gate 4K in 3:2 and 4:3, gyro data for Gyroflow, anamorphic preview, shutter angle, ALL-I, true 24.00p, two-hour clips and more, on the original EOS R6 (firmware 1.9.0).**
 
 Magic Lantern (ML) runs next to Canon's firmware, straight from the memory card. This unofficial
 fork brings it to the R6, with extra video features.
@@ -18,6 +18,7 @@ fork brings it to the R6, with extra video features.
 |---|---|---|
 | 🎥 | **RAW&nbsp;video** | **Canon RAW (.CRM)** movies with sound, from Canon's own RAW encoder, 23.98p to 59.94p. *Module, experimental.* |
 | 🎞️ | **Open&nbsp;gate&nbsp;4K** | Record the **whole sensor height**: 4096x2736 in 3:2, or 3840x2880 in 4:3 for anamorphic lenses. *Module, experimental.* |
+| 🧭 | **Gyro&nbsp;data&nbsp;for&nbsp;Gyroflow** | The camera's **gyroscope and zoom** saved next to every clip, to stabilize it in [Gyroflow](docs/r6/GYROFLOW.md). *Module, experimental.* |
 | 🔭 | **Anamorphic&nbsp;preview** | See your anamorphic lens **desqueezed** on the screen, in the viewfinder and on HDMI, also while recording. 1.25x to 2x. |
 | 📐 | **Shutter&nbsp;angle** | Set the shutter as on cinema cameras, **360° to 45°**, with the main dial. It follows the frame rate. |
 | 🎬 | **True&nbsp;24.00p** | Cinema 24.00 fps in 4K UHD, with Canon's own 24.00p setting. *Module, experimental.* |
@@ -89,6 +90,7 @@ The full walkthrough is in [INSTALL](docs/r6/INSTALL.md).
 
 - [Installing](docs/r6/INSTALL.md)
 - [Using ML on the R6](docs/r6/USAGE.md): buttons, every feature, updating
+- [Gyro data for Gyroflow](docs/r6/GYROFLOW.md): stabilize your clips in post, zoom included
 - [Troubleshooting](docs/r6/TROUBLESHOOTING.md)
 - [Overheating and the 29:59 limit](docs/r6/OVERHEAT.md)
 - [USB / PTP transfer](docs/r6/USB-PTP.md)
