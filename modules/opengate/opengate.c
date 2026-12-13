@@ -62,9 +62,10 @@ static int og_mem_free(void)
 
 enum og_state { OG_OFF, OG_ARMED, OG_APPLIED, OG_ACTIVE, OG_REMOVING };
 
-/* menu: the user's choice (not saved: OFF at boot), OFF / 3:2 / 4:3 */
+/* menu: the user's choice, OFF / 3:2 / 4:3; saved: at power-on the core's LV stop applies it
+ * (lv_stop_request). A failed live check turns it OFF, and that is what is saved then */
 enum og_mode { OG_MODE_OFF, OG_MODE_32, OG_MODE_43 };
-static int og_ui;
+static CONFIG_INT("opengate.mode", og_ui, 0);
 static int og_mode;                     /* the mode of the patches in place (set at apply) */
 static const char * const og_mode_size[] = { "", "4096x2736", "3840x2880" };
 static CONFIG_INT("opengate.debug", og_debug, 0);   /* menu: write ML/LOGS/OPENGATE.LOG */
@@ -2478,6 +2479,25 @@ static void og_decide_posting(void)
     if (og_removal_needed()) og_lost_note("Movie recording settings changed", 1);
 }
 
+/* the core's short LV stop (Canon's MENU mode for a moment, src/tweaks.c); 0 with an older
+ * core: then the user is told to open the menu once */
+extern WEAK_FUNC(ret_0) int lv_stop_request(const char * what, int (*done)(void), int max_ms);
+
+/* the stop asked for the apply can end: applied, refused or turned off */
+static int og_stop_done(void)
+{
+    return og_state != OG_ARMED;
+}
+
+/* for other modules (gyrolog): the recorded frame size while the open gate is live, else 0 */
+int opengate_frame_size(int * w, int * h)
+{
+    if (og_state != OG_ACTIVE || og_mode < 1 || og_mode > 2) return 0;
+    *w = og_mode == 1 ? 4096 : 3840;
+    *h = og_mode == 1 ? 2736 : 2880;
+    return 1;
+}
+
 /* debug log: one line at REC start and one at the stop, with the open gate on */
 static void og_rec_log(void)
 {
@@ -2582,6 +2602,13 @@ static void og_step(void)
                     && og_setting_seq == og_setting_changes && og_prop_ok(col)
                     && !og_pend_since && !og_fps24_in() && !crmraw_busy();
                 if (!need_stop) hint_shown = 0;
+                else if (!hint_shown && lv_stop_request("open gate", og_stop_done, 4000))
+                {
+                    /* the core stops the LV for a moment, as a menu does: the apply below
+                     * runs at that menu stop */
+                    hint_shown = 1;
+                    og_log("asked the core for an LV stop to apply %s %s", og_mode_size[og_ui], r->name);
+                }
                 else if (!hint_shown)
                 {
                     hint_shown = 1;
@@ -2834,6 +2861,7 @@ MODULE_INFO_END()
 /* saved by ML in ML/SETTINGS when the menu closes; the open gate entry itself is not saved
  * (OFF at boot), the playback entry is */
 MODULE_CONFIGS_START()
+    MODULE_CONFIG(og_ui)
     MODULE_CONFIG(og_debug)
     MODULE_CONFIG(og_pb_ui)
     MODULE_CONFIG(og_saved_col)
