@@ -1234,6 +1234,7 @@ static void play_zoom_center_pos_update()
 
 #if defined(FEATURE_ANAMORPHIC_PREVIEW) && defined(CONFIG_LV_DISPLAY_WINDOW)
 static void lv_win_step(void);
+static void lv_stop_step(void);
 #endif
 #ifdef FEATURE_ANAMORPHIC_PLAYBACK
 static void play_asp_step(void);
@@ -1267,6 +1268,7 @@ tweak_task( void* unused)
 
         #if defined(FEATURE_ANAMORPHIC_PREVIEW) && defined(CONFIG_LV_DISPLAY_WINDOW)
         lv_win_step();
+        lv_stop_step();
         #endif
 
         #ifdef FEATURE_ANAMORPHIC_PLAYBACK
@@ -3728,15 +3730,112 @@ static void lv_win_update(void)
     sei(old);
 }
 
+/* ------------------------------------------------------------------------
+ * A short LiveView stop on request
+ *
+ * Some settings are read by Canon only when the LiveView is set up: the display window
+ * records here, the open gate module's patches. At power-on ML reads its config after the
+ * modules are loaded, about when Canon starts the LiveView, so these used to wait for the
+ * first menu (user, 2026-12-13). PROP_LV_ACTION does not stop the LV on the R6
+ * (PauseLiveView: lv stays 1, frames go on, camera 2026-12-13); Canon's MENU mode does, as
+ * under the ML menu. A request is served once the camera is idle in the LiveView: Canon's
+ * MENU mode (its menu shows for a moment) until every request is done (or its time is up),
+ * then back to the LiveView. Requests made close together share one stop.
+ * Only made when needed: nothing happens with nothing pending.
+ * ------------------------------------------------------------------------ */
+#define LV_STOP_MAX 4
+static struct { const char * what; int (*done)(void); int max_ms; } lv_stop_reqs[LV_STOP_MAX];
+static int lv_stop_n;
+static int lv_stop_first;                       /* ms of the oldest pending request */
+
+/* modules: ask for a stop; done() (may be 0) says when the work is finished, polled while the
+ * LV is stopped; max_ms caps the stop. 1 = queued (or already queued) */
+int lv_stop_request(const char * what, int (*done)(void), int max_ms)
+{
+    uint32_t old = cli();
+    int ok = 0;
+    for (int i = 0; i < lv_stop_n; i++)
+        if (lv_stop_reqs[i].what == what) ok = 1;
+    if (!ok && lv_stop_n < LV_STOP_MAX)
+    {
+        lv_stop_reqs[lv_stop_n].what = what;
+        lv_stop_reqs[lv_stop_n].done = done;
+        lv_stop_reqs[lv_stop_n].max_ms = max_ms;
+        if (!lv_stop_n) lv_stop_first = get_ms_clock();
+        lv_stop_n++;
+        ok = 1;
+    }
+    sei(old);
+    return ok;
+}
+
+static int lv_stop_all_done(int since)
+{
+    int t = get_ms_clock() - since;
+    for (int i = 0; i < lv_stop_n; i++)
+        if (lv_stop_reqs[i].done && !lv_stop_reqs[i].done() && t < lv_stop_reqs[i].max_ms)
+            return 0;
+    return 1;
+}
+
+static void lv_stop_step(void)
+{
+    if (!lv_stop_n) return;
+    /* nothing to stop: done on its own (the LV stopped anyway, or the work is not needed) */
+    if (!lv)
+    {
+        if (lv_stop_all_done(0)) lv_stop_n = 0;
+        return;
+    }
+    if (get_ms_clock() - lv_stop_first < 300) return;   /* requests close together: one stop */
+    if (RECORDING || sensor_cleaning || CURRENT_GUI_MODE || gui_state != GUISTATE_IDLE
+        || !DISPLAY_IS_ON || gui_menu_shown())
+        return;
+
+    /* Canon's menu shows for a moment: a black ML screen over it ("Activating ...") did not
+     * cover it on the camera (2026-12-13), left out */
+    SetGUIRequestMode(GUIMODE_MENU);
+    int t0 = get_ms_clock();
+    while (lv && get_ms_clock() - t0 < 2000) msleep(25);
+    if (!lv)
+    {
+        int since = get_ms_clock();
+        lv_win_step();                          /* the core's own work: the window records */
+        while (!lv_stop_all_done(since) && !RECORDING) msleep(50);
+    }
+    lv_stop_n = 0;
+    SetGUIRequestMode(0);
+    t0 = get_ms_clock();
+    while (!lv && get_ms_clock() - t0 < 3000) msleep(25);
+    redraw();
+}
+
+static int lv_win_due(void)
+{
+    return anamorphic_preview != lv_win_applied
+        || ((lv_win_frame_num << 16) | lv_win_frame_den) != lv_win_frame_applied;
+}
+
+static int lv_win_done(void)
+{
+    return !lv_win_due();
+}
+
 /* tweak_task: the records are read at the next display setup, so they are
  * written only while LV is stopped (the ML menu runs over Canon's menu,
- * which stops it), never while recording */
+ * which stops it), never while recording. At power-on with the LV already
+ * running, a squeeze that is due asks for a stop (once) */
 static void lv_win_step(void)
 {
+    static int boot_check = 1;
+    if (boot_check)
+    {
+        boot_check = 0;
+        if (lv && lv_win_due() && anamorphic_preview && lv_win_check())
+            lv_stop_request("anamorphic preview", lv_win_done, 2000);
+    }
     if (lv || RECORDING) return;
-    if (anamorphic_preview != lv_win_applied
-        || ((lv_win_frame_num << 16) | lv_win_frame_den) != lv_win_frame_applied)
-        lv_win_update();
+    if (lv_win_due()) lv_win_update();
 }
 
 /* for modules that change the recorded frame shown through
