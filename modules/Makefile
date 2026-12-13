@@ -58,7 +58,8 @@ ML_MODULES = \
     opengate \
     fps24 \
     alli \
-    crmraw
+    crmraw \
+    gyrolog
 
 .PHONY: clean $(BUILD_DIR)
 
