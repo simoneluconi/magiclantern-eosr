@@ -1083,6 +1083,15 @@ struct memSuite *shoot_malloc_suite_contig(size_t size)
 }
 
 
+static int mem_init_done = 0;
+
+/* 1 once _mem_init() has run: malloc() can be used (e.g. by code that may also
+ * run earlier in the boot, such as a platform's task_create) */
+int mem_ready()
+{
+    return mem_init_done;
+}
+
 /* initialize memory pools, if any of them needs that */
 /* should be called before any mallocs */
 void _mem_init()
@@ -1097,6 +1106,7 @@ void _mem_init()
             allocators[a].init();
         }
     }
+    mem_init_done = 1;
 }
 
 

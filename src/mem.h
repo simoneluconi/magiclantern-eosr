@@ -191,4 +191,7 @@ void *malloc_aligned(size_t len, uint32_t alignment);
 // and frees it.
 void free_aligned(void *ptr);
 
+/* 1 once the memory backends are initialized (_mem_init) and malloc() works */
+int mem_ready();
+
 #endif

@@ -238,6 +238,78 @@ extern uint32_t _task_create(const char *name, uint32_t priority, uint32_t stack
  * (src/tasks.c) and return Canon's own "create failed" code (5, odd) instead. */
 #define TASK_CREATE_FAILED 5
 
+/*
+ * ML's task stacks from ML's memory, not from DryOS system memory: that pool
+ * is ~900 KiB and nearly full in LV, and ML with its modules took ~200 KiB of
+ * it. Canon's network start (Wi-Fi scan, FTP_Initialize) then found no block
+ * for its NwMgr task: Err 70, SystemIF::KerTask.c:209 (camera 2026-12-15;
+ * free 29 KiB, largest 16 KiB with modules; no Err 70 without them).
+ * task_create_with_stack (src/tasks.c) runs the task on our block; the block
+ * is freed once the task has ended (checked at the next task_create).
+ */
+#define ML_STACKS_MAX 64
+static struct { uint32_t task; void *mem; int pending; } ml_stacks[ML_STACKS_MAX];
+
+/* free the stacks of tasks that have ended */
+static void ml_stacks_reap(void)
+{
+    for (int i = 0; i < ML_STACKS_MAX; i++)
+    {
+        void *mem = 0;
+        uint32_t old = cli();
+        if (ml_stacks[i].mem && !ml_stacks[i].pending && task_ended(ml_stacks[i].task))
+        {
+            mem = ml_stacks[i].mem;
+            ml_stacks[i].mem = 0;
+        }
+        sei(old);
+        if (mem) free(mem);
+    }
+}
+
+/* 0 = not started this way (no slot, no memory, refused): use DryOS' own stack */
+static uint32_t ml_stack_task_create(const char *name, uint32_t priority, uint32_t stack_size,
+                                     void *entry, void *arg)
+{
+    if (!mem_ready() || !stack_size) return 0;
+    ml_stacks_reap();
+
+    int slot = -1;
+    uint32_t old = cli();
+    for (int i = 0; i < ML_STACKS_MAX; i++)
+    {
+        if (!ml_stacks[i].mem && !ml_stacks[i].pending)
+        {
+            ml_stacks[i].pending = 1;
+            slot = i;
+            break;
+        }
+    }
+    sei(old);
+    if (slot < 0) return 0;
+
+    uint32_t size = (stack_size + 7) & ~7;
+    void *mem = malloc(size + 8);
+    uint32_t task = 0;
+    if (mem)
+    {
+        void *stack = (void *)(((uintptr_t) mem + 7) & ~7);
+        task = task_create_with_stack(name, priority, stack, size, entry, arg);
+        if (task & 1)
+        {
+            free(mem);
+            mem = 0;
+            task = 0;
+        }
+    }
+    old = cli();
+    ml_stacks[slot].task = task;
+    ml_stacks[slot].mem = mem;
+    ml_stacks[slot].pending = 0;
+    sei(old);
+    return task;
+}
+
 uint32_t task_create(const char *name, uint32_t priority, uint32_t stack_size,
                      void *entry, void *arg)
 {
@@ -245,6 +317,11 @@ uint32_t task_create(const char *name, uint32_t priority, uint32_t stack_size,
     {
         DryosDebugMsg(0, 15, "task_create(%s): stack 0x%x -> 0x%x", name, stack_size, TASK_STACK_MAX);
         stack_size = TASK_STACK_MAX;
+    }
+    uint32_t task = ml_stack_task_create(name, priority, stack_size, entry, arg);
+    if (task)
+    {
+        return task;
     }
     if (!task_create_fits(stack_size))
     {
