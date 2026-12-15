@@ -59,7 +59,7 @@ Canon sets up the MMU exactly as `mmu_utils.c` expects on DIGIC 7/8: Cortex-A9 M
 | DryOS user_mem (ML's image + bss) | 0x112D70 = 1.07 MB from 0x190098 | Canon's init_task and `boot-d678.c` both require 0x80010 bytes left; below that the camera stays black with the red LED [code + cam] |
 | AllocateMemory | 0x12C9000-0x2140000 = 14.5 MiB | 3.5-5.4 MB free after boot depending on what is loaded [cam] |
 | shoot_malloc / SRM | none | `CONFIG_MEMORY_SHOOT_MALLOC_NOT_WORKING`, `CONFIG_MEMORY_SRM_NOT_WORKING` |
-| DryOS system memory | ~44 KB free of 904.5 KiB | measured, stable [cam] |
+| DryOS system memory | 904.5 KiB; ~234 KB free with ML's task stacks moved out (29 KB, largest block 16 KB, before) | measured [cam] |
 
 - One 64 KiB page plus its L2 table costs about 65 KB. Three boot pages did not boot [cam]; two left 6.4 KB above
   the limit (build map).
@@ -258,7 +258,7 @@ When it returns 1 the hook answers 3 (callers that get 3 don't read `func`).
 | Movie digital IS | PROP_MOVIE_DIGITAL_IS 0x80000055, two equal words: 0 off, 1 on, 2 enhanced; posted while Canon's menu is open. On, the 4K movie LV runs on Y2V path 4 instead of 3 (found with a property log) [cam] |
 | Time zone | `LoadCalendarFromRTC` leaves `tm_isdst` and `tm_gmtoff` at 0. Canon's setting is a struct at [0x6F38]: +0x20 table length (33), +0x24 table of {offset in minutes, zone}, +0x28 daylight saving 0/1, +0x2C offset of a zone not in the table, +0x30 zone. The zone indexes are the makernote TimeZoneCity codes (19 Paris, 20 London). `get_time_zone()` in `src/util.c` reads it (`CANON_TIME_ZONE` in `consts.h`; layout from andrewpoison's notes) [cam] |
 | Lens aperture range | `lens_info.raw_aperture_min/max` come from PROP_LENS_DYNAMIC_DATA AVO / AVMAX, Code768 converted (`CONFIG_EXPO_CODE768`); they were 0 before [cam] |
-| Task stacks | DryOS system memory has ~33 KB free with this build, largest block ~16 KB: a 16 KB `task_create()` stack fails. `task_create_with_stack()` (`src/tasks.c`) starts a task on a stack the caller owns (R6 stubs create_task_internal / start_task_internal) [code + cam] |
+| Task stacks | Canon's `task_create()` takes the stack from DryOS system memory (904.5 KiB, nearly full in LV), and asserts (Err 70, `SystemIF::KerTask.c:209`) when no block fits. ML's tasks and the modules' took ~200 KB there: with them Canon's own network start (Wi-Fi scan, `FTP_Initialize`, task NwMgr) failed. `task_create_with_stack()` (`src/tasks.c`) starts a task on a stack the caller owns (R6 stubs create_task_internal / start_task_internal); the R6 `task_create()` (`platform/R6.190/function_overrides.c`) now runs every ML task on a stack from ML's memory (Canon's AllocateMemory pool), freed once the task has ended, so ~234 KB stay free for Canon. Cost: ~200 KB less in AllocateMemory [code + cam] |
 
 ### 4.1 From the first R6 fork to standard ML
 

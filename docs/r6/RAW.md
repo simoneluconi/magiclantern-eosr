@@ -43,13 +43,14 @@ template, with the frame tables.
 
 **What it took on this port** [cam]:
 
-- Tasks on the module's own stacks (`task_create_with_stack()` in `src/tasks.c`): DryOS system memory has about
-  33 KB free, too little for a 16 KB stack.
+- Tasks on the module's own stacks (`task_create_with_stack()` in `src/tasks.c`), as every ML task now: DryOS system
+  memory is kept for Canon (see [PORTING-NOTES](PORTING-NOTES.md), task stacks).
 - The take task at priority 0x14 at every rate; waits of 1 ms through Canon's microsecond timer (`msleep` is a 10 ms
   tick); the status line drawn once a second (a NotifyBox redraw costs ~10 % CPU). With Movie Servo AF and face
   detection on, 59.94p has no time left (~20 % CPU), so the module asks for Servo AF off.
 - Memory reads of Canon structures are checked against ML's MMU tables (ML replaces Canon's), one MiB at a time.
-- A 2 MB Canon heap reserve: this build leaves ~3.5 MB free (after open gate's patch pages, ~2.4 MB).
+- A 2 MB Canon heap reserve: this build leaves ~3.3 MB free. Open gate's patch pages (~1.1 MB) stay until power-off,
+  so after open gate use (~2.1 MB) a take is refused with "not enough free memory, restart the camera".
 - On power off while saving, the writer stops at a record boundary and the header covers the frames on the card.
 
 **The file** [cam]: ISO-BMFF with Canon's boxes. The moov's Canon uuid (85c0b687) holds CNCV, CCTP, CTBO, CMT1–4

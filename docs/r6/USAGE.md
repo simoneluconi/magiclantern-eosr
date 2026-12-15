@@ -85,7 +85,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - 59.94p needs **Movie Servo AF: Disable** (AF menu); the module tells you if it is on.
 - **Frame size**: a centred window of the sensor's RAW frame, from 5496x1920 to 3840x2160 (4352x2448 by default). A new size takes effect after a restart. **Sound**: Canon's mic or jack, 48 kHz stereo.
 - The takes are `DCIM/100CANON/MVI_nnnn.CRM`, with the exposure, the lens and the date, time and time zone of the take. They show up in Canon's playback but don't play there. A short log of each take (`MVI_nnnn.TXT`) goes to the card root; **Last take** in the submenu says how the last one ended.
-- With open gate or 24.00p on, REC records Canon's own movie; turn them off for RAW.
+- With open gate or 24.00p on, REC records Canon's own movie; turn them off for RAW. After using open gate, restart the camera before recording RAW.
 - Turning the camera off while it saves keeps the frames already on the card.
 - Premiere opens CRM files as Canon Log 2 / Cinema Gamut: choose Canon Log 3 in its Canon RAW source settings if you prefer.
 

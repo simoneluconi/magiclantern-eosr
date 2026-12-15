@@ -52,6 +52,7 @@ With the time limit above 29:59 this should not happen. Note the movie mode and 
 - **"RAW refused"** with a reason: the module says what to change (for example *59.94p: set Movie Servo AF to Disable*, or a frame rate it does not record). **Last take** in the RAW video submenu repeats it.
 - **"Buffer full, saved"**: the card is slower than the take. At 50p and 59.94p this is expected after about 30 s on a V60 card; at 23.98p and 25p use a faster card, or a smaller frame size.
 - **"Restart required"**: a Canon resource did not come back after an error. Turn the camera off and on before the next take. The take itself is saved.
+- **"RAW: not enough free memory"**: open gate keeps some memory until power-off. After using open gate, turn the camera off and on before recording RAW.
 - With open gate or 24.00p on, REC records Canon's movie instead.
 - Each take's `MVI_nnnn.TXT` in the card root has the details; attach it when you report a problem.
 
@@ -61,7 +62,7 @@ That is expected: Canon's player on the R6 lists CRM files but cannot play them.
 
 ## Open gate stays on "Waiting"
 
-The entry's help line says what is missing: a 4K UHD setting at 25p, 29.97p or 23.98p, movie crop off, Canon's **Movie digital IS** off, or 24.00p off. In photo mode it waits for movie mode; once the camera is set, it turns on by itself (Canon's menu shows for a moment).
+A message on screen ("Open gate waits: ...") and the entry's help line say what is missing: a 4K UHD setting at 25p, 29.97p or 23.98p, movie crop off, Canon's **Movie digital IS** off, or **Movie > 24.00p** off. In photo mode it waits for movie mode; once the camera is set, it turns on by itself (Canon's menu shows for a moment).
 
 ## A new ML build does not start after an update
 
