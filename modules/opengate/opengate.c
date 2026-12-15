@@ -2593,6 +2593,22 @@ static void og_step(void)
                     logged_wait = wait;
                     if (wait) og_log("waiting: %s (path %x, col %d)", wait, og_path(), col);
                 }
+                /* waits only the user can end (another feature or a Canon setting): say so on
+                 * screen once each, in the movie LV with the menu closed; the menu entry alone
+                 * went unseen (issue #9: 24.00p on, open gate stayed 16:9) */
+                static const char * told_wait;
+                const char * user_fix =
+                    og_fps24_in() ? "turn Movie > 24.00p OFF" :
+                    og_setting_bad == 4 || og_dis ? "turn Canon Movie digital IS OFF" :
+                    og_setting_bad == 2 ? "turn Canon movie cropping OFF" :
+                    og_setting_bad == 1 || og_setting_bad == 3 ? "set Canon movie size to\n4K 25p, 29.97p or 23.98p" : 0;
+                if (!user_fix) told_wait = 0;
+                else if (user_fix != told_wait && lv && is_movie_mode() && !gui_menu_shown() && !RECORDING)
+                {
+                    told_wait = user_fix;
+                    og_log("told the user: %s", user_fix);
+                    NotifyBox(6000, "Open gate waits:\n%s.", user_fix);
+                }
                 /* in the movie LV with a known, supported setting only a safe point is missing
                  * (a menu that stops the LV, or photo mode): say so, once each time this is
                  * reached */
