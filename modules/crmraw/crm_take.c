@@ -1130,8 +1130,9 @@ void crm_take_task(void *unused)
     (void)unused;
     take_reset();
     crm_setup = 1;
+    int heap_free = 0;
     {
-        int heap_free = 0, heap_largest = 0;
+        int heap_largest = 0;
         struct dryos_sysmem_info sys;
         crm_heap_min = 0x7FFFFFFF;
         crm_heap_free(&heap_free, &heap_largest);
@@ -1143,6 +1144,11 @@ void crm_take_task(void *unused)
     target = crm_find_target(&boot);
     if (!target) refuse("No card", "RAW needs a card without AUTOEXEC.BIN\nin the other slot");
     else if (power_size && power_size != crm_geom) refuse("Restart for new size", "Restart the camera\nto record at this frame size");
+    /* the encoder's own check wants the reserve + 128 KiB (crm_encoder.c recheck); the open gate's
+     * pages stay reserved until power-off, so after open gate use in the same power-on it can
+     * fall short (R6 2026-12-15: 2.13 MB free): say so before the take starts */
+    else if (heap_free < (int)(CRM_HEAP_RESERVE + 131072u))
+        refuse("Memory low, restart", "RAW: not enough free memory.\nRestart the camera (open gate\nkeeps memory until power-off)");
     else if (crm_low_res_50p()) refuse("Low res. ON", "50p: set Standby: Low res. OFF,\nshutter 1/50 or faster");
     /* 59.94p leaves no room for Canon's Movie Servo AF (AF and face tasks about a fifth of the
      * CPU): takes stopped after 2-3 s with it, ran until the buffer was full without (R6 2026-12-09) */
