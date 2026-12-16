@@ -536,6 +536,14 @@ static void FAST default_movie_cropmarks()
     
     if(crop_x == -1 || crop_y == -1)
     {
+        #ifdef CONFIG_FACEYUV_LV
+        /* the LV buffer is the recorded frame itself (16:9, or the whole
+         * 3:2 / 4:3 with open gate): nothing to mask. A 16:9 frame would
+         * only put its border on the image's first row where the image
+         * starts a row above it (R6 EVF: a gray line at the top) */
+        crop_x = (os.x0 << 16) | os.x_max;
+        crop_y = (os.y0 << 16) | os.y_max;
+        #else
         if(video_mode_resolution > 1) // 4:3
         {
             crop_x = ((os.x0 + os.off_43) << 16) | (os.x_max - os.off_43);
@@ -546,8 +554,9 @@ static void FAST default_movie_cropmarks()
             crop_x = (os.x0 << 16) | os.x_max;
             crop_y = ((os.y0 + os.off_169) << 16) | (os.y_max - os.off_169);
         }
+        #endif
     }
-    
+
     /*
         doesn't work with HDMI, please fix that, I don't have it
     */
