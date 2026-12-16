@@ -416,6 +416,43 @@ void rgba_buffer_clear()
 int ml_shutdown_requested = 0;
 #endif
 
+#if defined(CONFIG_DIGIC_X) && !defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && !defined(CONFIG_INSTALLER)
+/* Canon's dialogs share the layer we draw into. When one of them repaints,
+ * it clears its whole area first, ours included: e.g. the focus distance
+ * scale (R6: Shooting info. disp. > Focus distance disp), which repaints at
+ * every focus change and wiped all of ML's LiveView overlay until ML's next
+ * redraw of the bars, seconds later (issue #9). Our pixels are still in
+ * bmp_vram_indexed: if some that we drew became transparent, convert again.
+ * Canon items drawn over ours (opaque) are left alone. A clear covers big
+ * areas, so every 4th row is enough. */
+static int bmp_layer_wiped(void)
+{
+    if (!bmp_drawn_mask || !rgb_vram_info || !lv || !bmp_is_on())
+        return 0;
+    if (!get_global_draw() || !liveview_display_idle())
+        return 0;
+
+    const uint32_t *rgb_data = (const uint32_t *)rgb_vram_info->bitmap_data;
+    for (uint y = 0; y < BMP_H_PLUS - BMP_H_MINUS; y += 4)
+    {
+        uint32_t n0 = y * BMPPITCH;
+        const uint32_t *rgb_row = rgb_data + y * BMP_LAYER_WIDTH;
+        for (uint32_t n = n0; n < n0 + BMPPITCH; n += 32)
+        {
+            uint32_t bits = BMP_DRAWN_WORD(n);
+            while (bits)
+            {
+                int b = __builtin_ctz(bits);
+                bits &= bits - 1;
+                if ((rgb_row[n - n0 + b] & 0xff000000) == 0)
+                    return 1;
+            }
+        }
+    }
+    return 0;
+}
+#endif
+
 void refresh_yuv_from_rgb_task(void *unused)
 {
     #ifdef CONFIG_COMPOSITOR_DEDICATED_LAYER
@@ -426,6 +463,12 @@ void refresh_yuv_from_rgb_task(void *unused)
     #endif
     TASK_LOOP
     {
+        #if defined(CONFIG_DIGIC_X) && !defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && !defined(CONFIG_INSTALLER)
+        if (!ml_refresh_display_needed && !ml_shutdown_requested && DISPLAY_IS_ON && bmp_layer_wiped())
+        {
+            ml_refresh_display_needed = 1;
+        }
+        #endif
         if (ml_refresh_display_needed && !ml_shutdown_requested && DISPLAY_IS_ON)
         {
             refresh_yuv_from_rgb();
