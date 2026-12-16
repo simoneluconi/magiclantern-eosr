@@ -24,20 +24,20 @@ From the **file_man** module: browse the card, copy, move, delete.
 Debug: diagnostics
 ~~~~~~~~~~~~~~~~~~
 
+Debug logs
+``````````
+
+All logs in ``ML/LOGS/DEBUG.LOG``.
+
 Show tasks and Show CPU usage
 `````````````````````````````
 
 Running tasks; CPU load in %.
 
-Shutter Count
-`````````````
+Shutter Count and Lens info
+```````````````````````````
 
-Shutter actions so far. Q: details.
-
-Lens info
-`````````
-
-What the lens reports: name, focal length, serial number.
+Shutter actions so far (Q: details); lens name, focal length, serial number.
 
 For developers
 ``````````````
@@ -46,4 +46,4 @@ For developers
 
     \helplabel{Show GUI events}\helplabel{Dump ROM and RAM}\helplabel{Dump image buffers}\helplabel{Memory patches}\helplabel{Show console}\helplabel{Modules debug}
 
-**Show GUI events**: button codes. **Dump ROM and RAM**, **Dump image buffers**: large files on the card. **Memory patches**, **Show console**, **Modules debug**: diagnostics.
+**Show GUI events**: button codes. **Dump ROM and RAM**, **Dump image buffers**: large files. **Memory patches**, **Show console**, **Modules debug**: diagnostics.
