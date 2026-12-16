@@ -484,7 +484,14 @@ int FAST get_ml_bottombar_pos()
                 return get_ml_topbar_pos() + bar_height;
 
             default:
-                return os.y_max - bar_height - 2; // just above the 16:9 frame
+            {
+                int y = os.y_max - bar_height - 2; // just above the 16:9 frame
+                #ifdef EVF_BOTTOMBAR_LIFT
+                // platform: Canon draws over the bottom of the image in the EVF
+                if (EVF_DISPLAY_ACTIVE) y -= EVF_BOTTOMBAR_LIFT;
+                #endif
+                return y;
+            }
         }
     }
 }

@@ -184,6 +184,15 @@
 extern int lv_display_is_evf(void);     /* faceyuv.c: the EVF alone is on */
 #define LV_OVERLAYS_MODE_CLEAN (lv_display_is_evf() ? 0 : 3)
 
+/* In the EVF's clean screen Canon draws the movie REC timer in the bottom
+ * right corner of the image (EVF rows 817..860 of 960, ML y ~430..453),
+ * over ML's bottom bar (ML y 416..447). Canon repaints the timer every
+ * second and erases ML's pixels under it (battery, "100%"), which come back
+ * only at ML's next bar redraw: they blink (issue #9). In the EVF the
+ * bottom bar of the 3:2 layout goes up by this much (src/lens.c). */
+#define EVF_BOTTOMBAR_LIFT 26
+#define EVF_DISPLAY_ACTIVE lv_display_is_evf()
+
 /* Beeps (CONFIG_BEEP_SE, src/beep.c). "Speaker Volume" 1..5 scales the
  * samples. SE_BEEP_OBJ: pointer to Canon's sound-effect object, set by
  * SE_Initialize 0xE085DFB4; +0x48 PCM channel state, 3 = idle
