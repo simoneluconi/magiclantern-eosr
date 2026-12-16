@@ -161,13 +161,26 @@ static uint32_t f24_cell_get(const struct f24_cell * c, int col)
 }
 
 /* checks the whole row (column 4 stock, column 9 still 0 or already ours), then fills the
- * zeros of column 9. Returns 0 with f24_why set if anything is unexpected (nothing written) */
+ * zeros of column 9. With the open gate in, columns 4 and 9 hold its full-height cells (it
+ * patches column 9 too, after writing these same stock-height values if it was empty, and
+ * puts them back at its removal): nothing to fill or check then. Returns 0 with f24_why set
+ * if anything is unexpected (nothing written) */
 static int f24_fill_cells(void)
 {
     if (RD32(F24_TIMING_INFO + 0x20) != F24_TIMING_TABLE)
     {
         f24_why = "Canon timing table moved";
         return 0;
+    }
+    if (f24_opengate_in())
+    {
+        for (int i = 0; i < COUNT(f24_cells); i++)
+            if (f24_cell_get(&f24_cells[i], F24_COL_2400) == 0)
+            {
+                f24_why = "Turn open gate OFF once, then 24.00p ON";
+                return 0;
+            }
+        return 1;
     }
     for (int i = 0; i < COUNT(f24_cells); i++)
     {
@@ -200,7 +213,6 @@ static uint32_t f24_bufs[F24_NG][2][F24_MAX_WORDS];     /* old / new bytes (appl
 /* applies every group not in yet, all or nothing */
 static int f24_apply(void)
 {
-    if (f24_opengate_in()) { f24_why = "Turn the open gate feature OFF first"; return 0; }
     if (crmraw_busy()) { f24_why = "Stop the RAW take first"; return 0; }
 
     struct patch p[F24_NG + 1];                 /* + P6, for the page reservation only */

@@ -87,16 +87,21 @@ static const uint32_t og_hd_words[4] = { 0x42B83B24, 0x42B83B28, 0x42B8BA04, 0x4
 #define OG_TIMING_TABLE 0x42BAA11C
 #define OG_TCELL(off, col)  (OG_TIMING_TABLE + (off) + 15 * 0x20 + 2 * (col))
 #define OG_TCART(col)       (OG_TIMING_TABLE + 0x1180 + 15 * 0x40 + 4 * (col))
-/* fps100 = Canon's exact rate x 100 (PROP_MOVIE_CONTROL_PARAM word 1). 24.00p is its own
- * fps index 9 (column 9, zero in the stock table, 60.00 Hz base sync; fps24 module), not
- * column 4: not supported (2400 is no rate here, and the live check refuses column 9) */
+/* fps100 = Canon's exact rate x 100 (PROP_MOVIE_CONTROL_PARAM word 1).
+ * 24.00p (fps24 module) is its own fps index 9: column 9, all 0 in the stock table, on the
+ * 60.00 Hz base sync (27 MHz / 24 = 1,125,000 per frame, 23.98p: 1,126,125). The fps24
+ * module fills it with column 4's stock-height cells and FL 986 / RPS 963 (OG_T9_*); the
+ * open gate cells follow the same rules at HD 576: FL floor(1,125,000 / 576) = 1953, RPS
+ * floor(1,098,000 / 576) = 1906 */
 struct og_rate { uint8_t col; const char * name; uint16_t fl_stock, fl, rps_stock, rps, fps100; };
 static const struct og_rate og_rates[] =
 {
     { 2, "29.97p", 790, 1564, 766, 1517, 2997 },
     { 3, "25p",    947, 1874, 923, 1828, 2500 },
     { 4, "23.98p", 987, 1955, 964, 1908, 2398 },
+    { 9, "24.00p", 986, 1953, 963, 1906, 2400 },
 };
+#define OG_COL_2400      9          /* filled by the fps24 module, or here before the patch */
 /* SetP (+0x280: the line of the next-frame setup interrupt, evfSetParamInterrupt) and the
  * cartridge (ESync output 2, us) follow Canon's rule for the readout end: SetP = ROD -
  * round(109,000 / HD), 4.04 ms before the readout end; cartridge = ceil(SetP * HD / 27) +

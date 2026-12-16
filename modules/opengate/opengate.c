@@ -858,6 +858,31 @@ static int og_win_num, og_win_den;  /* the frame the prepared mode shows (core w
 extern void lv_faceyuv_band(int num, int den);
 static int og_band_num, og_band_den;
 
+/* timing column all 0 (column 9 in Canon's stock table) */
+static int og_tcol_empty(int col)
+{
+    static const uint16_t offs[] = { 0x000, 0x280, 0x500, 0x780, 0xA00, 0xC80, 0xF00 };
+    for (int i = 0; i < COUNT(offs); i++)
+        if (RD16(OG_TCELL(offs[i], col))) return 0;
+    return RD32(OG_TCART(col)) == 0;
+}
+
+/* the stock-height cells of a column, as the fps24 module fills column 9 (column 4's, with
+ * the column's own FL / RPS) */
+static void og_tcol_fill_stock(const struct og_rate * t)
+{
+    int col = t->col;
+    *(volatile uint16_t *) OG_TCELL(0x000, col) = t->fl_stock;
+    *(volatile uint16_t *) OG_TCELL(0x280, col) = OG_T_SETP_STOCK;
+    *(volatile uint16_t *) OG_TCELL(0x500, col) = OG_T_ROD_STOCK;
+    *(volatile uint16_t *) OG_TCELL(0x780, col) = t->rps_stock;
+    *(volatile uint16_t *) OG_TCELL(0xA00, col) = OG_T_HD_STOCK;
+    *(volatile uint16_t *) OG_TCELL(0xC80, col) = OG_T_HDUS_STOCK;
+    *(volatile uint16_t *) OG_TCELL(0xF00, col) = OG_T_FLAG;
+    *(volatile uint32_t *) OG_TCART(col) = OG_T_CART_STOCK;
+    og_log("timing column %d was empty: stock-height cells written (as fps24)", col);
+}
+
 static int og_prepare(const struct og_rate * r, int mode)
 {
     og_n_ram = og_n_rom = 0;
@@ -915,6 +940,10 @@ static int og_prepare(const struct og_rate * r, int mode)
     {
         const struct og_rate * t = &og_rates[i];
         int col = t->col;
+        /* column 9 (24.00p) still empty: fps24 has not filled it yet. Its stock-height cells
+         * go in first (what fps24 writes; unused until fps index 9), so the removal puts them
+         * back and never an empty column under a 24.00p LiveView */
+        if (col == OG_COL_2400 && og_tcol_empty(col)) og_tcol_fill_stock(t);
         if (RD16(OG_TCELL(0xF00, col)) != OG_T_FLAG) FAIL("timing table unexpected");
         og_add_ram(OG_TCELL(0x000, col), 2, t->fl_stock, t->fl, 0);
         og_add_ram(OG_TCELL(0x280, col), 2, OG_T_SETP_STOCK, OG_T_SETP, 0);
@@ -1137,8 +1166,8 @@ static int og_prepare(const struct og_rate * r, int mode)
  * ------------------------------------------------------------------------ */
 
 /* the fps24 module (Canon's 24.00p row) is in when its row caption word is patched. The two
- * features exclude each other (24.00p uses its own sensor timing column and fps index): the
- * open gate waits while fps24 is ON; turning that entry off is enough */
+ * work together: 24.00p is its own timing column (9), patched here as the other three
+ * (og_rates); logged only */
 static int og_fps24_in(void)
 {
     return RD32(OG_FPS24_ROW_WORD) != 0;
@@ -2297,8 +2326,8 @@ static void og_check_live(void)
         if (og_state == OG_APPLIED)
         {
             og_state = OG_ACTIVE;
-            og_log("active: capmode %x slot %d VD %d, base sync %d, Canon 24.00p setting %d",
-                   cap, slot, vd, og_rd(OG_TIMING_INFO + 4), og_24p_stored());
+            og_log("active: capmode %x slot %d VD %d, base sync %d, Canon 24.00p setting %d, fps24 %s",
+                   cap, slot, vd, og_rd(OG_TIMING_INFO + 4), og_24p_stored(), og_fps24_in() ? "on" : "off");
             /* the SetP / cartridge cells of the live column and Canon's live cartridge copy
              * (*(0x11EA8+0x34), set at LV setup): all must be ours (OG_T_SETP / OG_T_CART) */
             int lc = og_rd(OG_TIMING_INFO + 0x24);
@@ -2577,7 +2606,6 @@ static void og_step(void)
                 const struct og_rate * r = og_rate_of_col(col);
                 const char * wait =
                     og_pending_deferred ? "deferred restore" :
-                    og_fps24_in() ? "fps24 module on" :
                     crmraw_busy() ? "RAW take running" :
                     /* never in photo mode: the photo -> movie entry with the patches in froze
                      * the camera (see og_step); in movie mode, at a menu stop */
@@ -2595,10 +2623,9 @@ static void og_step(void)
                 }
                 /* waits only the user can end (another feature or a Canon setting): say so on
                  * screen once each, in the movie LV with the menu closed; the menu entry alone
-                 * went unseen (issue #9: 24.00p on, open gate stayed 16:9) */
+                 * went unseen (issue #9: open gate stayed 16:9 and the user did not know why) */
                 static const char * told_wait;
                 const char * user_fix =
-                    og_fps24_in() ? "turn Movie > 24.00p OFF" :
                     og_setting_bad == 4 || og_dis ? "turn Canon Movie digital IS OFF" :
                     og_setting_bad == 2 ? "turn Canon movie cropping OFF" :
                     og_setting_bad == 1 || og_setting_bad == 3 ? "set Canon movie size to\n4K 25p, 29.97p or 23.98p" : 0;
@@ -2616,7 +2643,7 @@ static void og_step(void)
                 int need_stop = r && lv && og_path() == OG_PATH_MOVIE && !RECORDING
                     && (wait == 0 || !strcmp(wait, "not a safe point") || !strcmp(wait, "deferred restore"))
                     && og_setting_seq == og_setting_changes && og_prop_ok(col)
-                    && !og_pend_since && !og_fps24_in() && !crmraw_busy();
+                    && !og_pend_since && !crmraw_busy();
                 if (!need_stop) hint_shown = 0;
                 else if (!hint_shown && lv_stop_request("open gate", og_stop_done, 4000))
                 {
@@ -2770,9 +2797,7 @@ static MENU_UPDATE_FUNC(og_update)
         {
             MENU_SET_VALUE("Waiting");
             MENU_SET_RINFO("%s", og_mode_size[og_ui]);
-            if (og_fps24_in())
-                MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Turn 24.00p (fps24) OFF first.");
-            else if (og_setting_bad == 2)
+            if (og_setting_bad == 2)
                 MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Turn Canon movie cropping OFF.");
             else if (og_setting_bad == 3)
                 MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Use 4K 25p, 29.97p or 23.98p.");
