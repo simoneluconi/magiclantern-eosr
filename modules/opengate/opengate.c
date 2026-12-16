@@ -1,7 +1,7 @@
 /** \file
  * Open gate 4K for the R6 1.9.0: the whole sensor height in 4K, recorded at
- * 4096x2736 (3:2) at 25p, 29.97p or 23.98p, or at 3840x2880 (4:3, the centre 4864x3648 of
- * the sensor) at 25p; HEVC 4:2:2 10-bit or H.264, level 6.1.
+ * 4096x2736 (3:2) or 3840x2880 (4:3, the centre 4864x3648 of the sensor) at 25p, 29.97p,
+ * 23.98p or 24.00p (with the fps24 module); HEVC 4:2:2 10-bit or H.264, level 6.1.
  *
  * How it works: every change is either
  *  - a ROM word (code or data) patched through apply_patches(), several words of one

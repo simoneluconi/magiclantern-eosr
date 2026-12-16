@@ -134,6 +134,10 @@ Encoder rows (H.264 E1F1CAFC, HEVC E1F1D84C) [data]. The IPB rates match the R6 
   samples = 19.1667 s (a sensor at 23.976 would give about 920,900). Colours match a 23.98p clip. [cam]
 - FHD 23.98p with the setting on stays 24000/1001, so does 4K after turning it off; a boot without ML with Enable
   stored records a clean 4K 23.98p. fps24 and opengate can be switched in one boot, the MMU pages are reused. [cam]
+- **With open gate:** the opengate module patches column 9 too (full height, FL 1953 / RPS 1906 at HD 576, see
+  [Open gate internals](OPEN-GATE-INTERNALS.md)). 4096x2736 and 3840x2880 at 24/1, 3 min without a drop, picture
+  and row noise as at 23.98p; Canon's 24.00p Disable / Enable switches between columns 4 and 9 under the open
+  gate. [cam]
 
 ### 2.5 Limits
 
@@ -257,7 +261,7 @@ when a count reaches it [code]. A test build with capacity 1800 stopped FHD 29.9
   open gate ALL-I (§1.4), one session on a V90 card.
 - HFR: a 119.88p clip, and camera playback past 7:29.
 - Two cards: 4K, auto switch card, a 59:59 two-card clip, the pool peak with two writers.
-- 24.00p: what the display "24P status" does; 24.00p with open gate (its own column-9 cells).
+- 24.00p: what the display "24P status" does.
 
 ---
 

@@ -39,7 +39,7 @@ The modules sit in the **Modules** tab and turn on from the ML menu; RAW video, 
 The whole sensor height in one frame: frame it once, then crop the same clip for widescreen,
 square and vertical. With an anamorphic lens, choose 4:3: 3840x2880 from the full sensor height,
 ready to desqueeze in post. **Display > Anamorphic** shows it desqueezed while you shoot, and
-the clips play back on the camera with the whole picture.
+the clips play back on the camera with the whole picture. At 25p, 29.97p, 23.98p and true 24.00p.
 
 <p align="center"><img src="docs/r6/img/open-gate-frame.jpg" alt="An open gate 4K frame from the R6, 4096x2736, with 16:9, 1:1 and 9:16 framings inside it" width="800"><br>
 <em>One open gate frame from the R6: 4096x2736, with room for 16:9, 1:1 and 9:16.</em></p>

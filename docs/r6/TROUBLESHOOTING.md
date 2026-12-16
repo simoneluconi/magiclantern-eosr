@@ -62,7 +62,7 @@ That is expected: Canon's player on the R6 lists CRM files but cannot play them.
 
 ## Open gate stays on "Waiting"
 
-A message on screen ("Open gate waits: ...") and the entry's help line say what is missing: a 4K UHD setting at 25p, 29.97p or 23.98p, movie crop off, Canon's **Movie digital IS** off, or **Movie > 24.00p** off. In photo mode it waits for movie mode; once the camera is set, it turns on by itself (Canon's menu shows for a moment).
+A message on screen ("Open gate waits: ...") and the entry's help line say what is missing: a 4K UHD setting at 25p, 29.97p or 23.98p (24.00p with the 24.00p entry), movie crop off, Canon's **Movie digital IS** off. In photo mode it waits for movie mode; once the camera is set, it turns on by itself (Canon's menu shows for a moment).
 
 ## A new ML build does not start after an update
 

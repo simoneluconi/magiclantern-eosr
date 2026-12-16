@@ -60,7 +60,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 
 ### Movie > Open gate 4K and 24.00p
 
-- From the modules **opengate** (the whole sensor height: 4096x2736 in 3:2, or 3840x2880 in 4:3 for anamorphic lenses; 25p, 29.97p, 23.98p) and **fps24** (true 24.00p in 4K UHD). Load them in the **Modules** tab, then turn the entry on in the Movie menu. One at a time.
+- From the modules **opengate** (the whole sensor height: 4096x2736 in 3:2, or 3840x2880 in 4:3 for anamorphic lenses; 25p, 29.97p, 23.98p) and **fps24** (true 24.00p in 4K UHD). Load them in the **Modules** tab, then turn the entry on in the Movie menu. Together they give open gate at 24.00p.
 - How to set the camera for each one is on its info screen: select the module in the **Modules** tab and press **Q**.
 - Open gate clips play on the camera with the whole picture, on the screen and in the viewfinder: **Playback** in the open gate submenu, ON by default. It works with the open gate entry OFF too. Change it outside playback.
 - The open gate is remembered: at power-on it turns on by itself. In photo mode it turns off, and back in movie mode it is on again, with the size you chose. Canon's menu shows for a moment while it turns on: that is the LiveView restarting with the open gate.

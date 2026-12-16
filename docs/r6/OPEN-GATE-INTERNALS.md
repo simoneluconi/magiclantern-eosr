@@ -46,8 +46,8 @@ R8 port) gave the IBus and memory groundwork. This port started from andrewpoiso
 
 - Bitrates are Canon's UHD values × 1.267 (the area ratio). 2736, not 2730: HEVC needs a multiple of 8, and Canon
   writes no conformance window (no SPS crop). [data, clip]
-- Conditions: 4K UHD, movie crop off, 25p / 29.97p / 23.98p. FHD, 50p and up, crop, photo mode and the fps24 module
-  (24.00p uses its own timing column, 9) pause it. The entry is OFF at every boot.
+- Conditions: 4K UHD, movie crop off, 25p / 29.97p / 23.98p, and 24.00p with the fps24 module (its own timing
+  column, 9, patched as the others). FHD, 50p and up, crop and photo mode pause it.
 
 ## 2. The chain at a glance
 
@@ -99,15 +99,21 @@ Mode 9 and still mode 3 share 104 of 161 CMOS ModeInit registers, including ever
 open gate list is made only of values Canon already uses. [data] Canon itself rebuilds the line-based words 0x027–0x02E
 and the SSG words from the timing cells, so the module never writes them. [code]
 
-**Timing table** (row 15 of the live table at 0x42BAA11C; column 2 = 29.97p, 3 = 25p, 4 = 23.98p) [data, cam]:
+**Timing table** (row 15 of the live table at 0x42BAA11C; column 2 = 29.97p, 3 = 25p, 4 = 23.98p, 9 = 24.00p)
+[data, cam]:
 
-| Cell | 29.97p | 25p | 23.98p |
-|---|---|---|---|
-| FL (frame length, HD) | 790 → 1564 | 947 → 1874 | 987 → 1955 |
-| RPS | 766 → 1517 | 923 → 1828 | 964 → 1908 |
-| ROD (readout end) / SetP (next-frame setup line) | 751 → 1027 / 655 → 838 | same | same |
-| HD ticks / HD µs | 1140 → 576 / 42 → 21 | same | same |
-| Cartridge (ESync output 2, µs) | 0x6FF0 → 0x49BE | same | same |
+| Cell | 29.97p | 25p | 23.98p | 24.00p |
+|---|---|---|---|---|
+| FL (frame length, HD) | 790 → 1564 | 947 → 1874 | 987 → 1955 | 986 → 1953 |
+| RPS | 766 → 1517 | 923 → 1828 | 964 → 1908 | 963 → 1906 |
+| ROD (readout end) / SetP (next-frame setup line) | 751 → 1027 / 655 → 838 | same | same | same |
+| HD ticks / HD µs | 1140 → 576 / 42 → 21 | same | same | same |
+| Cartridge (ESync output 2, µs) | 0x6FF0 → 0x49BE | same | same | same |
+
+- Column 9 (24.00p, fps index 9, 60.00 Hz base sync: 1,125,000 ticks of 27 MHz per frame) is all 0 in Canon's
+  table; the fps24 module fills it with column 4's stock-height cells and its own FL / RPS. If it is still empty at
+  the apply, the open gate writes those first, so its removal puts them back and never an empty column under a
+  24.00p LiveView. Camera: open gate 3:2 and 4:3 at 24.00p, VD 1953, 24/1 clips, 3 min without a drop. [cam]
 
 - FL = floor(period / HD) and RPS = floor((period − 1 ms) / HD), Canon's rules. At HD 576, 25p divides exactly
   (1875 × 576 = 1,080,000); Canon never ships an exact cell, so FL is 1874. [code, H on the reason]
@@ -286,7 +292,7 @@ active with the open gate off too) applies a separate patch set that only acts o
   card write). The clip stayed an unfinalized `.DAT` with three full 32 MiB mux buffers of valid chunks, which could
   be rebuilt into an MP4. Three later tries, stock and 4:3, finalized normally. [cam]
 - **Not available with open gate:** ALL-I (the alli module refuses it; the encoder path has never run at 2736 / 2880
-  rows), crop modes, 50p and up, 24.00p, Canon's Movie digital IS, RAW video (with open gate on, REC records the
+  rows), crop modes, 50p and up, Canon's Movie digital IS, RAW video (with open gate on, REC records the
   open gate MP4).
 - **Memory:** the ROM patch pages (~1.1 MB of Canon's AllocateMemory) stay reserved until power off, also after the
   entry is turned off; ML's patch_mmu never unmaps a remapped page.
