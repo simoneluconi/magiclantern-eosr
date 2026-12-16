@@ -52,7 +52,7 @@ length (RF and EF lenses); with a manual lens, set the focal length in Gyroflow.
 - Tested: 4K UHD 25p handheld, a zoom from 24 to 70 mm during the take, open gate 3:2, with a
   Sigma 24-70 mm f/2.8 (EF, on the adapter). With Auto sync the shake left in a test clip was
   half the original.
-- Log of each take: `ML/LOGS/GYROLOG.LOG`.
+- Log of each take: turn on **Debug > Debug logs**, then see `ML/LOGS/DEBUG.LOG`.
 
 ## How the module works
 

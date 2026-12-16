@@ -111,6 +111,15 @@
 // the erase, so its catalog stays right. R6 values in consts.h.
 #define FEATURE_ERASE_BOTH_CARDS
 
-#undef CONFIG_CRASH_LOG
+// Debug > Debug logs: ML and the modules log to ML/LOGS/DEBUG.LOG (src/debug.c,
+// through ML's disk log, src/log.c, in append mode)
+#define FEATURE_DISK_LOG
+#define FEATURE_DEBUG_LOGS
+
+// ML's crash log: Canon's asserts (Err 70) to ML/LOGS/CRASHnn.LOG, with
+// Canon's own log before it in CRASHnn.BIN (DM_RING_PTR, consts.h). Canon's
+// "dumpf" is not used on R6 (CONFIG_CRASH_LOG_NO_DUMPF, internals.h).
+#define CONFIG_CRASH_LOG
+
 #undef CONFIG_PROP_REQUEST_CHANGE
 #undef CONFIG_AUTOBACKUP_ROM

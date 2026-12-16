@@ -31,6 +31,10 @@
 /* DryOS assert 0xE08D7714 reads the handler from 0x4000, setter 0xE08D7756 */
 #define DRYOS_ASSERT_HANDLER        0x4000
 
+/* DryosDebugMsg RAM rings: S = *0x52A8, "KUWA" ring handles at S+0x10/0x14/0x18 (read
+ * by the opengate and fps24 modules since 2026-11; src/debug.c dm_ring_dump) */
+#define DM_RING_PTR                 0x52A8
+
 /* For CONFIG_SGI_HANDLERS (not enabled yet). The IRQ dispatcher (0xE022E0CE)
  * calls entry [GIC id] of the table that 0x4008 points to; entries are
  * {func, arg}, an empty one gives "Illegal GIC inter...". Same as 850D.

@@ -541,6 +541,176 @@ void request_core_dump(int from, int size)
 
 extern int GetFreeMemForAllocateMemory();
 
+#ifdef FEATURE_DEBUG_LOGS
+/* ------------------------------------------------------------------------
+ * Debug > Debug logs: ML and every module write their event lines to one
+ * file, ML/LOGS/DEBUG.LOG ("seconds.ms module: text"), through ML's disk
+ * log (src/log.c) in append mode: callable from any task or handler (the
+ * line is only copied to memory), on the card within 0.5 s, and what was
+ * written stays there if the camera hangs.
+ * ------------------------------------------------------------------------ */
+#include "log.h"
+#include "propvalues.h"
+
+static CONFIG_INT("debug.logs", debug_logs, 0);
+#define DEBUG_LOG_FILE  "ML/LOGS/DEBUG.LOG"
+#define DEBUG_LOG_BUF   (64 * 1024)
+#define DEBUG_LOG_MAX   (4 * 1024 * 1024)       /* larger at the start: a new file */
+static int debug_log_state;                     /* 0 not started, 1 running, -1 failed */
+static char debug_log_early[4096];              /* lines before the log task runs */
+static int debug_log_early_n;
+
+/* before ML's config is read (the modules load first) the entry is not known yet: those
+ * lines wait in debug_log_early, kept if the entry turns out ON, dropped if OFF */
+int debug_log_enabled(void)
+{
+    return debug_log_state >= 0 && (debug_logs || !config_loaded());
+}
+
+int debug_log_line(const char * who, const char * text)
+{
+    if (!debug_log_enabled() || !text)
+        return 0;
+    char line[320];
+    int ms = get_ms_clock();
+    snprintf(line, sizeof(line), "%d.%03d %s: %s\n", ms / 1000, ms % 1000, who ? who : "ML", text);
+    int n = strlen(line);
+    if (debug_log_state > 0)
+        return send_log_data((uint8_t *) line, n) == 0;
+
+    uint32_t old = cli();
+    int ok = debug_log_early_n + n <= (int) sizeof(debug_log_early);
+    if (ok)
+    {
+        memcpy(debug_log_early + debug_log_early_n, line, n);
+        debug_log_early_n += n;
+    }
+    sei(old);
+    return ok;
+}
+
+void debug_log(const char * who, const char * fmt, ...)
+{
+    if (!debug_log_enabled())
+        return;
+    char text[256];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(text, sizeof(text), fmt, ap);
+    va_end(ap);
+    debug_log_line(who, text);
+}
+
+/* debug_loop_task: the log task starts once the entry is on (file access, so not from
+ * debug_log(), which may run in a handler) */
+static void debug_log_step(void)
+{
+    if (!config_loaded() || debug_log_state)
+        return;
+    if (!debug_logs)
+    {
+        debug_log_early_n = 0;      /* boot lines of an OFF log: dropped */
+        return;
+    }
+
+    uint32_t size;
+    if (FIO_GetFileSize(DEBUG_LOG_FILE, &size) == 0 && size > DEBUG_LOG_MAX)
+        FIO_RemoveFile(DEBUG_LOG_FILE);
+
+    void * buf = malloc(DEBUG_LOG_BUF);
+    if (!buf || init_log_append(buf, DEBUG_LOG_BUF, DEBUG_LOG_FILE, 500) < 0)
+    {
+        if (buf) free(buf);
+        debug_log_state = -1;
+        return;
+    }
+
+    struct tm t;
+    LoadCalendarFromRTC(&t);
+    char head[200];
+    snprintf(head, sizeof(head), "\n=== %04d-%02d-%02d %02d:%02d:%02d, up %d ms, Magic Lantern %s (%s), %s\n",
+             t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec,
+             get_ms_clock(), build_version, build_id, camera_model);
+    send_log_data_str(head);
+    debug_log_state = 1;
+    if (debug_log_early_n)
+    {
+        send_log_data((uint8_t *) debug_log_early, debug_log_early_n);
+        debug_log_early_n = 0;
+    }
+}
+#else
+int debug_log_enabled(void) { return 0; }
+int debug_log_line(const char * who, const char * text) { return 0; }
+void debug_log(const char * who, const char * fmt, ...) { }
+#endif /* FEATURE_DEBUG_LOGS */
+
+#ifdef DM_RING_PTR
+/* Canon's DryosDebugMsg RAM rings (S = *DM_RING_PTR, "KUWA" handles at S+0x10/0x14/0x18),
+ * the lines Canon logged before a crash, to a file in the OGDM format (tools/ring/dmx.py).
+ * Read only; addresses checked against RAM. 0 = nothing written, else the blocks written */
+#define DMR_S_LEN  0x348
+#define DMR_MAGIC  0x4157554B   /* "KUWA" */
+#define DMR_SLOT   0x54
+
+static int dm_ram_ok(uint32_t a, uint32_t n)
+{
+    if (a & 3) return 0;
+    if (a >= 0x1000 && a + n < 0x40000000) return 1;
+    if (a >= 0x40001000 && a + n < 0x80000000) return 1;
+    return 0;
+}
+
+static uint32_t dm_rd(uint32_t a)
+{
+    return dm_ram_ok(a, 4) ? *(volatile uint32_t *) a : 0;
+}
+
+static uint32_t dm_ring(uint32_t s, int k, uint32_t * len)
+{
+    uint32_t h = dm_rd(s + 0x10 + 4 * k);
+    if (!dm_ram_ok(h, 0x80) || dm_rd(h) != DMR_MAGIC) return 0;
+    uint32_t n = 0;
+    for (int sub = 0; sub < 2; sub++)
+    {
+        uint32_t off = dm_rd(h + 4 * (2 + 15 * sub)), cnt = dm_rd(h + 4 * (4 + 15 * sub));
+        if (off < 0x80 || off > 0x100000 || cnt > 0x4000) return 0;
+        n = MAX(n, off + cnt * DMR_SLOT);
+    }
+    if (!dm_ram_ok(h, n)) return 0;
+    *len = n;
+    return h;
+}
+
+int dm_ring_dump(const char * name)
+{
+    uint32_t s = dm_rd(DM_RING_PTR);
+    if (!dm_ram_ok(s, DMR_S_LEN) || !dm_rd(s + 0x0C)) return 0;
+    uint32_t h[3], n[3], nb = 1;
+    for (int k = 0; k < 3; k++) { h[k] = dm_ring(s, k, &n[k]); if (h[k]) nb++; }
+    FILE * f = FIO_CreateFile(name);
+    if (!f) return 0;
+    uint32_t hdr[4] = { 0x4D44474F, 1, s, nb };    /* "OGDM", version, S, blocks */
+    FIO_WriteFile(f, hdr, sizeof(hdr));
+    uint32_t b[2] = { s, DMR_S_LEN };
+    FIO_WriteFile(f, b, sizeof(b));
+    FIO_WriteFile(f, (void *) s, DMR_S_LEN);        /* FIO_WriteFile uses the uncached alias */
+    for (int k = 0; k < 3; k++)
+    {
+        if (!h[k]) continue;
+        b[0] = h[k]; b[1] = n[k];
+        FIO_WriteFile(f, b, sizeof(b));
+        FIO_WriteFile(f, (void *) h[k], n[k]);
+    }
+    FIO_CloseFile(f);
+    return nb;
+}
+#endif /* DM_RING_PTR */
+
+#ifndef CONFIG_CRASH_LOG_DIR
+#define CONFIG_CRASH_LOG_DIR ""     /* card root */
+#endif
+
 #ifdef CONFIG_CRASH_LOG
 static void save_crash_log()
 {
@@ -549,7 +719,7 @@ static void save_crash_log()
     int log_number = 0;
     for (log_number = 0; log_number < 100; log_number++)
     {
-        snprintf(log_filename, sizeof(log_filename), crash_log_requested == 1 ? "CRASH%02d.LOG" : "ASSERT%02d.LOG", log_number);
+        snprintf(log_filename, sizeof(log_filename), crash_log_requested == 1 ? CONFIG_CRASH_LOG_DIR "CRASH%02d.LOG" : CONFIG_CRASH_LOG_DIR "ASSERT%02d.LOG", log_number);
         uint32_t size;
         if( FIO_GetFileSize( log_filename, &size ) != 0 ) break;
         if (size == 0) break;
@@ -578,12 +748,25 @@ static void save_crash_log()
         FIO_CloseFile(f);
     }
 
+    /* the same text in the debug log, and what Canon logged before it next to the file */
+    debug_log("ML", "%s", get_assert_msg());
+#ifdef DM_RING_PTR
+    {
+        char bin[100];
+        snprintf(bin, sizeof(bin), "%s", log_filename);
+        int len = strlen(bin);
+        if (len > 4) snprintf(bin + len - 4, 5, ".BIN");
+        int nb = dm_ring_dump(bin);
+        debug_log("ML", "Canon's log before it: %s (%d blocks)", bin, nb);
+    }
+#endif
+
     msleep(1000);
 
     if (crash_log_requested == 1)
     {
         NotifyBox(5000, "Crash detected - log file saved.\n"
-                        "Pls send CRASH%02d.LOG to ML devs.\n"
+                        "Pls send " CONFIG_CRASH_LOG_DIR "CRASH%02d.LOG to ML devs.\n"
                         "\n"
                         "%s", log_number, get_assert_msg());
     }
@@ -615,6 +798,7 @@ static void crash_log_step()
     }
 
     //~ bmp_printf(FONT_MED, 100, 100, "%x ", get_current_dialog_handler());
+#ifndef CONFIG_CRASH_LOG_NO_DUMPF
     extern thunk ErrForCamera_handler;
     if (get_current_dialog_handler() == &ErrForCamera_handler)
     {
@@ -627,6 +811,9 @@ static void crash_log_step()
         dmlog_saved = 1;
     }
     else dmlog_saved = 0;
+#else
+    (void) dmlog_saved;
+#endif
 }
 #endif
 
@@ -663,6 +850,10 @@ debug_loop_task( void* unused ) // screenshot, draw_prop
             dbg_draw_props(dbg_last_changed_propindex);
             continue;
         }
+        #endif
+
+        #ifdef FEATURE_DEBUG_LOGS
+        debug_log_step();
         #endif
 
         #ifdef CONFIG_CRASH_LOG
@@ -1036,6 +1227,15 @@ static MENU_SELECT_FUNC(gui_events_toggle);
 
 static struct menu_entry debug_menus[] = {
     MENU_PLACEHOLDER("File Manager"),
+#ifdef FEATURE_DEBUG_LOGS
+    {
+        .name = "Debug logs",
+        .priv = &debug_logs,
+        .max = 1,
+        .help = "ML and every module log to ML/LOGS/DEBUG.LOG.",
+        .help2 = "Attach it to a report. Crashes are saved anyway.",
+    },
+#endif
 #ifdef CONFIG_HEXDUMP
     {
         .name = "Memory Browser",

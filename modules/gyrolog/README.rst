@@ -9,7 +9,7 @@ Saves the camera's gyro, accelerometer and zoom next to each clip, for Gyroflow.
 - Turn the lens IS, the body IS and digital IS off: Gyroflow stabilizes.
 - Zoom during the take: the focal length is in the log.
 
-Log: ML/LOGS/GYROLOG.LOG
+Log: Debug > Debug logs, ML/LOGS/DEBUG.LOG
 
 :Author: simoneluconi
 :License: GPL

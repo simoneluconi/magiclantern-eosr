@@ -37,7 +37,12 @@ Use **slot 2**, an **SDHC card of 32 GB or less, FAT32**, with the `SCRIPT` flag
 
 ## ERR 70, or the camera freezes while using ML
 
-Remove the battery. Then report in the forum thread exactly what you did before it happened: menu item, mode, card, and any USB activity. If you were using USB/PTP, check that your `ptpcam` is the fixed version (see [USB-PTP.md](USB-PTP.md)).
+Remove the battery. Then report what you did before it happened: menu item, mode, card, and any USB activity, with the files in `ML/LOGS`:
+
+- `CRASHnn.LOG` and `CRASHnn.BIN`: saved by themselves at an Err 70, with Canon's own log before it.
+- `DEBUG.LOG`: turn on **Debug > Debug logs** and do it again. ML and every module write what they do there.
+
+If you were using USB/PTP, check that your `ptpcam` is the fixed version (see [USB-PTP.md](USB-PTP.md)).
 
 ## "Cannot playback movie" on a long clip
 

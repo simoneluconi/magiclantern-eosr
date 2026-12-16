@@ -24,6 +24,8 @@ static uint8_t *buf_next = NULL; // Where the next bytes to log will be written 
 static uint32_t buf_size = 0;
 
 static FILE *log_fp = NULL;
+static char *log_append_name = NULL;    // init_log_append(): file reopened at every flush
+static int log_flush_ms = 0;            // init_log_append(): flush at least this often
 
 static uint32_t is_log_enabled = 1;
 static uint32_t stop_logging = 0;
@@ -52,8 +54,8 @@ static void disk_write_task(void *unused)
     while(!ml_shutdown_requested
           && !stop_logging)
     {
-        take_semaphore(log_disk_sem, 0);
-        // something woke us up, write out data
+        // woken up by enough queued data, by shutdown, or (append mode) by the flush timeout
+        take_semaphore(log_disk_sem, log_flush_ms);
 
         // It's okay if buf_next moves while we're writing out,
         // since it will never advance past buf_written.
@@ -64,15 +66,26 @@ static void disk_write_task(void *unused)
         if (next == buf_written)
             continue;
 
+        FILE *fp = log_fp;
+        if (log_append_name)
+        {
+            fp = FIO_CreateFileOrAppend(log_append_name);
+            if (!fp)
+                continue;   // card busy or missing: try again at the next flush
+        }
+
         if (next > buf_written)
         {
-            FIO_WriteFile(log_fp, buf_written, (next - buf_written));
+            FIO_WriteFile(fp, buf_written, (next - buf_written));
         }
         else
         {
-            FIO_WriteFile(log_fp, buf_written, (buf_end - buf_written));
-            FIO_WriteFile(log_fp, buf_start, (next - buf_start));
+            FIO_WriteFile(fp, buf_written, (buf_end - buf_written));
+            FIO_WriteFile(fp, buf_start, (next - buf_start));
         }
+
+        if (log_append_name)
+            FIO_CloseFile(fp);
 
         take_semaphore(log_mem_sem, 0);
         buf_written = next;
@@ -80,7 +93,8 @@ static void disk_write_task(void *unused)
     }
     // ML is shutting down, or log stop + flush requested; close file.
     // There should be no more data to write out, it's just happened above.
-    FIO_CloseFile(log_fp);
+    if (log_fp)
+        FIO_CloseFile(log_fp);
 }
 
 // caller is responsible for providing buffer
@@ -110,6 +124,35 @@ int init_log(uint8_t *buf, uint32_t size, char *filename)
     }
 
     return -1;
+}
+
+int init_log_append(uint8_t *buf, uint32_t size, char *filename, int flush_ms)
+{
+    if (buf == NULL
+        || log_mem_sem != NULL
+        || log_disk_sem != NULL
+        || filename == NULL
+        || size < MIN_LOG_BUF_SIZE
+        || buf_start != NULL
+        || flush_ms <= 0)
+    {
+        return -1;
+    }
+
+    buf_start = buf;
+    buf_written = buf;
+    buf_next = buf;
+    buf_end = buf + size;
+    buf_size = size;
+    log_append_name = filename;
+    log_flush_ms = flush_ms;
+
+    log_mem_sem = create_named_semaphore("log_mem_sem", SEM_CREATE_UNLOCKED);
+    log_disk_sem = create_named_semaphore("log_disk_sem", SEM_CREATE_LOCKED);
+
+    // opening the file at every flush goes deeper into FIO than a plain write
+    task_create("log_write", 0x1d, 0x1000, disk_write_task, 0);
+    return 0;
 }
 
 // Send some data to be written to disk.

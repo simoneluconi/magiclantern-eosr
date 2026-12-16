@@ -18,7 +18,8 @@
  * at the moment its block was armed plus 1 ms per sample. Gyroflow aligns the log to the
  * video itself (sync); measured on one clip: the gyro about 28 ms early.
  * A block is never stopped half way: the IS side might go on writing into freed memory.
- * Log: ML/LOGS/GYROLOG.LOG, a line at the start and one at the stop of each take.
+ * Log (Debug > Debug logs, ML/LOGS/DEBUG.LOG): a line at the start and one at the stop of
+ * each take.
  */
 
 #include <module.h>
@@ -97,20 +98,19 @@ static int gl_n_focal, gl_focal_lost;
 static int gl_blocks, gl_rows, gl_write_err;
 static int gl_gap_max;                          /* us between a block's nominal end and the next arm */
 
+/* the core's Debug > Debug logs (ML/LOGS/DEBUG.LOG, src/debug.c); 0 with an older core */
+extern WEAK_FUNC(ret_0) int debug_log_enabled(void);
+extern WEAK_FUNC(ret_0) int debug_log_line(const char * who, const char * text);
+
 static void gl_log(const char * fmt, ...)
 {
-    if (ml_shutdown_requested) return;
+    if (ml_shutdown_requested || !debug_log_enabled()) return;
     char buf[220];
     va_list ap;
     va_start(ap, fmt);
-    int n = snprintf(buf, sizeof(buf), "%d ", get_ms_clock());
-    vsnprintf(buf + n, sizeof(buf) - n, fmt, ap);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    FILE * f = FIO_CreateFileOrAppend("ML/LOGS/GYROLOG.LOG");
-    if (!f) return;
-    FIO_WriteFile(f, buf, strlen(buf));
-    FIO_WriteFile(f, "\n", 1);
-    FIO_CloseFile(f);
+    debug_log_line("gyrolog", buf);
 }
 
 /* ------------------------------------------------------------------------

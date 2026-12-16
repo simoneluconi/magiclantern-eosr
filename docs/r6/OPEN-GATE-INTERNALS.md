@@ -259,7 +259,9 @@ That held at three line times. [cam] At the start, the rate was about one error 
   path 3. A path-4 LiveView started with the patches in restarted the camera within a second. PROP_MOVIE_DIGITAL_IS
   (0x80000055) is posted while Canon's menu is still open, so the handler removes the patches there, as for movie
   crop; the entry then waits with "Turn Canon Movie digital IS OFF", and turning it off applies again. [cam, issue #6]
-- **Logging:** with the debug entry on, an assert hook writes file and line of any assert to `ML/LOGS/OPENGATE.LOG`.
+- **Logging:** with **Debug > Debug logs** on, the module's events go to `ML/LOGS/DEBUG.LOG`; a LiveView stall
+  saves Canon's log to `ML/LOGS/OGSTALL.BIN`. Asserts are logged by the core's crash log (`ML/LOGS/CRASHnn.LOG`,
+  Canon's log before it in `CRASHnn.BIN`).
 
 ## 10. In-camera playback
 

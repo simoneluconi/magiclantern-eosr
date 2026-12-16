@@ -17,7 +17,7 @@ for anamorphic lenses), at 25p, 29.97p, 23.98p or 24.00p. HEVC 4:2:2
 - Playback (submenu, ON): plays the clips on the camera, with the
   whole picture, also with the open gate OFF. Change it outside playback.
 
-Log: ML/LOGS/OPENGATE.LOG
+Log: Debug > Debug logs, ML/LOGS/DEBUG.LOG
 
 :Author: simoneluconi
 :License: GPL

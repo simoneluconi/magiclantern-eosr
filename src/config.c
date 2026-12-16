@@ -944,6 +944,13 @@ void config_load()
     config_ok = 1;
 }
 
+/* 1 once ML's config has been read: the modules load before it, so their settings in
+ * magic.cfg (e.g. Debug > Debug logs) are not known to them at their init */
+int config_loaded()
+{
+    return config_ok;
+}
+
 // this can be called from more tasks (gui, prop handler, menu), so it needs to be thread safe
 void config_save()
 {

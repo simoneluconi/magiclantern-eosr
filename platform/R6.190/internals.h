@@ -222,6 +222,12 @@
  *   (dialog_refresh, stubs.S), and painting from GuiMainTask is avoided on
  *   R6 (zebra.c). So the dialog text goes through CtrlSrv. */
 #define CONFIG_RESTORE_AFTER_FORMAT_MAX_SIZE (2 * 1024 * 1024)
+
+/** CONFIG_CRASH_LOG (src/debug.c): the logs go to ML/LOGS with the others, and Canon's
+ * "dumpf" (a DIGIC 4/5 event proc) is not called at its Err 70 dialog: Canon's log before
+ * the assert is saved from RAM instead (DM_RING_PTR, CRASHnn.BIN). */
+#define CONFIG_CRASH_LOG_DIR "ML/LOGS/"
+#define CONFIG_CRASH_LOG_NO_DUMPF
 #define CONFIG_DIALOG_TEXT_IN_CTRLSRV
 
 #define CONFIG_TASK_STRUCT_V2_SMP

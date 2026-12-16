@@ -68,22 +68,20 @@ void crm_notice(int ms, const char *fmt, ...)
     NotifyBox(ms, "%s", text);
 }
 
-/* one line in ML/LOGS/CRMRAW.LOG; take task only (file I/O) */
+/* the core's Debug > Debug logs (ML/LOGS/DEBUG.LOG, src/debug.c); 0 with an older core */
+extern WEAK_FUNC(ret_0) int debug_log_enabled(void);
+extern WEAK_FUNC(ret_0) int debug_log_line(const char * who, const char * text);
+
+/* one line in the debug log (each take's own MVI_nnnn.TXT is written anyway) */
 void crm_note(const char *fmt, ...)
 {
+    if (!debug_log_enabled()) return;
     char text[200];
-    int n = snprintf(text, sizeof(text), "%d ", (int)crm_ms());
     va_list ap;
     va_start(ap, fmt);
-    if (n > 0 && n < (int)sizeof(text)) vsnprintf(text + n, sizeof(text) - n, fmt, ap);
+    vsnprintf(text, sizeof(text), fmt, ap);
     va_end(ap);
-    n = strlen(text);
-    if (n >= (int)sizeof(text) - 1) n = sizeof(text) - 2;
-    text[n++] = '\n';
-    FILE *f = FIO_CreateFileOrAppend("ML/LOGS/CRMRAW.LOG");
-    if (!f) return;
-    FIO_WriteFile(f, text, n);
-    FIO_CloseFile(f);
+    debug_log_line("crmraw", text);
 }
 
 /* ---- cards and names ---- */

@@ -37,27 +37,26 @@
 /* src/patch_mmu.c (not declared in patch.h for modules) */
 extern int mmu_reserve_pages_for_patches(const struct patch * patches, uint32_t count);
 
-/* ML/LOGS/ALLI.LOG: one line per apply / removal / restore (task context only, rare) */
+/* the core's Debug > Debug logs (ML/LOGS/DEBUG.LOG, src/debug.c); 0 with an older core */
+extern WEAK_FUNC(ret_0) int debug_log_enabled(void);
+extern WEAK_FUNC(ret_0) int debug_log_line(const char * who, const char * text);
+#define ai_debug (debug_log_enabled())
+
+/* one line per apply / removal / restore, and at each REC start / stop */
 static void ai_log(const char * fmt, ...)
 {
-    if (ml_shutdown_requested) return;
+    if (ml_shutdown_requested || !ai_debug) return;
     char buf[160];
     va_list ap;
     va_start(ap, fmt);
-    int n = snprintf(buf, sizeof(buf), "%d ", get_ms_clock());
-    vsnprintf(buf + n, sizeof(buf) - n, fmt, ap);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    FILE * f = FIO_CreateFileOrAppend("ML/LOGS/ALLI.LOG");
-    if (!f) return;
-    FIO_WriteFile(f, buf, strlen(buf));
-    FIO_WriteFile(f, "\n", 1);
-    FIO_CloseFile(f);
+    debug_log_line("alli", buf);
 }
 
 #define RD32(a) (*(volatile uint32_t *)(a))
 
 static CONFIG_INT("alli.on", ai_ui, 0);         /* menu, saved */
-static CONFIG_INT("alli.debug", ai_debug, 0);   /* REC log, saved */
 static const char * ai_why = "";                /* why the last apply / restore was refused */
 static int ai_in;                               /* patches applied */
 static int ai_restore_refused;                  /* Canon refused IPB with the entry OFF */
@@ -299,7 +298,7 @@ static int ai_restore(void)
 }
 
 /* ------------------------------------------------------------------------
- * debug log (menu "Debug log", off by default): at each REC start and stop, the stored
+ * debug log (Debug > Debug logs, off by default): at each REC start and stop, the stored
  * kind and Canon's movie parameter {rate, capture rate, size, GOP, container, quality}
  * ------------------------------------------------------------------------ */
 
@@ -425,15 +424,6 @@ static struct menu_entry ai_menu[] =
         .update = ai_update,
         .help   = "Canon's ALL-I (For editing) in Movie rec. quality, up to 30p.",
         .help2  = "4K ALL-I is 470 Mbps: use a V90 card.",
-        .children = (struct menu_entry[]) {
-            {
-                .name   = "Debug log",
-                .priv   = &ai_debug,
-                .max    = 1,
-                .help   = "Movie setting at each REC start / stop, ML/LOGS/ALLI.LOG.",
-            },
-            MENU_EOL,
-        },
     },
 };
 
@@ -476,5 +466,4 @@ MODULE_INFO_END()
 
 MODULE_CONFIGS_START()
     MODULE_CONFIG(ai_ui)
-    MODULE_CONFIG(ai_debug)
 MODULE_CONFIGS_END()

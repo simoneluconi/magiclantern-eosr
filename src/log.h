@@ -15,6 +15,12 @@
 // (allows use on different stages of ports, and different run time contexts)
 int init_log(uint8_t *buf, uint32_t size, char *filename);
 
+// As init_log(), but the file is opened for append, written and closed at every
+// flush, and queued data is flushed at least every flush_ms. Slower, but what was
+// logged up to the last flush stays on the card if the camera hangs or loses power
+// (an open file keeps no size on the card until it is closed).
+int init_log_append(uint8_t *buf, uint32_t size, char *filename, int flush_ms);
+
 // Stops all logging until cam is restarted.
 // Flushes log to disk.
 void stop_log(void);

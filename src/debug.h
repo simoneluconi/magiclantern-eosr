@@ -129,6 +129,17 @@ msleep(100); dmstop(); call("dumpf"); }
 /* return the message from last ASSERT call */
 const char* get_assert_msg();
 
+/* Debug > Debug logs (FEATURE_DEBUG_LOGS): one line "seconds.ms who: text" in
+ * ML/LOGS/DEBUG.LOG. Any task or handler (the line is copied to memory and written
+ * within 0.5 s). Nothing is written with the entry OFF. Modules: look these up weakly
+ * (extern WEAK_FUNC(ret_0) ...), so they still load on an older core. */
+int debug_log_enabled(void);
+int debug_log_line(const char * who, const char * text);
+void debug_log(const char * who, const char * fmt, ...);
+
+/* DM_RING_PTR cameras: Canon's debug message rings to a file (OGDM format); 0 = nothing */
+int dm_ring_dump(const char * name);
+
 /* Temperatures as shown by ML, in the unit chosen in Debug > Internal Temp
  * (Celsius or Fahrenheit): the value, rounded, and its unit ("°C" / "°F") */
 int temp_display_value(int celsius);

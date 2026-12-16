@@ -9,7 +9,7 @@ Adds Canon's own ALL-I (For editing) to Movie rec. quality, in 4K UHD and FHD up
 - Turn it OFF in LiveView: the setting goes back to IPB.
 - Not together with opengate.
 
-Log: ML/LOGS/ALLI.LOG
+Log: Debug > Debug logs, ML/LOGS/DEBUG.LOG
 
 :Author: simoneluconi
 :License: GPL

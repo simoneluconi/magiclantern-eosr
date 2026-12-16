@@ -158,7 +158,7 @@ void crm_take_progress(uint32_t *seconds, uint32_t *buffered, uint32_t *store_to
 char crm_find_target(char *boot);   /* the other card, without AUTOEXEC.BIN */
 /* the take's file names: data and log; 0 if no free number */
 uint32_t crm_take_names(char drive, char data[32], char log[32]);
-void crm_note(const char *fmt, ...);   /* ML/LOGS/CRMRAW.LOG on the ML card */
+void crm_note(const char *fmt, ...);   /* Debug > Debug logs: ML/LOGS/DEBUG.LOG */
 void crm_notice(int ms, const char *fmt, ...);
 /* the take's tasks run on stacks of this module (DryOS system memory has no room for them);
  * a start returns what task_create returns (odd: not started) */

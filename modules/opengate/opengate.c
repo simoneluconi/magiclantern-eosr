@@ -68,7 +68,11 @@ enum og_mode { OG_MODE_OFF, OG_MODE_32, OG_MODE_43 };
 static CONFIG_INT("opengate.mode", og_ui, 0);
 static int og_mode;                     /* the mode of the patches in place (set at apply) */
 static const char * const og_mode_size[] = { "", "4096x2736", "3840x2880" };
-static CONFIG_INT("opengate.debug", og_debug, 0);   /* menu: write ML/LOGS/OPENGATE.LOG */
+/* the core's Debug > Debug logs (ML/LOGS/DEBUG.LOG, src/debug.c): the event lines and the
+ * debug-only diagnostics below follow it. 0 with an older core */
+extern WEAK_FUNC(ret_0) int debug_log_enabled(void);
+extern WEAK_FUNC(ret_0) int debug_log_line(const char * who, const char * text);
+#define og_debug (debug_log_enabled())
 static volatile int og_state = OG_OFF;
 static const char * og_reason = "";     /* why the last apply was refused or removed */
 
@@ -82,81 +86,26 @@ static const struct og_rate * og_rate;   /* rate applied, then the live one (all
 static struct semaphore * og_lock;      /* worker task vs. property handler removal */
 
 /* ------------------------------------------------------------------------
- * debug log (off by default; one line per event, never from a property handler)
+ * debug log: one line per event in the core's ML/LOGS/DEBUG.LOG (Debug > Debug logs)
  * ------------------------------------------------------------------------ */
 
-static volatile int og_in_handler;      /* set while a property handler runs: no file access */
-static struct semaphore * og_log_lock;  /* the worker and the playback diagnostics task log */
+static volatile int og_in_handler;      /* set while a property handler runs */
 
 static void og_log(const char * fmt, ...)
 {
-    /* no card access while Canon shuts down: the LV stop at power off logs a line, and a
-     * write racing the card shutdown is the suspect of two power-off hangs */
-    if (!og_debug || og_in_handler || ml_shutdown_requested) return;
+    /* nothing queued once Canon shuts down (the core's log task stops then) */
+    if (!og_debug || ml_shutdown_requested) return;
     char buf[240];
     va_list ap;
     va_start(ap, fmt);
-    int n = snprintf(buf, sizeof(buf), "%d ", get_ms_clock());
-    vsnprintf(buf + n, sizeof(buf) - n, fmt, ap);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    if (og_log_lock && take_semaphore(og_log_lock, 500) != 0) return;
-    FILE * f = FIO_CreateFileOrAppend("ML/LOGS/OPENGATE.LOG");
-    if (f)
-    {
-        FIO_WriteFile(f, buf, strlen(buf));
-        FIO_WriteFile(f, "\n", 1);
-        FIO_CloseFile(f);
-    }
-    if (og_log_lock) give_semaphore(og_log_lock);
+    debug_log_line("opengate", buf);
 }
 
-/* ------------------------------------------------------------------------
- * DryOS assert hook (with the debug log only): file, line and caller of an assert
- * (Err 70) go to the log. The port has no ML assert logger (CONFIG_CRASH_LOG is off
- * on R6). The handler may run in any context: it only copies into a static buffer,
- * and the worker writes it. Same hook as the test module of the encoder tests.
- * ------------------------------------------------------------------------ */
-
-#define OG_ASSERT_HANDLER_PTR 0x4000    /* DRYOS_ASSERT_HANDLER, platform/R6.190/consts.h */
-static int (*og_old_assert)(char *, char *, int, int);
-static volatile int og_assert_hit;      /* 1 = to write, 2 = written */
-static char og_assert_buf[240];
-static uint32_t og_assert_ctx[4];       /* filled by the worker: state at the last step */
-
-static void og_copy_str(char * dst, int n, const char * src)
-{
-    /* Canon's assert strings are in ROM; ours in RAM */
-    uint32_t a = (uint32_t) src;
-    int i = 0;
-    if ((a >= 0x1000 && a < 0x40000000) || (a >= 0x40001000 && a < 0x80000000) || a >= 0xE0000000)
-        for (; i < n - 1 && src[i]; i++) dst[i] = src[i];
-    dst[i] = 0;
-}
-
-static int og_assert_handler(char * msg, char * file, int line, int arg4)
-{
-    if (!og_assert_hit)
-    {
-        char m[80], f[80];
-        og_copy_str(m, sizeof(m), msg);
-        og_copy_str(f, sizeof(f), file);
-        snprintf(og_assert_buf, sizeof(og_assert_buf),
-                 "ASSERT %s at %s:%d (arg4 %x) lr %x; last step: state %d lv %d path %x capmode %x",
-                 m, f, line, arg4, __builtin_return_address(0), og_assert_ctx[0], og_assert_ctx[1],
-                 og_assert_ctx[2], og_assert_ctx[3]);
-        og_assert_hit = 1;
-    }
-    return og_old_assert(msg, file, line, arg4);
-}
-
-static void og_assert_hook_install(void)
-{
-    if (og_old_assert) return;
-    uint32_t old = RD32(OG_ASSERT_HANDLER_PTR);
-    if (old < 0xE0000000) return;       /* not Canon's handler: leave it alone */
-    og_old_assert = (void *) old;
-    RD32(OG_ASSERT_HANDLER_PTR) = (uint32_t) og_assert_handler;
-}
+/* Canon's asserts (Err 70) are logged by the core (CONFIG_CRASH_LOG: ML/LOGS/CRASHnn.LOG,
+ * Canon's log before it in CRASHnn.BIN, and a line in DEBUG.LOG); the last state of this
+ * module is in the lines before it */
 
 /* ------------------------------------------------------------------------
  * Canon reads (range-checked)
@@ -202,8 +151,8 @@ static int og_24p_stored(void)
 }
 
 /* debug log only: Canon's DryosDebugMsg RAM ring (S = *0x52A8, "KUWA" handles at
- * S+0x10/0x14/0x18), written to ML/LOGS/OGASSERT.BIN by the worker right after an
- * assert, in the OGDM format below (as fps24's dump) */
+ * S+0x10/0x14/0x18), written to ML/LOGS/OGSTALL.BIN by the worker when the LiveView
+ * stalls, in the OGDM format below (the core's dm_ring_dump writes the same at an assert) */
 #define OG_DM_PTR    0x52A8
 #define OG_DM_S_LEN  0x348
 #define OG_DM_MAGIC  0x4157554B
@@ -1540,7 +1489,7 @@ static void og_pb_step(void)
  *   marked. The lines are copied with the CPU (cached, so
  *   coherent with the other core) and the file is closed after each write, so the lines up
  *   to ~20 ms before a crash stay on the card. The first copy takes the whole ring;
- * - the og_pb_diag counters logged to OPENGATE.LOG as soon as they change;
+ * - the og_pb_diag counters logged to the debug log as soon as they change;
  * - OGDM.ARM exists while playback runs: a session that did not end is logged at boot.
  * Nothing is patched for this.
  * ------------------------------------------------------------------------ */
@@ -2409,16 +2358,6 @@ static void og_stall_step(void)
 static void og_debug_step(void)
 {
     if (!og_debug) return;
-    og_assert_hook_install();
-    if (og_assert_hit == 1)
-    {
-        og_assert_hit = 2;
-        og_log("%s", og_assert_buf);
-        og_env_log("assert");
-        /* what Canon logged before it: the camera still runs the worker here (camera log) */
-        if (!ml_shutdown_requested)
-            og_log("Canon ring to OGASSERT.BIN: %d blocks", og_dm_dump("ML/LOGS/OGASSERT.BIN"));
-    }
     static int env_boot;
     if (!env_boot && (og_temp_raw[0] || get_ms_clock() > 10000)) { env_boot = 1; og_env_log("boot"); }
     /* once a minute while active: a clean run leaves its length in the log */
@@ -2431,10 +2370,6 @@ static void og_debug_step(void)
         og_log("active for %d min%s", active_min, RECORDING ? ", recording" : "");
         og_env_log("minute");
     }
-    og_assert_ctx[0] = og_state;
-    og_assert_ctx[1] = lv;
-    og_assert_ctx[2] = og_path();
-    og_assert_ctx[3] = og_capmode();
     og_stall_step();
 
     /* property postings, with the LiveView state seen by the handler and now */
@@ -2846,12 +2781,6 @@ static struct menu_entry og_menu[] =
                 .help   = "Play open gate clips on the camera, the whole picture.",
                 .help2  = "Also with open gate OFF. Change it outside playback.",
             },
-            {
-                .name   = "Debug log",
-                .priv   = &og_debug,
-                .max    = 1,
-                .help   = "Write ML/LOGS/OPENGATE.LOG (events only).",
-            },
             MENU_EOL,
         },
     },
@@ -2871,7 +2800,6 @@ static unsigned int og_init(void)
         return CBR_RET_ERROR;
     }
     og_lock = create_named_semaphore("opengate", 1);
-    og_log_lock = create_named_semaphore("opengate_log", 1);
     menu_add("Movie", og_menu, COUNT(og_menu));
     task_create("opengate_task", 0x1a, 0x3000, og_task, 0);
     task_create("opengate_pbdiag", 0x1a, 0x2000, og_pb_diag_task, 0);
@@ -2903,7 +2831,6 @@ MODULE_INFO_END()
  * (OFF at boot), the playback entry is */
 MODULE_CONFIGS_START()
     MODULE_CONFIG(og_ui)
-    MODULE_CONFIG(og_debug)
     MODULE_CONFIG(og_pb_ui)
     MODULE_CONFIG(og_saved_col)
     MODULE_CONFIG(og_saved_vm0)

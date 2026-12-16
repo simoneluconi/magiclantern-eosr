@@ -144,6 +144,7 @@ int config_var_was_changed(int* ptr);
 void config_save();
 void config_save_at_shutdown(); /* CBR */
 void config_load();
+int config_loaded();
 
 /* simple boolean settings that live outside of config files (just by presence of a file) */
 int config_flag_file_setting_load(const char * file);

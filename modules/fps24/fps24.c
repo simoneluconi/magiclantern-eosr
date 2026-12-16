@@ -48,21 +48,20 @@ static int f24_mem_free(void)
     return free;
 }
 
-/* ML/LOGS/FPS24.LOG: one line per apply / removal (task context only, rare) */
+/* the core's Debug > Debug logs (ML/LOGS/DEBUG.LOG, src/debug.c); 0 with an older core */
+extern WEAK_FUNC(ret_0) int debug_log_enabled(void);
+extern WEAK_FUNC(ret_0) int debug_log_line(const char * who, const char * text);
+
+/* one line per apply / removal (rare) */
 static void f24_log(const char * fmt, ...)
 {
-    if (ml_shutdown_requested) return;
+    if (ml_shutdown_requested || !debug_log_enabled()) return;
     char buf[160];
     va_list ap;
     va_start(ap, fmt);
-    int n = snprintf(buf, sizeof(buf), "%d ", get_ms_clock());
-    vsnprintf(buf + n, sizeof(buf) - n, fmt, ap);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    FILE * f = FIO_CreateFileOrAppend("ML/LOGS/FPS24.LOG");
-    if (!f) return;
-    FIO_WriteFile(f, buf, strlen(buf));
-    FIO_WriteFile(f, "\n", 1);
-    FIO_CloseFile(f);
+    debug_log_line("fps24", buf);
 }
 
 #define RD16(a) (*(volatile uint16_t *)(a))
@@ -330,70 +329,8 @@ static void f24_remove(int from, int to)
     }
 }
 
-/* ------------------------------------------------------------------------
- * debug log (menu "Debug log", off by default): while 24.00p is live, Canon's own
- * DryosDebugMsg RAM ring (S = *0x52A8, "KUWA" handles at S+0x10/0x14/0x18) goes to
- * ML/LOGS/F24DM0.BIN / F24DM1.BIN alternately every 2 s, in the OGDM format (as the
- * opengate module's ring dump). Camera: REC at 24.00p leaves Canon "BUSY" for good with
- * the camera alive, so the ring shows what the record start waits for. No patch.
- * ------------------------------------------------------------------------ */
-
-static CONFIG_INT("fps24.debug", f24_debug, 0);
-
-#define F24_DM_PTR    0x52A8
-#define F24_DM_S_LEN  0x348
-#define F24_DM_MAGIC  0x4157554B
-#define F24_DM_SLOT   0x54
-
-static uint32_t f24_dm_ring(uint32_t s, int k, uint32_t * len)
-{
-    uint32_t h = f24_rd(s + 0x10 + 4 * k);
-    if (!f24_ram_ok(h, 0x80) || f24_rd(h) != F24_DM_MAGIC) return 0;
-    uint32_t n = 0;
-    for (int sub = 0; sub < 2; sub++)
-    {
-        uint32_t off = f24_rd(h + 4 * (2 + 15 * sub)), cnt = f24_rd(h + 4 * (4 + 15 * sub));
-        if (off < 0x80 || off > 0x100000 || cnt > 0x4000) return 0;
-        n = MAX(n, off + cnt * F24_DM_SLOT);
-    }
-    if (!f24_ram_ok(h, n)) return 0;
-    *len = n;
-    return h;
-}
-
-static void f24_dm_dump(const char * name)
-{
-    uint32_t s = f24_rd(F24_DM_PTR);
-    if (!f24_ram_ok(s, F24_DM_S_LEN) || !f24_rd(s + 0x0C)) return;
-    uint32_t h[3], n[3], nb = 1;
-    for (int k = 0; k < 3; k++) { h[k] = f24_dm_ring(s, k, &n[k]); if (h[k]) nb++; }
-    FILE * f = FIO_CreateFile(name);
-    if (!f) return;
-    uint32_t hdr[4] = { 0x4D44474F, 1, s, nb };    /* "OGDM", version, S, blocks */
-    FIO_WriteFile(f, hdr, sizeof(hdr));
-    uint32_t b[2] = { s, F24_DM_S_LEN };
-    FIO_WriteFile(f, b, sizeof(b));
-    FIO_WriteFile(f, (void *) s, F24_DM_S_LEN);     /* FIO_WriteFile flushes and uses the uncached alias */
-    for (int k = 0; k < 3; k++)
-    {
-        if (!h[k]) continue;
-        b[0] = h[k]; b[1] = n[k];
-        FIO_WriteFile(f, b, sizeof(b));
-        FIO_WriteFile(f, (void *) h[k], n[k]);
-    }
-    FIO_CloseFile(f);
-}
-
-static void f24_dm_step(void)
-{
-    static int last, file;
-    if (!f24_debug || !f24_live() || ml_shutdown_requested) return;
-    int now = get_ms_clock();
-    if (now - last < 2000) return;
-    last = now;
-    f24_dm_dump(file ? "ML/LOGS/F24DM1.BIN" : "ML/LOGS/F24DM0.BIN");
-    file ^= 1;
-}
+/* Canon's asserts during 24.00p (the REC "BUSY" investigation used a ring dump every 2 s
+ * here) are now saved by the core's crash log with Canon's log before them */
 
 /* ------------------------------------------------------------------------
  * task
@@ -419,7 +356,6 @@ static void f24_task(void * unused)
     {
         msleep(200);
         if (ml_shutdown_requested) break;
-        f24_dm_step();                          /* also while recording / BUSY */
         if (!f24_can_change()) continue;
         f24_p6_step();
 
@@ -487,15 +423,6 @@ static struct menu_entry f24_menu[] =
         .update = f24_update,
         .help   = "True 24.00p in 4K UHD. Set 4K UHD 23.98p first,",
         .help2  = "then Canon's 24.00p (Movie rec. quality): Enable.",
-        .children = (struct menu_entry[]) {
-            {
-                .name   = "Debug log",
-                .priv   = &f24_debug,
-                .max    = 1,
-                .help   = "Canon's debug ring to ML/LOGS/F24DM0/1.BIN, every 2 s.",
-            },
-            MENU_EOL,
-        },
     },
 };
 
@@ -534,5 +461,4 @@ MODULE_INFO_END()
 
 MODULE_CONFIGS_START()
     MODULE_CONFIG(f24_ui)
-    MODULE_CONFIG(f24_debug)
 MODULE_CONFIGS_END()

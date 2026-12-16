@@ -169,6 +169,12 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - **Tone Frequency**, **Tone Waveform** and **Speaker Volume** change the sound. **Play test tone** plays it for 5 seconds.
 - **Enable Beeps** turns ML's beeps off; the LED blinks instead. ML never beeps while a movie is recording.
 
+### Debug > Debug logs
+
+- ON: ML and every module (open gate, 24.00p, ALL-I, RAW video, gyro data) write what they do to one file, `ML/LOGS/DEBUG.LOG`, one line each with the time since power-on and the module's name. A new power-on starts with a line with the date and the ML version. OFF by default.
+- After an Err 70, ML saves `ML/LOGS/CRASHnn.LOG` with Canon's error and `CRASHnn.BIN` with Canon's own log before it, also with Debug logs OFF.
+- Attach these files when you report a problem.
+
 ### Debug > Screenshot
 
 - Choose it, close the menu and wait for the countdown and the beep. A 720x480 `VRAMn.BMP` is saved in the card root.
