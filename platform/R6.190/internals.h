@@ -187,19 +187,22 @@
  * it up (0x12C9000) did not start either.
  * The runtime L2 tables live with the runtime pages in AllocateMemory; the
  * boot space only keeps a small struct per table (76 bytes), so room for
- * 14 tables costs about 1 KB of user_mem. Up to 22 more pages can be taken
+ * 14 tables costs about 1 KB of user_mem. Up to 32 more pages can be taken
  * on demand (mmu_reserve_pages_for_patches()) by a feature when it is
  * enabled; none at boot. Pages stay mapped once used, so they are reused
  * when the feature is enabled again, and the pool must hold every feature
  * used in one boot: opengate 15 pages (11 + its player's 0xE040 / 0xE041
  * + the AE table's 0xE104 + the AF / face canvas's 0xE05D), fps24 6 (0xE1F1
- * is in both), so 28 of the 30 with the boot pages, in 13 runtime sections
- * plus the boot page's. The alli module needs no page of its own (0xE1F1,
- * 0xE04E). Room for a page costs 4 bytes (a pointer) until the page is
- * taken. */
+ * is in both), so 28 with the boot pages, in 13 runtime sections plus the
+ * boot page's. The alli module needs no page of its own (0xE1F1, 0xE04E).
+ * Open gate and 24.00p run together since 2026-12-16: with the crmraw
+ * playback hook and the open gate's 4:3 words also in, 27 runtime pages
+ * were taken and fps24 was refused at 30 (-5): 40 leaves room for all of
+ * them. Room for a page costs 4 bytes (a pointer) until the page is taken;
+ * a taken page 64 KB of AllocateMemory. */
 #define CONFIG_MMU_REMAP_PAGES 1
 #define CONFIG_MMU_RUNTIME_PAGES 8
-#define CONFIG_MMU_RUNTIME_PAGES_MAX 30
+#define CONFIG_MMU_RUNTIME_PAGES_MAX 40
 #define CONFIG_MMU_RUNTIME_L2_TABLES 14
 /* patches applied at once: the long-clip set, heat timer, dial hook, opengate's
  * player (9) and the open gate itself (21, words of one page merged) went over 48
