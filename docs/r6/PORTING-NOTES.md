@@ -77,15 +77,17 @@ The R6 config (`platform/R6.190/internals.h`) uses the runtime-page options adde
 |---|---|---|
 | `CONFIG_MMU_REMAP_PAGES` | 1 | boot page in ML's bss; early patches can only use this one |
 | `CONFIG_MMU_RUNTIME_PAGES` | 8 | taken from AllocateMemory once DryOS is up (an INIT_FUNC) |
-| `CONFIG_MMU_RUNTIME_PAGES_MAX` | 30 | more pages taken on demand with `mmu_reserve_pages_for_patches()` |
+| `CONFIG_MMU_RUNTIME_PAGES_MAX` | 40 (30 until 2026-12-16) | more pages taken on demand with `mmu_reserve_pages_for_patches()` |
 | `CONFIG_MMU_RUNTIME_L2_TABLES` | 14 | one L2 per 1 MiB section; the tables live in the runtime blocks, only a 76-byte info struct per table stays in bss |
 | `CONFIG_MMU_RUNTIME_PAGES_PER_BLOCK` | 4 (default) | at most this many pages per AllocateMemory block |
 | `CONFIG_MAX_PATCHES` | 64 | patch slots (default 32 was too few with open gate) |
 
 Pages in use on a stock R6 build: the dial hook in 0xE02E (applied first, so it takes the boot page), and at runtime
 the movie time limit 0xE074, the writer 0xE05F / 0xE03A / 0xE03E / 0xE05E, the player 0xE04E, the time display 0xE060
-and the heat timer 0xE0D9. On demand: the opengate module 15 pages and fps24 6 (0xE1F1 shared), so 28 of 30 with
-both. Pages stay mapped until reboot, so the pool must hold every feature used in one boot.
+and the heat timer 0xE0D9. On demand: the opengate module 15 pages and fps24 6 (0xE1F1 shared), so 28 with both.
+Pages stay mapped until reboot, so the pool must hold every feature used in one boot: with open gate 3:2 and 4:3,
+the crmraw playback hook and then 24.00p, 26 runtime pages were in use before fps24 asked for 4 more, and the old
+limit of 30 refused it (-5). [cam]
 
 Lessons, each from a camera failure:
 
