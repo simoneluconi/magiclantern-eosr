@@ -817,6 +817,208 @@ static void crash_log_step()
 }
 #endif
 
+#ifdef CONFIG_FREEZE_LOG
+/* Canon's GUI stuck while LiveView keeps running: buttons do nothing, only a battery
+ * pull helps (R6 issue #9), and no crash log is written. Two checks, every 250 ms:
+ * - CtrlSrv (Canon's dialogs) runs a timer of ours, posted every ~0.75 s;
+ * - GuiMainTask (buttons, gui.c) is not handling the same event for long.
+ * After 8 s stuck, once per boot: ML/LOGS/FREEZEnn.LOG with every task's state, wait
+ * object, saved registers and stack, and ML's display locks; Canon's log before it in
+ * FREEZEnn.BIN (as for crash logs). Read only; nothing is drawn (the stuck task may
+ * hold what drawing needs). If the GUI comes back, a line says after how long. */
+#define FRZ_MS      8000
+#define FRZ_WORDS   128     /* stack words per task */
+
+extern int CtrlSrv_SetTimerAfter(int delay_ms, void (*cbr)(int, void *), void (*overrun_cbr)(int, void *), void *arg);
+extern struct semaphore * winsys_sem;
+extern unsigned int task_max;
+extern int gui_main_struct;     /* struct in gui.c; only its words are logged */
+
+static volatile uint32_t frz_beat;          /* get_ms_clock() when CtrlSrv last ran our timer */
+static volatile int frz_pending;            /* our timer is posted, not run yet */
+static volatile uint32_t frz_posted;        /* since when */
+
+static void frz_cbr(int unused, void * arg)
+{
+    frz_beat = get_ms_clock();
+    frz_pending = 0;
+}
+
+/* for tests (PTP call): CtrlSrv sleeps ms in one of its timers, a stuck GUI */
+static void frz_stall_cbr(int unused, void * arg)
+{
+    msleep((int) arg);
+}
+
+int freeze_log_test(int ms)
+{
+    return CtrlSrv_SetTimerAfter(10, frz_stall_cbr, frz_stall_cbr, (void *) ms);
+}
+
+static char frz_buf[8192];
+static int frz_len;
+static FILE * frz_file;
+
+static void frz_flush(void)
+{
+    if (frz_len && frz_file) FIO_WriteFile(frz_file, frz_buf, frz_len);
+    frz_len = 0;
+}
+
+static void frz_printf(const char * fmt, ...)
+{
+    if (frz_len > (int) sizeof(frz_buf) - 512) frz_flush();
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(frz_buf + frz_len, sizeof(frz_buf) - frz_len, fmt, ap);
+    va_end(ap);
+    frz_len += strlen(frz_buf + frz_len);
+}
+
+static int frz_ram(uint32_t a, uint32_t n)
+{
+    if (a & 3) return 0;
+    if (a >= 0x1000 && a + n < 0x40000000) return 1;
+    if (a >= 0x40001000 && a + n < 0x80000000) return 1;
+    return 0;
+}
+
+static void frz_words(const char * what, uint32_t a, int n)
+{
+    frz_printf("%s %08x:", what, a);
+    if (!frz_ram(a, 4 * n)) { frz_printf(" -\n"); return; }
+    for (int i = 0; i < n; i++)
+        frz_printf(" %08x", ((volatile uint32_t *) a)[i]);
+    frz_printf("\n");
+}
+
+static void frz_tasks(void)
+{
+    frz_printf("\nTasks: id name state wait_id wait_obj prio sleep stack+size used context\n");
+    for (int id = 1; id <= (int) task_max; id++)
+    {
+        struct task_attr_str a;
+        if (get_task_info_by_id(1, id, &a) != 0) continue;
+        struct task * t = first_task + (id - 1);
+        uint32_t ctx = (uint32_t) a.context;
+        frz_printf("%3d %-20s st %d wait %d obj %08x prio %02x sleep %d %08x+%x used %x ctx %08x\n",
+            id, a.name ? (char *) a.name : "?", a.state, a.wait_id, t->waitObjId, a.pri,
+            t->sleepReason, a.stack, a.size, a.used, ctx);
+        if (ctx < a.stack || ctx + 0x40 > a.stack + a.size) continue;
+        frz_words("    regs", ctx, 16);
+        uint32_t top = a.stack + a.size;
+        uint32_t sp = ctx + 0x40;
+        int n = MIN(FRZ_WORDS, (int) (top - sp) / 4);
+        for (int i = 0; i < n; i += 8)
+        {
+            char what[16];
+            snprintf(what, sizeof(what), "    +%03x", i * 4);
+            frz_words(what, sp + 4 * i, MIN(8, n - i));
+        }
+    }
+}
+
+/* 0 = not saved, else the log number + 1 */
+static int freeze_log_save(int ctrl, int gmt, uint32_t now)
+{
+    char name[48];
+    int k;
+    for (k = 0; k < 100; k++)
+    {
+        snprintf(name, sizeof(name), CONFIG_CRASH_LOG_DIR "FREEZE%02d.LOG", k);
+        uint32_t size;
+        if (FIO_GetFileSize(name, &size) != 0 || size == 0) break;
+    }
+    if (k == 100) return 0;
+    frz_file = FIO_CreateFile(name);
+    if (!frz_file) return 0;
+    frz_len = 0;
+
+    frz_printf("GUI stuck:%s%s\n",
+        ctrl ? " CtrlSrv runs no timer" : "",
+        gmt  ? " GuiMainTask stays on one event" : "");
+    frz_printf("Magic Lantern version: %s\nGit commit: %s\nBuilt on %s by %s.\n",
+        build_version, build_id, build_date, build_user);
+    frz_printf("uptime %d ms; CtrlSrv: timer posted %d ms ago, last run %d ms ago\n",
+        now, frz_pending ? (int) (now - frz_posted) : -1, frz_beat ? (int) (now - frz_beat) : -1);
+    frz_printf("GuiMainTask: %s, type %d param %x obj %08x arg %x, for %d ms, %d events\n",
+        gmt_busy.since ? (gmt_busy.where == 2 ? "in Canon's handler" : "in ML's handlers") : "waiting",
+        gmt_busy.type, gmt_busy.param, gmt_busy.obj, gmt_busy.arg,
+        gmt_busy.since ? (int) (now - gmt_busy.since) : 0, gmt_busy.count);
+    frz_printf("lv %d, gui_state %d, ML menu %d, display on %d, dialog handler %08x, ML refresh %d\n",
+        lv, gui_state, gui_menu_shown(), DISPLAY_IS_ON, (uint32_t) get_current_dialog_handler(),
+        ml_refresh_display_needed);
+    frz_words("bmp_lock", (uint32_t) bmp_lock, 8);
+    frz_words("winsys_sem", (uint32_t) winsys_sem, 8);
+    frz_words("gui_main_struct", (uint32_t) &gui_main_struct, 16);
+    frz_tasks();
+    frz_flush();
+    FIO_CloseFile(frz_file);
+    frz_file = 0;
+
+#ifdef DM_RING_PTR
+    snprintf(name, sizeof(name), CONFIG_CRASH_LOG_DIR "FREEZE%02d.BIN", k);
+    dm_ring_dump(name);
+#endif
+    return k + 1;
+}
+
+static void freeze_log_note(int saved, const char * text, int ms)
+{
+    char name[48];
+    snprintf(name, sizeof(name), CONFIG_CRASH_LOG_DIR "FREEZE%02d.LOG", saved - 1);
+    FILE * f = FIO_CreateFileOrAppend(name);
+    if (!f) return;
+    my_fprintf(f, "\n%s after %d ms\n", text, ms);
+    FIO_CloseFile(f);
+}
+
+static void freeze_log_task(void * unused)
+{
+    int saved = 0;          /* log number + 1 */
+    uint32_t stuck = 0;     /* when it was saved, until the GUI moves again */
+
+    TASK_LOOP
+    {
+        msleep(250);
+        if (ml_shutdown_requested) break;
+        uint32_t now = get_ms_clock();
+
+        if (!DISPLAY_IS_ON)
+        {
+            /* Canon may hold its timers with the display off */
+            frz_posted = now;
+            continue;
+        }
+
+        if (!frz_pending)
+        {
+            frz_posted = now;
+            frz_pending = 1;
+            if (CtrlSrv_SetTimerAfter(500, frz_cbr, frz_cbr, 0) & 1)
+                frz_pending = 0;    /* CtrlSrv not up yet, or no free timer */
+        }
+
+        int ctrl = frz_beat && frz_pending && now - frz_posted > FRZ_MS;
+        uint32_t g = gmt_busy.since;
+        int gmt = g && now - g > FRZ_MS;
+
+        if ((ctrl || gmt) && !saved)
+        {
+            saved = freeze_log_save(ctrl, gmt, now);
+            if (saved) stuck = now;
+        }
+        else if (!ctrl && !gmt && stuck)
+        {
+            freeze_log_note(saved, "GUI moving again", now - stuck);
+            stuck = 0;
+        }
+    }
+}
+
+TASK_CREATE("freeze_log_task", freeze_log_task, 0, 0x1f, 0x1000);
+#endif
+
 static void
 debug_loop_task( void* unused ) // screenshot, draw_prop
 {

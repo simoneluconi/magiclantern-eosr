@@ -104,6 +104,10 @@ struct gui_main_struct {
 
 extern struct gui_main_struct gui_main_struct;
 
+#ifdef CONFIG_FREEZE_LOG
+struct gmt_busy gmt_busy;
+#endif
+
 void ml_gui_main_task()
 {
     struct event * event = NULL;
@@ -115,6 +119,9 @@ void ml_gui_main_task()
 
     while(1)
     {
+        #ifdef CONFIG_FREEZE_LOG
+        gmt_busy.since = 0;
+        #endif
         #if defined(CONFIG_550D) || defined(CONFIG_7D)
         msg_queue_receive(gui_main_struct.msg_queue_550d, &event, 0);
         gui_main_struct.counter_550d--;
@@ -134,6 +141,16 @@ void ml_gui_main_task()
         }
 
         index = event->type;
+
+        #ifdef CONFIG_FREEZE_LOG
+        gmt_busy.type = event->type;
+        gmt_busy.param = event->param;
+        gmt_busy.obj = (uint32_t) event->obj;
+        gmt_busy.arg = event->arg;
+        gmt_busy.where = 1;
+        gmt_busy.count++;
+        gmt_busy.since = get_ms_clock() | 1;
+        #endif
 
         if (!magic_is_off())
         {
@@ -165,6 +182,9 @@ void ml_gui_main_task()
         }
 
         void(*f)(struct event *) = funcs[index];
+        #ifdef CONFIG_FREEZE_LOG
+        gmt_busy.where = 2;
+        #endif
         if (f != NULL)
             f(event);
     }

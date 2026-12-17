@@ -153,6 +153,21 @@ struct event
         int             arg; // unknown meaning
 };
 
+#ifdef CONFIG_FREEZE_LOG
+/* the event GuiMainTask is handling (gui.c), for the freeze log (debug.c) */
+struct gmt_busy
+{
+    volatile uint32_t since;    /* get_ms_clock() when it came in (odd); 0 = waiting for one */
+    volatile int where;         /* 1 = ML's handlers, 2 = Canon's */
+    volatile int type;
+    volatile int param;
+    volatile uint32_t obj;
+    volatile int arg;
+    volatile uint32_t count;    /* events received */
+};
+extern struct gmt_busy gmt_busy;
+#endif
+
 
 extern void gui_init_end( void );
 extern void gui_massive_event_loop( uint32_t, void *, uint32_t );

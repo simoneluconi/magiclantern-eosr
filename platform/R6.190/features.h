@@ -121,5 +121,9 @@
 // "dumpf" is not used on R6 (CONFIG_CRASH_LOG_NO_DUMPF, internals.h).
 #define CONFIG_CRASH_LOG
 
+// ...and a GUI that stops answering (LiveView runs, buttons do nothing, no assert):
+// ML/LOGS/FREEZEnn.LOG with every task's state and stack, FREEZEnn.BIN (src/debug.c)
+#define CONFIG_FREEZE_LOG
+
 #undef CONFIG_PROP_REQUEST_CHANGE
 #undef CONFIG_AUTOBACKUP_ROM
