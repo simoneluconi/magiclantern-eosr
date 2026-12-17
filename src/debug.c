@@ -820,7 +820,7 @@ static void crash_log_step()
 #ifdef CONFIG_FREEZE_LOG
 /* Canon's GUI stuck while LiveView keeps running: buttons do nothing, only a battery
  * pull helps (R6 issue #9), and no crash log is written. Two checks, every 250 ms:
- * - CtrlSrv (Canon's dialogs) runs a timer of ours, posted every ~0.75 s;
+ * - CtrlSrv (Canon's dialogs) runs a timer of ours, posted every second;
  * - GuiMainTask (buttons, gui.c) is not handling the same event for long.
  * After 8 s stuck, once per boot: ML/LOGS/FREEZEnn.LOG with every task's state, wait
  * object, saved registers and stack, and ML's display locks (their DryOS handles, to
@@ -993,11 +993,12 @@ static void freeze_log_task(void * unused)
             continue;
         }
 
-        if (!frz_pending)
+        /* once a second, 10 ms: CtrlSrv's timer pool is small, Canon needs it */
+        if (!frz_pending && now - frz_posted >= 1000)
         {
             frz_posted = now;
             frz_pending = 1;
-            if (CtrlSrv_SetTimerAfter(500, frz_cbr, frz_cbr, 0) & 1)
+            if (CtrlSrv_SetTimerAfter(10, frz_cbr, frz_cbr, 0) & 1)
                 frz_pending = 0;    /* CtrlSrv not up yet, or no free timer */
         }
 
