@@ -69,4 +69,9 @@ extern void* _pXCM;
 extern struct MARV *XCM_GetSourceSurface(void *pXCM, uint32_t layer_id);
 #endif
 
+#if defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && defined(XCM_SOURCE_AREA)
+/* keep our layer over the same part of the screen as Canon's (compositor.c) */
+int compositor_layer_follow(int apply);
+#endif
+
 #endif

@@ -128,6 +128,13 @@ void bmp_draw_to_idle(int value) { bmp_idle_flag = value; }
 struct MARV *rgb_vram_info = NULL;
 static uint8_t *bmp_vram_indexed = NULL;
 
+// rgb_vram_info is ML's own compositor layer, not Canon's GUI layer
+#ifdef CONFIG_COMPOSITOR_DEDICATED_LAYER
+#define BMP_OWN_LAYER (_rgb_vram_layer_id != CANON_GUI_LAYER_ID)
+#else
+#define BMP_OWN_LAYER 0
+#endif
+
 #if defined(CONFIG_DIGIC_X) && !defined(CONFIG_COMPOSITOR_DEDICATED_LAYER)
 // One bit per pixel of bmp_vram_indexed, set while the pixel in Canon's
 // layer is one that refresh_yuv_from_rgb() wrote (opaque). Transparent
@@ -271,6 +278,14 @@ void refresh_yuv_from_rgb(void)
         return;
     }
 
+#if defined(CONFIG_DIGIC_X) && defined(CONFIG_COMPOSITOR_DEDICATED_LAYER)
+    // Only into our own layer: rgb_vram_info is Canon's GUI layer until
+    // compositor_layer_setup() succeeds, 2048 pixels wide, and the linear
+    // copy below would garble it. Left pending until then.
+    if (!BMP_OWN_LAYER)
+        return;
+#endif
+
     // convert only whole frames: drawing done under BMP_LOCK (menu,
     // overlays) is either finished or waits until the conversion is done
     AcquireRecursiveLock(bmp_lock, 0);
@@ -283,7 +298,9 @@ void refresh_yuv_from_rgb(void)
     // GUI layer (BMP_LAYER_WIDTH pitch), so a linear copy of BMP_VRAM_SIZE
     // pixels would garble Canon's whole OSD in the top rows of that layer.
 #if !defined(CONFIG_INSTALLER) && !(defined(CONFIG_DIGIC_X) && !defined(CONFIG_COMPOSITOR_DEDICATED_LAYER))
-    if(zebra_should_run()){
+    // In our own layer, always: a pixel that ML makes transparent again
+    // must be written too, or its old colour stays on screen.
+    if(zebra_should_run() || BMP_OWN_LAYER){
         // always draw our stuff, including full alpha
         for (size_t n = 0; n < BMP_VRAM_SIZE; n++){
             *rgb_data++ = indexed2rgb(*b);
@@ -373,6 +390,9 @@ void refresh_yuv_from_rgb(void)
         ml_refresh_display_needed = 1;
         return;
     }
+    #if defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && defined(XCM_SOURCE_AREA)
+    compositor_layer_follow(1);
+    #endif
     XimrExe((void *)XIMR_CONTEXT);
     give_semaphore(winsys_sem);
 #endif
@@ -406,6 +426,10 @@ void rgba_buffer_clear()
         rgb_row += BMP_LAYER_WIDTH;
     }
 #else
+    #if defined(CONFIG_DIGIC_X) && defined(CONFIG_COMPOSITOR_DEDICATED_LAYER)
+    // not Canon's GUI layer (before compositor_layer_setup, or if it failed)
+    if (!BMP_OWN_LAYER) return;
+    #endif
     bzero32(rgb_vram_info->bitmap_data, BMP_VRAM_SIZE*4);
 #endif
 }
@@ -465,6 +489,13 @@ void refresh_yuv_from_rgb_task(void *unused)
     {
         #if defined(CONFIG_DIGIC_X) && !defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && !defined(CONFIG_INSTALLER)
         if (!ml_refresh_display_needed && !ml_shutdown_requested && DISPLAY_IS_ON && bmp_layer_wiped())
+        {
+            ml_refresh_display_needed = 1;
+        }
+        #endif
+        #if defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && defined(XCM_SOURCE_AREA)
+        // Canon moved its GUI layer (screen change): move ours too
+        if (!ml_refresh_display_needed && compositor_layer_follow(0))
         {
             ml_refresh_display_needed = 1;
         }

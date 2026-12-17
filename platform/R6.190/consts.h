@@ -619,3 +619,16 @@ extern int winsys_bmp_dirty_bit_neg;
 // XCM_GetContext 0xE0175274 returns xcm + idx*0x7A0 + 0x10; context 0 = XCM + 0x10 (as on R5).
 #define XCM_PTR *(unsigned int *)0x14B2D8   // _pXCM
 #define XIMR_CONTEXT ((unsigned int *)(XCM_PTR + 0x10))
+
+// CONFIG_COMPOSITOR_DEDICATED_LAYER (src/compositor.c, compositor-r6.c).
+// XCM source layer i: +0 MARV, +4 area x, y, w, h (u16) = the part of the
+// layer that fills the output (XCM_SetSourceArea 0xE01755E8). Canon sets
+// the area of its layers 0 and 1 at each screen change (E09D2BDA), in its
+// 1024x540 GUI canvas: LCD 720x480 at (152,30), EVF 720x540 at (152,0),
+// HDMI 960x540 at (32,0) (table E1027F58). ML's (0,0) is canvas (152,30).
+#define XCM_SOURCE_AREA(xcm, layer) ((volatile uint16_t *)((uintptr_t)(xcm) + 0x1704 + (layer) * 0x24))
+#define COMPOSITOR_CANVAS_X0 152
+#define COMPOSITOR_CANVAS_Y0 30
+// RENDERER flag: Canon renders its GUI at 2x into the whole 2048x1080
+// surfaces (setter 0xE0235BBE, never called; 0 on the camera)
+#define RENDERER_2X_FLAG (*(volatile uint32_t *)(0x183C4 + 0x30))

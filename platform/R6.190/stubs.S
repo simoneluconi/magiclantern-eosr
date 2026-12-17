@@ -231,7 +231,10 @@ THUMB_FN(0xe07b0f04,  DISP_LayerOffLine)
  * With CONFIG_COMPOSITOR_XCM we ask XCM via XCM_GetSourceSurface() for layer 0.
  */
 THUMB_FN(0xe01755b0,  XCM_GetSourceSurface)               // by debug message "XCM_GetSourceSurface layerIndex = %d"
-//THUMB_FN(0xe01750fa,  XCM_MakeContext)                    // by debug message "XCM_MakeContext Illegal handle"; not used in code, reference for _pXCM
+THUMB_FN(0xe017532e,  XCM_SetSourceSurface)               // "XCM_SetSourceSurface layerIndex = %d"; (xcm, layer < 4, MARV): xcm+0x1700+layer*0x24, sets xcm+0x1798 (changed)
+THUMB_FN(0xe01755e8,  XCM_SetSourceArea)                  // "XCM_SetSourceArea layerIndex = %d"; (xcm, layer, x, y, w, h) as u16 at xcm+0x1704+layer*0x24
+THUMB_FN(0xe089f256,  MemifWindow_GetIBusAddress)         // CPU address -> 64-bit IBus address via the memif windows (0x1355A4); called by CreateMARV 0xE0535FA8
+THUMB_FN(0xe01750fa,  XCM_MakeContext)                    // by debug message "XCM_MakeContext Illegal handle"; (xcm): rebuilds the Ximr contexts after XCM_Set*, under winsys_sem before XimrExe (VMIX_TransferRectangleToVram 0xE0260C16)
 DATA_PTR(  0x14b2d8,  _pXCM)                              // param1 to XCM_MakeContext() when called from VMIX_TransferRectangleToVram() (ldr =0x14B2E4; subs #12)
 
 /** Wrong on purpose **/

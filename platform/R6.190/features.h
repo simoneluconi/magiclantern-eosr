@@ -1,7 +1,13 @@
 #define FEATURE_VRAM_RGBA
 
-// Like R5: no dedicated layer, we draw into Canon's GUI layer
+// ML draws into its own XCM layer (2), above Canon's GUI (0) and Canon's
+// electronic level (1), so Canon's dialogs can't erase ML's graphics when
+// they repaint (issue #9). Its memory is the spare half of Canon's layer 1
+// surface (compositor_layer_memory() in compositor-r6.c).
 #define CONFIG_COMPOSITOR_XCM
+#define CONFIG_COMPOSITOR_XCM_V2
+#define CONFIG_COMPOSITOR_DEDICATED_LAYER
+#define CONFIG_COMPOSITOR_LAYER_MEMORY
 
 // Subset of R5.152 features, only read-only diagnostics.
 // Left out: FEATURE_DONT_CLICK_ME (calls "dumpf"),

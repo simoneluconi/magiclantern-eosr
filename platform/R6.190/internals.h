@@ -66,11 +66,11 @@
  * empty in movie mode (src/lens.c, rec_indicator_space_update). */
 #define CONFIG_REC_INDICATOR_IN_TOP_BAR
 
-/** ML draws into Canon's GUI layer, and Canon repaints only what changes:
- * while recording (no Canon dialog under the ML menu) "REC" stayed missing
- * after the ML menu closed (seen on camera). Ask Canon's GUI task to
- * repaint the screen then (src/bmp.c, canon_gui_repaint; stubs.S). */
-#define CONFIG_CANON_GUI_REPAINT
+/** CONFIG_CANON_GUI_REPAINT (src/bmp.c canon_gui_repaint; stubs.S) was
+ * needed while ML drew into Canon's GUI layer: Canon repaints only what
+ * changes, and "REC" stayed missing after the ML menu closed. ML now has
+ * its own layer (CONFIG_COMPOSITOR_DEDICATED_LAYER) and never erases
+ * Canon's pixels. */
 
 /** ML beeps (src/beep.c) through Canon's sound-effect layer, as DIGIC X
  * has no StartASIFDMADAC: beep.c's tone (48 kHz mono PCM, DMA memory)
