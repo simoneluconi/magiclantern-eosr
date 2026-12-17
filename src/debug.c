@@ -823,7 +823,8 @@ static void crash_log_step()
  * - CtrlSrv (Canon's dialogs) runs a timer of ours, posted every ~0.75 s;
  * - GuiMainTask (buttons, gui.c) is not handling the same event for long.
  * After 8 s stuck, once per boot: ML/LOGS/FREEZEnn.LOG with every task's state, wait
- * object, saved registers and stack, and ML's display locks; Canon's log before it in
+ * object, saved registers and stack, and ML's display locks (their DryOS handles, to
+ * compare with the wait objects); Canon's log before it in
  * FREEZEnn.BIN (as for crash logs). Read only; nothing is drawn (the stuck task may
  * hold what drawing needs). If the GUI comes back, a line says after how long. */
 #define FRZ_MS      8000
@@ -901,7 +902,8 @@ static void frz_tasks(void)
         if (get_task_info_by_id(1, id, &a) != 0) continue;
         struct task * t = first_task + (id - 1);
         uint32_t ctx = (uint32_t) a.context;
-        frz_printf("%3d %-20s st %d wait %d obj %08x prio %02x sleep %d %08x+%x used %x ctx %08x\n",
+        /* Canon's vsnprintf has no "-" flag */
+        frz_printf("%3d %s st %d wait %d obj %08x prio %02x sleep %d %08x+%x used %x ctx %08x\n",
             id, a.name ? (char *) a.name : "?", a.state, a.wait_id, t->waitObjId, a.pri,
             t->sleepReason, a.stack, a.size, a.used, ctx);
         if (ctx < a.stack || ctx + 0x40 > a.stack + a.size) continue;
@@ -948,8 +950,8 @@ static int freeze_log_save(int ctrl, int gmt, uint32_t now)
     frz_printf("lv %d, gui_state %d, ML menu %d, display on %d, dialog handler %08x, ML refresh %d\n",
         lv, gui_state, gui_menu_shown(), DISPLAY_IS_ON, (uint32_t) get_current_dialog_handler(),
         ml_refresh_display_needed);
-    frz_words("bmp_lock", (uint32_t) bmp_lock, 8);
-    frz_words("winsys_sem", (uint32_t) winsys_sem, 8);
+    /* DryOS handles, as in the tasks' wait_obj */
+    frz_printf("bmp_lock %08x, winsys_sem %08x\n", (uint32_t) bmp_lock, (uint32_t) winsys_sem);
     frz_words("gui_main_struct", (uint32_t) &gui_main_struct, 16);
     frz_tasks();
     frz_flush();
