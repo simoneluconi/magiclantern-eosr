@@ -363,7 +363,16 @@ void _update_vram_params()
     // (R6: 640x426 on rows 0..479 in photo mode, 640x360 on 38..441 in
     // movie mode; 30 rows higher in the EVF) and marks the params dirty
     // when they change. HDMI is not handled (no image).
-    faceyuv_lv_geometry(&vram_lv.width, &vram_lv.height, &os.y0, &os.off_169);
+    {
+        int prev_y0 = os.y0, prev_off_169 = os.off_169;
+        faceyuv_lv_geometry(&vram_lv.width, &vram_lv.height, &os.y0, &os.off_169);
+        // The new geometry comes with Canon's next image, after the
+        // PROP_LV_OUTPUT_TYPE redraw of an LCD <-> EVF switch: overlays
+        // drawn in between used the old one, and would stay in ML's buffer
+        // next to the new ones (R6 issue #9, bars twice in the EVF after
+        // the eye sensor flips). Erase and draw them again, as for HDMI.
+        if (lv && (os.y0 != prev_y0 || os.off_169 != prev_off_169)) redraw();
+    }
     vram_lv.pitch = vram_lv.width * 2;
     os.x0 = 0;
     os.x_ex = 720;
