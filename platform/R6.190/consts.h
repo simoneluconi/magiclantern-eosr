@@ -193,6 +193,17 @@ extern int lv_display_is_evf(void);     /* faceyuv.c: the EVF alone is on */
 #define EVF_BOTTOMBAR_LIFT 26
 #define EVF_DISPLAY_ACTIVE lv_display_is_evf()
 
+/* Canon's focus distance scale (Shooting info. disp. > Focus distance disp,
+ * issue #9): dialog DlgLiveViewShootDistanceBar, state at 0x21130.
+ * +4 dialog handle, +0x40 = 1 while shown (E0B176AA), +0xC layout table
+ * for the current display and posture (E0B17146, ROM). The table is a list
+ * of (item, x, y, w, h) words in Canon GUI rows: entry 0 is the bar, entry 2
+ * the first distance label above it. ML y = row + os.y0 (EVF rows 0..539,
+ * os.y0 -30; LCD rows 0..479, os.y0 0). Landscape EVF: rows 431..474, over
+ * ML's bottom bar; LCD: rows 324..367, clear of it (src/lens.c). */
+#define CANON_FOCUS_SCALE_SHOWN (MEM(0x21134) && MEM(0x21170) == 1)
+#define CANON_FOCUS_SCALE_LAYOUT MEM(0x2113C)
+
 /* Beeps (CONFIG_BEEP_SE, src/beep.c). "Speaker Volume" 1..5 scales the
  * samples. SE_BEEP_OBJ: pointer to Canon's sound-effect object, set by
  * SE_Initialize 0xE085DFB4; +0x48 PCM channel state, 3 = idle

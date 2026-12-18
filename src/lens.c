@@ -459,6 +459,22 @@ int FAST get_ml_topbar_pos()
     }
 }
 
+#ifdef CANON_FOCUS_SCALE_SHOWN
+/* Canon's focus distance scale in LV: rows in ML coordinates, 0 when hidden */
+int canon_focus_scale_area(int * bottom)
+{
+    if (!lv || !CANON_FOCUS_SCALE_SHOWN) return 0;
+
+    uint32_t layout = CANON_FOCUS_SCALE_LAYOUT;
+    if (layout < 0xE0000000) return 0;  /* the tables are in ROM */
+
+    int bar_y = MEM(layout + 8), bar_h = MEM(layout + 0x10);
+    int label_y = MEM(layout + 0x30);
+    if (bottom) *bottom = bar_y + bar_h + os.y0;
+    return MIN(bar_y, label_y) + os.y0;
+}
+#endif
+
 int FAST get_ml_bottombar_pos()
 {
     const int bar_height = 32;
@@ -489,6 +505,13 @@ int FAST get_ml_bottombar_pos()
                 #ifdef EVF_BOTTOMBAR_LIFT
                 // platform: Canon draws over the bottom of the image in the EVF
                 if (EVF_DISPLAY_ACTIVE) y -= EVF_BOTTOMBAR_LIFT;
+                #endif
+                #ifdef CANON_FOCUS_SCALE_SHOWN
+                // above Canon's focus distance scale when they overlap (issue #9)
+                int scale_bottom = 0;
+                int scale_top = canon_focus_scale_area(&scale_bottom);
+                if (scale_top && y < scale_bottom && y + bar_height > scale_top)
+                    y = scale_top - bar_height - 2;
                 #endif
                 return y;
             }

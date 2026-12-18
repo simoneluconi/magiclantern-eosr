@@ -4397,6 +4397,21 @@ livev_hipriority_task( void* unused )
         }
         #endif
                 
+        #ifdef CANON_FOCUS_SCALE_SHOWN
+        {
+            /* Canon's focus distance scale appeared or went away: the bottom
+             * bar moves (get_ml_bottombar_pos), clear the old one (issue #9) */
+            extern int canon_focus_scale_area(int * bottom);
+            static int prev_scale_top = 0;
+            int scale_top = canon_focus_scale_area(0);
+            if (scale_top != prev_scale_top)
+            {
+                prev_scale_top = scale_top;
+                if (lv && !gui_menu_shown()) redraw();
+            }
+        }
+        #endif
+
         int m = 100;
         if (lens_display_dirty) m = 10;
         if (should_draw_zoom_overlay()) m = 100;
