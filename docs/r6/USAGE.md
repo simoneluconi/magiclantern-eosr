@@ -51,7 +51,8 @@ Only features the R6 does not have already are enabled. Every new option starts 
 
 ### Movie > Shutter angle
 
-- Set the shutter as an angle of the frame, as on cinema cameras. Turn it **ON** in the menu (it starts at 180°), then turn the **main dial** in LiveView: **360°, 270°, 180°, 172.8°, 144°, 90°, 45°**. It works while recording too, with a clean change from one frame to the next.
+- Set the shutter as an angle of the frame, as on cinema cameras. Turn it **ON** in the menu (180° at first) and pick the angle in its submenu (**Q**) or with the **main dial** in LiveView: **360°, 270°, 180°, 172.8°, 144°, 90°, 45°**. It works while recording too, with a clean change from one frame to the next.
+- **Main dial** in the submenu: **Shutter angle** (the dial steps the angle while it is ON) or **Canon** (the dial keeps what Canon's Customize Dials gives it, e.g. the aperture).
 - 180° is 1/50 at 25p, 1/47.95 at 23.98p, 1/100 at 50p. The angle stays the same when you change the frame rate.
 - Exact to one sensor line (about 0.1 %): 180° at 25p measured 1/49.97 on the camera. 360° gives 359°, the longest the sensor allows.
 - Movie mode **M**. While it is ON, Canon's shutter setting is not used and stays where it was; ML's bars and the HDMI info screen show the angle (e.g. 180°) instead of the shutter speed. OFF gives Canon's shutter, and the main dial, back at once.

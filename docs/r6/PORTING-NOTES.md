@@ -158,7 +158,9 @@ When it returns 1 the hook answers 3 (callers that get 3 don't read `func`).
   stock again [cam].
 - **Shutter angle** (`src/movtweaks.c`): while an angle is set, the main dial is forwarded to the GUI only, and
   `handle_shutter_angle_dial()` (called from `src/gui-common.c` after the menu keys) steps the angle; Canon's Tv
-  stays where it was. Hand test passed [cam].
+  stays where it was. Hand test passed [cam]. With the submenu's Main dial on "Canon" the hook and the handler
+  leave the main dial alone, so it keeps its Customize Dials function (e.g. aperture); the angle is then set in
+  the submenu.
 - Testing tip: fake clicks with `GUI_Control` go straight to the GUI and **do not exercise CC**; in PTP remote mode
   Canon ignores them for Tv anyway. The hook can only be checked with the real dials [cam].
 - The rear dial's `BGMT_WHEEL_UP` / `BGMT_WHEEL_DOWN` in `platform/R6.190/gui.h` are swapped compared with the R5

@@ -19,7 +19,7 @@ Record with the image on the screen and an HDMI monitor at once.
 Shutter angle
 `````````````
 
-The shutter as a cinema angle, kept when you change the frame rate: **180°** is 1/50 at 25p. Turn it ON (180°), then the **main dial** sets **360° to 45°**, also while recording. Movie mode M.
+A cinema angle, kept across frame rates: **180°** is 1/50 at 25p. **360° to 45°** in the submenu or with the **main dial**, also in REC; **Main dial: Canon** frees it. Movie mode M.
 
 Movie: modules
 ~~~~~~~~~~~~~~
