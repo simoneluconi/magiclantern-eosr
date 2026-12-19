@@ -262,6 +262,72 @@ static int canon_gui_repaint_blocks_refresh(void)
 }
 #endif
 
+#ifdef CONFIG_XIMR_IN_CTRLSRV
+/* Canon rebuilds the Ximr contexts (XCM_MakeContext) and runs XimrExe from
+ * its GUI task, CtrlSrv (VMIX_TransferRectangleToVram), and skips the
+ * transfer while its refresh is deferred or physically off (winsys_state
+ * +8 / +0x10). Both are set while it switches the display between LCD and
+ * EVF; in photo mode that switch also restarts LiveView and reallocates the
+ * OSD VRAM (GUILock "PreparingOSDVram").
+ *
+ * An XimrExe from ML's own task in that window got no answer from the GUI
+ * coprocessor: redraw_task waited in XimrExe forever, CtrlSrv waited for a
+ * free Mzrm message, no button and no shutter until a battery pull (R6 in
+ * photo mode, eye sensor bouncing while raising the camera to the eye).
+ *
+ * So ML's XimrExe runs in CtrlSrv too, serialized with Canon's own, and
+ * only when Canon would transfer. refresh_yuv_from_rgb() converts the next
+ * frame only after it ran (ximr_pending). */
+extern int CtrlSrv_SetTimerAfter(int delay_ms, void (*cbr)(int, void *), void (*overrun_cbr)(int, void *), void *arg);
+extern volatile uint32_t winsys_state[];
+
+static volatile int ximr_pending = 0;       /* posted to CtrlSrv, not run yet */
+static volatile uint32_t ximr_posted = 0;   /* since when (get_ms_clock) */
+
+static int canon_refresh_off(void)
+{
+    /* +8 transfer deferred, +0x10 physical refresh off */
+    if (winsys_state[2] || winsys_state[4])
+        return 1;
+#ifdef GUILOCK_PREPARING_OSD_VRAM
+    if (GUILOCK_PREPARING_OSD_VRAM)
+        return 1;
+#endif
+    return 0;
+}
+
+static void ximr_ctrlsrv_cbr(int unused, void *arg)
+{
+    int tries = (int) arg;
+
+    if (!DISPLAY_IS_ON || ml_shutdown_requested)
+    {
+        ximr_pending = 0;
+        return;
+    }
+
+    if (canon_refresh_off() || take_semaphore(winsys_sem, 20) != 0)
+    {
+        /* Canon is switching: ask again in 20 ms, for at most 1 s */
+        if (tries < 50 &&
+            !(CtrlSrv_SetTimerAfter(20, ximr_ctrlsrv_cbr, ximr_ctrlsrv_cbr, (void *)(tries + 1)) & 1))
+        {
+            return;
+        }
+        ximr_pending = 0;
+        ml_refresh_display_needed = 1;  /* redraw_task posts it again */
+        return;
+    }
+
+    #if defined(CONFIG_COMPOSITOR_DEDICATED_LAYER) && defined(XCM_SOURCE_AREA)
+    compositor_layer_follow(1);
+    #endif
+    XimrExe((void *)XIMR_CONTEXT);
+    give_semaphore(winsys_sem);
+    ximr_pending = 0;
+}
+#endif
+
 void refresh_yuv_from_rgb(void)
 {
     // get our indexed buffer, convert into our real rgb buffer
@@ -284,6 +350,17 @@ void refresh_yuv_from_rgb(void)
     // copy below would garble it. Left pending until then.
     if (!BMP_OWN_LAYER)
         return;
+#endif
+
+#ifdef CONFIG_XIMR_IN_CTRLSRV
+    // the previous frame is not on screen yet: convert after it is
+    if (ximr_pending)
+    {
+        ml_refresh_display_needed = 1;
+        if (get_ms_clock() - ximr_posted < 2000)
+            return;
+        ximr_pending = 0;   // CtrlSrv never ran it: post a new one
+    }
 #endif
 
     // convert only whole frames: drawing done under BMP_LOCK (menu,
@@ -381,6 +458,15 @@ void refresh_yuv_from_rgb(void)
     // trigger Ximr to render to OSD from RGB buffer
 #ifdef CONFIG_DIGIC_VI
     XimrExe((void *)XIMR_CONTEXT);
+#elif defined(CONFIG_XIMR_IN_CTRLSRV)
+    ximr_posted = get_ms_clock();
+    ximr_pending = 1;
+    if (CtrlSrv_SetTimerAfter(10, ximr_ctrlsrv_cbr, ximr_ctrlsrv_cbr, 0) & 1)
+    {
+        // no free CtrlSrv timer (or CtrlSrv not up): redraw_task retries
+        ximr_pending = 0;
+        ml_refresh_display_needed = 1;
+    }
 #else
     // Don't wait forever for winsys_sem: if Canon holds it (e.g. while
     // switching between LCD and EVF), skip XimrExe this time and leave the

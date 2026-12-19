@@ -9,6 +9,11 @@
 #define CONFIG_COMPOSITOR_DEDICATED_LAYER
 #define CONFIG_COMPOSITOR_LAYER_MEMORY
 
+// ML's XimrExe runs in Canon's GUI task (CtrlSrv) and waits while Canon's
+// refresh is off; from ML's own task it froze the GUI during LCD <-> EVF
+// switches in photo mode (src/bmp.c).
+#define CONFIG_XIMR_IN_CTRLSRV
+
 // Subset of R5.152 features, only read-only diagnostics.
 // Left out: FEATURE_DONT_CLICK_ME (calls "dumpf"),
 // FEATURE_SHOW_FREE_MEMORY (allocates shoot memory).
