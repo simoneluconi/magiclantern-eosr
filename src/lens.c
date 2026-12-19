@@ -468,10 +468,18 @@ int canon_focus_scale_area(int * bottom)
     uint32_t layout = CANON_FOCUS_SCALE_LAYOUT;
     if (layout < 0xE0000000) return 0;  /* the tables are in ROM */
 
+    /* item rows are relative to the dialog, which Canon may place off the
+     * top of the screen (R6 EVF: 29 rows up) */
+    int dialog_y = 0;
+    #ifdef CANON_FOCUS_SCALE_DIALOG_Y
+    dialog_y = CANON_FOCUS_SCALE_DIALOG_Y;
+    if (ABS(dialog_y) > 100) return 0;  /* not a position we understand */
+    #endif
+
     int bar_y = MEM(layout + 8), bar_h = MEM(layout + 0x10);
     int label_y = MEM(layout + 0x30);
-    if (bottom) *bottom = bar_y + bar_h + os.y0;
-    return MIN(bar_y, label_y) + os.y0;
+    if (bottom) *bottom = dialog_y + bar_y + bar_h + os.y0;
+    return dialog_y + MIN(bar_y, label_y) + os.y0;
 }
 #endif
 
