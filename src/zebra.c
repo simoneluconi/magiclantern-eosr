@@ -4256,6 +4256,12 @@ livev_hipriority_task( void* unused )
             {
                 digic_zebra_cleanup();
                 if (lv && !gui_menu_shown()) redraw();
+                #ifdef CONFIG_COMPOSITOR_DEDICATED_LAYER
+                /* LiveView already stopped (Canon's menu, playback): Canon's
+                 * screens don't cover our own layer, so clear it here, after
+                 * this task's last bars, or they stay on top of Canon's menu */
+                else if (!gui_menu_shown()) clrscr();
+                #endif
                 #ifdef CONFIG_ELECTRONIC_LEVEL
                 if (lv) disable_electronic_level();
                 #endif
