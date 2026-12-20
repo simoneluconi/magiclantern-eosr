@@ -5,7 +5,8 @@ Keeps the camera's Bluetooth on while the USB cable is connected to a computer: 
 linked for GPS, the remote shutter and Canon Camera Connect, also when shooting tethered.
 
 - Turn the entry ON (Debug menu).
-- It acts from the next Bluetooth start: switch the camera off and on, or Airplane mode on and off.
+- USB already plugged at power-on: Canon switches Bluetooth off before ML starts; turn Airplane
+  mode on and off once.
 - Canon's menu still greys "GPS device: Smartphone" while USB is connected: set it with the cable
   out once, it is kept.
 - OFF goes back to Canon's behaviour at the next Bluetooth start.

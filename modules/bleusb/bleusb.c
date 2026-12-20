@@ -14,8 +14,12 @@
  * and for tethered shooting with a phone remote. Canon's GUI still greys "GPS device:
  * Smartphone" with USB connected; that setting is unaffected and works once set.
  *
- * SelectBleAction runs on Bluetooth events: the patch acts from the next one (Bluetooth start at
- * power-on, Airplane mode off). Applied by the module's task right after boot when ON.
+ * SelectBleAction runs on Bluetooth events: the patch acts from the next one. Applied by the
+ * module's task ~1.2 s after boot when ON, which is AFTER Canon's first evaluation: with USB
+ * already plugged at power-on, Bluetooth stays off until Airplane mode on/off (tested 2026-12-20).
+ * USB plugged after boot: the patch is already in place (not tested yet). The property behind the word is
+ * PROP_CONNECT_TARGET 0x8003000F (BLEMGR's dispatcher 0xE04A9F24 stores it at +0x460); not
+ * written here, it describes the USB link to the whole camera.
  */
 
 #include <module.h>
@@ -142,7 +146,7 @@ static MENU_UPDATE_FUNC(bu_update)
     if (bu_on && !bu_applied && bu_why[0])
         MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Refused: %s", bu_why);
     else if (bu_on)
-        MENU_SET_WARNING(MENU_WARN_INFO, "From the next Bluetooth start: power-on, or Airplane mode off.");
+        MENU_SET_WARNING(MENU_WARN_INFO, "USB plugged at power-on: Airplane mode on and off once.");
 }
 
 static struct menu_entry bu_menu[] =
