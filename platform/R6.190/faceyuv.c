@@ -307,6 +307,34 @@ static int fy_layout_same(const struct fy_layout * a, const struct fy_layout * b
         && a->y0 == b->y0 && a->off_169 == b->off_169;
 }
 
+/* An image we don't map (VF display format = Display 2: a smaller image
+ * with borders at the sides; a pillarboxed open gate frame) gives no LV
+ * buffer, but ML's rows must still follow the output: ML draws into Canon's
+ * GUI layer at the same place whatever the image, so y0 goes with the
+ * output (EVF -30, LCD 0). Before, the bars stayed on the rows of the output
+ * mapped last: in the EVF with Display 2, 30 rows too low, and the bottom
+ * bar over Canon's focus distance scale (issue #9). The rest of the layout
+ * is kept. 1 if it changed. */
+static int fy_follow_output(uint32_t out)
+{
+    const struct fy_layout * l = fy_layout;
+    for (int i = 0; i < COUNT(fy_areas); i++)
+    {
+        const struct fy_area * a = &fy_areas[i];
+        if (a->out != out) continue;
+        if (l->out == out && l->y0 == a->y0) return 0;
+        struct fy_layout * next = (l == &fy_slots[0]) ? &fy_slots[1] : &fy_slots[0];
+        *next = *l;
+        next->out = out;
+        next->y0 = a->y0;
+        next->img_w = next->img_h = next->img_y = 0;
+        fy_layout = next;
+        vram_params_set_dirty();
+        return 1;
+    }
+    return 0;
+}
+
 /* display outputs, or 0 if not known yet */
 static uint32_t disp_outputs(void)
 {
@@ -375,7 +403,11 @@ void * faceyuv_lv_buffer(void)
 
     /* photo (3:2) or movie (16:9) image, on a screen layout we can map */
     struct fy_layout found;
-    if (!fy_find_layout(outputs, RD(FY_SIZE), &found)) return NULL;
+    if (!fy_find_layout(outputs, RD(FY_SIZE), &found))
+    {
+        if (fy_follow_output(outputs)) frame_seen = 0;
+        return NULL;
+    }
     const struct fy_layout * l = fy_layout;
     if (!fy_layout_same(&found, l))
     {
