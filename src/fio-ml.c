@@ -641,22 +641,41 @@ int FIO_ReadFile( FILE* stream, void* ptr, size_t count )
     if (ptr == CACHEABLE(ptr))
     {
         /* there's a lot of existing code (e.g. mlv_play) that's hard to refactor */
-        /* workaround: allocate DMA memory here (for small buffers only)
+        /* workaround: read through a small DMA buffer, in pieces of at most
+         * 8 KiB, so a large cacheable buffer (a script, or a PTP call) does
+         * not need a large DMA allocation (which could come from shoot memory)
          * code that operates on large buffers should be already correct */
         if (!streq(get_current_task_name(), "run_test"))
         {
             printf("fixme: please use fio_malloc (in %s)\n", get_current_task_name());
         }
-        ASSERT(count <= 8192);
-        void * ubuf = fio_malloc(count);
+        ASSERT(stream != NULL) // no sensible way to return error given how we use it
+        size_t chunk = MIN(count, (size_t) 8192);
+        void * ubuf = fio_malloc(chunk ? chunk : 1);
         if (!ubuf)
         {
             ASSERT(0);
             return 0;
         }
-        ASSERT(stream != NULL) // no sensible way to return error given how we use it
-        int ans = _FIO_ReadFile(stream, ubuf, count);
-        memcpy(ptr, ubuf, count);
+        /* bytes read so far; a failed first piece returns Canon's error,
+         * a failed or short later piece ends the read there (short read) */
+        size_t done = 0;
+        int ans = 0;
+        while (done < count)
+        {
+            size_t n = MIN(count - done, chunk);
+            int r = _FIO_ReadFile(stream, ubuf, n);
+            if (r <= 0)
+            {
+                if (done == 0) ans = r;
+                break;
+            }
+            if ((size_t) r > n) r = n;
+            memcpy((uint8_t *) ptr + done, ubuf, r);
+            done += r;
+            ans = done;
+            if ((size_t) r < n) break;  /* end of file */
+        }
         free(ubuf);
         return ans;
     }
