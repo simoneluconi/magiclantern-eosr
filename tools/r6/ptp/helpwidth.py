@@ -60,7 +60,7 @@ def width(b):
     return sum(W[c] for c in b)
 
 
-files = glob.glob(tree + "/src/*.c") + [f for m in ("opengate", "alli", "fps24", "lua", "file_man")
+files = glob.glob(tree + "/src/*.c") + [f for m in ("opengate", "alli", "fps24", "lua", "file_man", "bleusb")
                                         for f in glob.glob(tree + "/modules/%s/*.c" % m)]
 pat = re.compile(r'(?:\.help2?\s*=\s*|MENU_SET_HELP\s*\(\s*|MENU_SET_WARNING\s*\(\s*\w+\s*,\s*)((?:\s*%s)+)' % TOK)
 # MENU_SET_WARNING / MENU_SET_HELP calls whose text is picked by a condition (a ? "x" : "y"): each

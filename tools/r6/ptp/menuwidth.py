@@ -184,7 +184,7 @@ def walk(entries_text, in_sub, sub_w, f, parent):
                 walk(ch[k + 1:e], True, cw, f, name.decode("latin-1"))
 
 
-files = glob.glob(tree + "/src/*.c") + [f for m in ("opengate", "alli", "fps24", "lua", "file_man")
+files = glob.glob(tree + "/src/*.c") + [f for m in ("opengate", "alli", "fps24", "lua", "file_man", "bleusb")
                                         for f in glob.glob(tree + "/modules/%s/*.c" % m)]
 for f in files:
     src = strip_comments(open(f, encoding="utf-8", errors="replace").read())

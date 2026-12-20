@@ -199,6 +199,12 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - Canon's own graphics are not in the file.
 - If it can't be saved, a message says why (memory or card) and no empty file is left.
 
+### Debug > Bluetooth with USB
+
+- From the module **bleusb**: the camera keeps Bluetooth on while the USB cable is connected to a computer, so the phone stays linked for GPS, the remote shutter and Canon Camera Connect while you shoot tethered.
+- Turn it ON. If the cable was already plugged when the camera started, turn **Airplane mode** on and off once (Network menu): Canon switches Bluetooth off before ML starts.
+- Canon's menu still greys **GPS device settings > Smartphone** while USB is connected: choose it once with the cable out, it is kept.
+
 ## Settings
 
 - ML settings are stored in `ML/SETTINGS/magic.cfg` on the card. This works on FAT32 and exFAT.

@@ -59,7 +59,8 @@ ML_MODULES = \
     fps24 \
     alli \
     crmraw \
-    gyrolog
+    gyrolog \
+    bleusb
 
 .PHONY: clean $(BUILD_DIR)
 

@@ -198,7 +198,8 @@
  * Open gate and 24.00p run together since 2026-12-16: with the crmraw
  * playback hook and the open gate's 4:3 words also in, 27 runtime pages
  * were taken and fps24 was refused at 30 (-5): 40 leaves room for all of
- * them. Room for a page costs 4 bytes (a pointer) until the page is taken;
+ * them, and for the bleusb module's 1 (0xE075, BLEMGR's SelectBleAction).
+ * Room for a page costs 4 bytes (a pointer) until the page is taken;
  * a taken page 64 KB of AllocateMemory. */
 #define CONFIG_MMU_REMAP_PAGES 1
 #define CONFIG_MMU_RUNTIME_PAGES 8

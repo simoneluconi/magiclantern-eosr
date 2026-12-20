@@ -156,8 +156,8 @@ static struct menu_entry bu_menu[] =
         .priv   = &bu_on,
         .max    = 1,
         .update = bu_update,
-        .help   = "Keeps Bluetooth (phone link, GPS, remote) on with USB connected to a computer.",
-        .help2  = "Canon normally switches Bluetooth off while USB is connected.",
+        .help   = "Keeps Bluetooth on with USB connected to a computer.",
+        .help2  = "Phone GPS and remote shutter while tethered.",
     },
 };
 
