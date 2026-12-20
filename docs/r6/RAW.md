@@ -10,7 +10,8 @@ up other RAW work does not start from zero. It is written for Magic Lantern deve
 
 - **Canon RAW movies work**: the module takes the LiveView raw frames, has Canon's CRX hardware encoder compress
   them and writes a CRM file that Canon's tools read. 4352x2448 at 23.98p/25p runs continuously at ~65 MB/s
-  (a 10:21 take at 25p, 15540 frames, 31.6 GB on a V60 card in slot 2, without a stop [cam]).
+  (a 10:21 take at 25p, 15540 frames, 31.6 GB on a V60 card in slot 2, without a stop [cam]). Up to 5.5K:
+  5496x2904 (the whole 4K readout) and, with open gate, 5496x3656 at 23.98p/25p, ~150 MB/s on a fast card [cam].
   50p needs ~135 MB/s and 59.94p ~160 MB/s: a V60 card (~68 MB/s) fills the ~2 GB buffer in about 30 s at 50p; a
   card that sustains those rates in the slot should run on [H, untested]. Based on Lucian Paraian's R6 RAW recorder.
 - Getting Canon's LiveView raw frames to the card uncompressed **works** too. Full 5648x3000 frames were dumped at
@@ -49,8 +50,32 @@ template, with the frame tables.
   tick); the status line drawn once a second (a NotifyBox redraw costs ~10 % CPU). With Movie Servo AF and face
   detection on, 59.94p has no time left (~20 % CPU), so the module asks for Servo AF off.
 - Memory reads of Canon structures are checked against ML's MMU tables (ML replaces Canon's), one MiB at a time.
-- A 2 MB Canon heap reserve: this build leaves ~3.3 MB free. Open gate's patch pages (~1.1 MB) stay until power-off,
-  so after open gate use (~2.1 MB) a take is refused with "not enough free memory, restart the camera".
+- A 2 MB Canon heap reserve: this build leaves ~3.3 MB free. With open gate on, its patch pages leave ~2.23 MB, so
+  the reserve is 1 MB then (60-second 5.5K takes ended with 2.21 MB free).
+
+**The 5.5K formats** [code, cam]:
+
+- **Encoder output buffers.** At submit, Canon's AlgsMgr sizes three output components from the whole job's bytes
+  (E035E6EE → E035C67A) and looks for a pool node whose buffers are that big (E0361870); with one node the margin is
+  forced to 200. Canon's stock pool (lease 0x410C, halves 0x11C2800) therefore holds at most 10.98 MP: 5120x2144
+  passes by 16 bytes, 5248x2144 was refused at its first job ("Buffer NotAvailable"). The module checks both of
+  Canon's size rules itself before a take, and uses store lease 0x5C (two contiguous 0x2385000 blocks on bank 4) as
+  the pool: one node with 0x2385000 halves, enough for 5496x3660. The sizes Canon caches with the first pool of a
+  power-on (manager +0x130) are cleared again after each frame, so a later pool of Canon's is cut by its own size.
+- **5.5K 17:9 (5496x2904)**, the whole 4K readout: the encoder takes it in one tile in ~6 ms, but copy + encode +
+  record copy came to ~46 ms a frame, more than a 25p period. So the full-height formats are read **in place** (the
+  50p path: the encoder reads Canon's ring buffer, which is checked again after the encode), at 23.98p and 25p.
+  50p does not fit (~21 ms a frame).
+- **5.5K 3:2 open gate (5496x3656).** Open gate edits Canon's RAW ring from three 0x16D4DE0 slots to two 0x1E70000
+  slots and the RAW engine writes 5496x3660. The module takes the ring (slot count, slot size, height) from the
+  first good read of a take and keeps it; every rotation step, the missed-frame time and the after-encode check
+  follow the slot count (with two slots a double step reads as none, so the time decides). Rows are used in
+  multiples of 8 (3656). With open gate on, every format is read in place (copy mode caught most frames late on
+  the two-slot ring) and the smaller formats are centred in the 3660 rows.
+- Measured on a fast UHS-II card in slot 2 [cam]: 5496x2904 25p, 60 s, 1529 frames, 9.07 GB (~150 MB/s); 5496x3656
+  25p, 60 s, 1539 frames, 9.6 GB (~156 MB/s); 23.98p takes of both; the store never held more than ~150 MB.
+- The CMP1 box of the template has the "median bits" flag set but no byte for it, so LibRaw falls back to 12 and
+  decodes every frame black; the frames need 14 (Premiere reads them right).
 - On power off while saving, the writer stops at a record boundary and the header covers the frames on the card.
 
 **The file** [cam]: ISO-BMFF with Canon's boxes. The moov's Canon uuid (85c0b687) holds CNCV, CCTP, CTBO, CMT1–4

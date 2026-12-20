@@ -1,7 +1,7 @@
 Magic Lantern for the Canon EOS R6
 ==================================
 
-**Canon RAW video, open gate 4K in 3:2 and 4:3, gyro data for Gyroflow, anamorphic preview, shutter angle, ALL-I, true 24.00p, two-hour clips and more, on the original EOS R6 (firmware 1.9.0).**
+**Canon RAW video up to 5.5K (the whole sensor with open gate), open gate 4K in 3:2 and 4:3, gyro data for Gyroflow, anamorphic preview, shutter angle, ALL-I, true 24.00p, two-hour clips and more, on the original EOS R6 (firmware 1.9.0).**
 
 Magic Lantern (ML) runs next to Canon's firmware, straight from the memory card. This unofficial
 fork brings it to the R6, with extra video features.
@@ -16,7 +16,7 @@ fork brings it to the R6, with extra video features.
 
 | | Feature | What you get |
 |---|---|---|
-| 🎥 | **RAW&nbsp;video** | **Canon RAW (.CRM)** movies with sound, from Canon's own RAW encoder, 23.98p to 59.94p. *Module, experimental.* |
+| 🎥 | **RAW&nbsp;video** | **Canon RAW (.CRM)** movies with sound, from Canon's own RAW encoder, 23.98p to 59.94p. Up to **5.5K**: 5496x2904 at full sensor width, or **5496x3656, the whole sensor in 3:2**, with open gate. *Module, experimental.* |
 | 🎞️ | **Open&nbsp;gate&nbsp;4K** | Record the **whole sensor height**: 4096x2736 in 3:2, or 3840x2880 in 4:3 for anamorphic lenses. *Module, experimental.* |
 | 🧭 | **Gyro&nbsp;data&nbsp;for&nbsp;Gyroflow** | The camera's **gyroscope and zoom** saved next to every clip, to stabilize it in [Gyroflow](docs/r6/GYROFLOW.md). *Module, experimental.* |
 | 🔭 | **Anamorphic&nbsp;preview** | See your anamorphic lens **desqueezed** on the screen, in the viewfinder and on HDMI, also while recording. 1.25x to 2x. |
@@ -31,8 +31,8 @@ fork brings it to the R6, with extra video features.
 | 🗑️ | **Erase&nbsp;on&nbsp;both&nbsp;cards** | Recording to both cards? Erase a clip in playback and its copy on the other card goes too. |
 | 🖼️ | **Cropmarks** | Framing guides on the LiveView, including your own bitmaps. |
 
-The modules sit in the **Modules** tab and turn on from the ML menu; RAW video, open gate and
-24.00p are used one at a time. Their limits are in their own info screen on the camera.
+The modules sit in the **Modules** tab and turn on from the ML menu. RAW video and open gate work
+together (open gate RAW); 24.00p is used on its own. Their limits are in their own info screen on the camera.
 
 ### Open gate 4K
 

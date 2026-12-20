@@ -82,11 +82,26 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - From the module **crmraw**: Canon RAW movies (.CRM, Canon's lossy CRX), made by Canon's own RAW encoder. Premiere Pro opens them like Canon's Cinema RAW Light files.
 - Put a fast card in the slot without ML: the takes go there. ML stays on its own card.
 - Turn it ON, then in movie mode (23.98p, 25p, 50p or 59.94p) **REC** starts and stops a take. The screen shows the take's time while it records (and the buffer in %, once it fills), then "Saving" while the rest goes to the card.
-- At 4352x2448 a take needs about 65 MB/s at 23.98p and 25p (a 10-minute 25p take ran without a stop on a V60 card), 135 MB/s at 50p and 160 MB/s at 59.94p. When the card is slower, the camera buffers about 2 GB: on a V60 card that is about 30 s at 50p. A card that keeps up should run on at 50p too (not tested yet).
+- **Format** (in the submenu, **Q**). A new format takes effect after a restart.
+
+  | Format | Size | Frame | Rates |
+  |---|---|---|---|
+  | **5.5K 3:2 open gate** | 5496x3656 | the whole sensor, 3:2 | 23.98p, 25p; needs **Open gate 4K** on |
+  | **5.5K 17:9** | 5496x2904 | full width | 23.98p, 25p |
+  | 5.5K 2.86:1 | 5496x1920 | full width | all |
+  | 5K 2.39:1 | 5120x2144 | 1.07x crop | all |
+  | **4.3K 16:9** (default) | 4352x2448 | 1.26x crop | all |
+  | 4K 16:9 | 4096x2304 | 1.34x crop | all |
+  | 4K DCI | 4096x2160 | 1.34x crop | all |
+  | UHD | 3840x2160 | 1.43x crop | all |
+
+- The help line under **Format** shows the size, crop and rates; the menu and REC say why a format can't record right now.
+- Card speed: 4352x2448 needs about 65 MB/s at 23.98p and 25p, 135 MB/s at 50p and 160 MB/s at 59.94p; the 5.5K formats about 150 MB/s at 25p. A fast UHS-II card kept up with 60-second 5.5K takes. When the card is slower, the camera buffers about 2 GB: on a V60 card that is about 30 s at 50p.
 - 59.94p needs **Movie Servo AF: Disable** (AF menu); the module tells you if it is on.
-- **Frame size**: a centred window of the sensor's RAW frame, from 5496x1920 to 3840x2160 (4352x2448 by default). A new size takes effect after a restart. **Sound**: Canon's mic or jack, 48 kHz stereo.
+- **Sound**: Canon's mic or jack, 48 kHz stereo.
 - The takes are `DCIM/100CANON/MVI_nnnn.CRM`, with the exposure, the lens and the date, time and time zone of the take. They show up in Canon's playback but don't play there. A short log of each take (`MVI_nnnn.TXT`) goes to the card root; **Last take** in the submenu says how the last one ended.
-- With open gate or 24.00p on, REC records Canon's own movie; turn them off for RAW. After using open gate, restart the camera before recording RAW.
+- **With open gate on** (3:2 or 4:3), REC records RAW from its taller readout: **5.5K 3:2 open gate** takes the whole sensor, the other formats are centred in it. Turn RAW off to record open gate in Canon's movie formats.
+- With 24.00p on, REC records Canon's own movie; turn it off for RAW.
 - Turning the camera off while it saves keeps the frames already on the card.
 - Premiere opens CRM files as Canon Log 2 / Cinema Gamut: choose Canon Log 3 in its Canon RAW source settings if you prefer.
 

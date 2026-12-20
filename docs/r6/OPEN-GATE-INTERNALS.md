@@ -294,8 +294,10 @@ active with the open gate off too) applies a separate patch set that only acts o
   card write). The clip stayed an unfinalized `.DAT` with three full 32 MiB mux buffers of valid chunks, which could
   be rebuilt into an MP4. Three later tries, stock and 4:3, finalized normally. [cam]
 - **Not available with open gate:** ALL-I (the alli module refuses it; the encoder path has never run at 2736 / 2880
-  rows), crop modes, 50p and up, Canon's Movie digital IS, RAW video (with open gate on, REC records the
-  open gate MP4).
+  rows), crop modes, 50p and up, Canon's Movie digital IS.
+- **RAW video with open gate:** the module edits Canon's RAW ring to two 0x1E70000 slots and the RAW engine writes
+  5496x3660 at 12 bit; crmraw reads that ring (5496x3656 in rows of 8, or a smaller window centred in it), in place,
+  with Canon's heap reserve lowered to 1 MB (open gate leaves ~2.23 MB free). [cam]
 - **Memory:** the ROM patch pages (~1.1 MB of Canon's AllocateMemory) stay reserved until power off, also after the
   entry is turned off; ML's patch_mmu never unmaps a remapped page.
 
