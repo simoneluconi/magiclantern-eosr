@@ -13,13 +13,17 @@
 #include "crmraw.h"
 #include "crm_util.h"
 
-/* Centred windows of the 5496 x 2904 buffer, widest first. The encoder's buffer check (one
- * output pool half, margin 200) places each; 5248 x 2144 and full height do not fit. */
+/* Windows of the RAW frame, largest first, in the menu's order (crmraw.c). Rows are for the 4K
+ * readout (5496 x 2904); with open gate's 5496 x 3660 readout the take centres them again
+ * (crm_src_capture). Whether the encoder's output buffers can hold a window is checked at run
+ * time against Canon's own buffer sizes (crm_enc_check), not here. */
 #define CRM_GEOM(w, h, x, y) { w, h, x, y }
 #define CRM_GEOM_OK(w, h, x, y) \
-    _Static_assert(((w) | (h) | (x) | (y)) % 2u == 0 && (w) * (h) <= 5120u * 2144u && (w) + (x) <= CRM_SRC_LINE && \
-                   (h) + (y) <= CRM_RAW_HEIGHT && ((x) * 3u / 2u) % 32u == 0 && (y) * CRM_SRC_STRIDE % 32u == 0 && \
-                   (h) * CRM_SRC_STRIDE % 32u == 0 && (h) * CRM_SRC_STRIDE + 64u < 24u * 1048576u, "window " #w "x" #h)
+    _Static_assert(((w) | (h) | (x) | (y)) % 2u == 0 && (w) + (x) <= CRM_SRC_LINE && \
+                   (h) + (y) <= CRM_OG_RAW_HEIGHT && ((x) * 3u / 2u) % 32u == 0 && (y) * CRM_SRC_STRIDE % 32u == 0 && \
+                   (h) * CRM_SRC_STRIDE % 32u == 0 && (h) * CRM_SRC_STRIDE + 64u <= CRM_SRC_BLOCK, "window " #w "x" #h)
+CRM_GEOM_OK(5496u, 3656u, 0u, 0u);     /* open gate: 3660 rows, used in multiples of 8 */
+CRM_GEOM_OK(5496u, 2904u, 0u, 0u);
 CRM_GEOM_OK(5496u, 1920u, 0u, 488u);
 CRM_GEOM_OK(5120u, 2144u, 192u, 376u);
 CRM_GEOM_OK(4352u, 2448u, 576u, 224u);
@@ -27,9 +31,11 @@ CRM_GEOM_OK(4096u, 2304u, 704u, 296u);
 CRM_GEOM_OK(4096u, 2160u, 704u, 368u);
 CRM_GEOM_OK(3840u, 2160u, 832u, 368u);
 const struct crm_geom crm_sizes[CRM_SIZES] = {
-    CRM_GEOM(5496u, 1920u, 0u, 488u), CRM_GEOM(5120u, 2144u, 192u, 376u), CRM_GEOM(4352u, 2448u, 576u, 224u),
-    CRM_GEOM(4096u, 2304u, 704u, 296u), CRM_GEOM(4096u, 2160u, 704u, 368u), CRM_GEOM(3840u, 2160u, 832u, 368u),
+    CRM_GEOM(5496u, 3656u, 0u, 0u), CRM_GEOM(5496u, 2904u, 0u, 0u), CRM_GEOM(5496u, 1920u, 0u, 488u),
+    CRM_GEOM(5120u, 2144u, 192u, 376u), CRM_GEOM(4352u, 2448u, 576u, 224u), CRM_GEOM(4096u, 2304u, 704u, 296u),
+    CRM_GEOM(4096u, 2160u, 704u, 368u), CRM_GEOM(3840u, 2160u, 832u, 368u),
 };
+struct crm_geom crm_take_geom;          /* the take's window: a copy, its row centred per readout */
 const struct crm_geom *crm_geom = &crm_sizes[CRM_SIZE_DEFAULT];
 
 /* navigator root layout (RAW type CRM_NAV_RAW_TYPE) */
@@ -56,20 +62,35 @@ _Static_assert(sizeof(struct src_state) == 33u * 4u, "33 words");
  * and address may: the sensor moving to its next buffer) */
 #define IDENTITY_WORDS 0xD120E3FFull
 
+/* The ring: stock 3 x 5496 x 2904, or (open gate active) 2 x 0x1E70000 holding 5496 x 3660.
+ * Taken from the first good read; a take keeps the ring it started with (crm_src_take_start). */
+uint32_t crm_ring_n = 3u, crm_ring_bytes = CRM_RAW_BYTES, crm_ring_h = CRM_RAW_HEIGHT;
+static int ring_locked;
+static int ring_known(uint32_t bytes, uint32_t n, uint32_t h)
+{
+    return (bytes == CRM_RAW_BYTES && n == 3u && h == CRM_RAW_HEIGHT) || (bytes == CRM_OG_RAW_BYTES && n == 2u && h == CRM_OG_RAW_HEIGHT);
+}
+
 static const char *src_check(const struct src_state *m, struct crm_seg_bus *src)
 {
     if (m->root < 0x1000 || m->root > CRM_UNCACHED - CRM_NAV_BYTES || (m->root & 3)) return "navigator root";
-    if (m->map != NAV_MAP || m->layout != NAV_LAYOUT || m->slot != NAV_SLOT_RAW || m->offset || m->bytes != CRM_RAW_BYTES || m->count != 3)
+    if (m->map != NAV_MAP || m->layout != NAV_LAYOUT || m->slot != NAV_SLOT_RAW || m->offset || !ring_known(m->bytes, m->count, m->height))
         return "source descriptor";
-    if (m->base_hi != CRM_RAW_BANK || m->base_lo || m->rd >= 3 || m->wr >= 3 || m->rd == m->wr) return "source ring";
-    if (m->format != 2 || m->width != CRM_RAW_WIDTH || m->height != CRM_RAW_HEIGHT || m->active != 1) return "source format/path";
-    if (m->current_hi != CRM_RAW_BANK || m->current_lo != m->wr * CRM_RAW_BYTES) return "writer identity";
+    if (m->bytes != crm_ring_bytes || m->count != crm_ring_n)
+    {
+        if (ring_locked) return "source ring changed";
+        crm_ring_n = m->count; crm_ring_bytes = m->bytes; crm_ring_h = m->height;
+    }
+    const uint32_t n = crm_ring_n, bytes = crm_ring_bytes;
+    if (m->base_hi != CRM_RAW_BANK || m->base_lo || m->rd >= n || m->wr >= n || m->rd == m->wr) return "source ring";
+    if (m->format != 2 || m->width != CRM_RAW_WIDTH || m->height != crm_ring_h || m->active != 1) return "source format/path";
+    if (m->current_hi != CRM_RAW_BANK || m->current_lo != m->wr * bytes) return "writer identity";
     if (m->raw_index >= 3 || m->raw_callback != CRM_RAW_CALLBACK || m->raw_pending) return "RAW engine not idle";
     if (m->copy_checks != 1 || m->driver_ready != 1 || m->driver_base != CRM_COPY_BASE || !m->driver_mutex || !m->driver_done || !m->driver_lock)
         return "copy driver";
-    if (m->source_limit < 3u * CRM_RAW_BYTES || (m->psr & 11u) || !m->arbiter_ok) return "DRAM preconditions";
+    if (m->source_limit < n * bytes || (m->psr & 11u) || !m->arbiter_ok) return "DRAM preconditions";
     if (m->movie_select != 2 || m->shooting_type != 3) return "movie context";
-    src->lo = m->rd * CRM_RAW_BYTES; src->hi = CRM_RAW_BANK;
+    src->lo = m->rd * bytes; src->hi = CRM_RAW_BANK;
     return 0;
 }
 
@@ -138,13 +159,13 @@ static const char *src_read_once(struct src_state *m, uint32_t win[12], uint32_t
     const char *r = src_check(m, &src);
     /* Canon updates the writer index and the writer's address at different moments: after the
      * encode, a read between the two is used with the frame's buffer differing from both */
-    if (r && read_mid_ok && !strcmp(r, "writer identity") && m->current_hi == CRM_RAW_BANK && !(m->current_lo % CRM_RAW_BYTES)
-        && m->current_lo / CRM_RAW_BYTES < 3u)
+    if (r && read_mid_ok && !strcmp(r, "writer identity") && m->current_hi == CRM_RAW_BANK && !(m->current_lo % crm_ring_bytes)
+        && m->current_lo / crm_ring_bytes < crm_ring_n)
     {
         const uint32_t lo = m->current_lo;
-        m->current_lo = m->wr * CRM_RAW_BYTES;
+        m->current_lo = m->wr * crm_ring_bytes;
         r = src_check(m, &src);
-        if (!r) { read_cur = lo / CRM_RAW_BYTES; return 0; }
+        if (!r) { read_cur = lo / crm_ring_bytes; return 0; }
         m->current_lo = lo;
         return r;
     }
@@ -351,7 +372,7 @@ static uint64_t last_edge_us;
 /* 1 while buffer t holds a complete frame the sensor is not writing */
 static int target_ok(const struct src_state *s, uint32_t t)
 {
-    return t < 3u && (s->rd == t || s->rd == (t + 1u) % 3u) && s->wr != t;
+    return t < crm_ring_n && (s->rd == t || s->rd == (t + 1u) % crm_ring_n) && s->wr != t;
 }
 
 /* allocs, frees and the RAW engine's event index change without touching the buffers */
@@ -377,7 +398,7 @@ static int src_target_same(const struct src_state *a, const struct src_state *b,
 {
     struct crm_seg_bus v;
     if (src_check(a, &v) || src_check(b, &v) || !target_ok(a, t) || !target_ok(b, t)) return 0;
-    if (b->rd != a->rd && b->rd != (a->rd + 1u) % 3u) return 0;
+    if (b->rd != a->rd && b->rd != (a->rd + 1u) % crm_ring_n) return 0;
     const uint32_t *x = (const uint32_t *)a, *y = (const uint32_t *)b;
     for (uint32_t i = 0; i < 33u; i++) if (i != W_RD && x[i] != y[i] && ((IDENTITY_WORDS >> i) & 1u)) return 0;
     return 1;
@@ -413,13 +434,13 @@ static const char *wait_edge(uint32_t win[12], uint32_t sizes[5], const uint32_t
             uint32_t gap = crm_ms() - previous_ms;
             if (last_valid && stamp - last_stamp <= (crm_period_us + 500u) / 1000u + late_max)
             {
-                uint32_t steps = (before.rd + 3u - last_rd) % 3u;
+                uint32_t steps = (before.rd + crm_ring_n - last_rd) % crm_ring_n;
                 if (steps == 2u || (steps == 1u && (!have_previous || (before.rd != previous_rd && gap > EDGE_GAP_MAX))))
                 { late_edge(stamp); return 0; }
             }
             if (have_previous && before.rd != previous_rd)
             {
-                if ((before.rd + 3u - previous_rd) % 3u == 2u) crm_edge_skip2++;
+                if ((before.rd + crm_ring_n - previous_rd) % crm_ring_n == 2u) crm_edge_skip2++;
                 if (gap <= EDGE_GAP_MAX) { crm_edge_ms = stamp; return 0; }
                 crm_src_stats.edge_rejects++;
             }
@@ -497,8 +518,10 @@ static const char *wait_edge50(uint32_t win[12], uint32_t sizes[5], const uint32
             uint32_t rd = before.rd;
             if (last_valid)
             {
-                if (hi + MARGIN_US > e50_lo_us + 3u * p) { crm_src_missed = 1; return "50p frame missed"; }
-                uint32_t steps = (rd + 3u - last_rd) % 3u;
+                /* past N periods the reader index could have gone round (2 slots: a double step
+                 * reads as none, so only the time tells) */
+                if (hi + MARGIN_US > e50_lo_us + crm_ring_n * p) { crm_src_missed = 1; return "50p frame missed"; }
+                uint32_t steps = (rd + crm_ring_n - last_rd) % crm_ring_n;
                 if (!steps) { if (t0 > e50_seen_old_ms) e50_seen_old_ms = t0; }
                 else
                 {
@@ -525,7 +548,7 @@ static const char *wait_edge50(uint32_t win[12], uint32_t sizes[5], const uint32
             }
             else if (have && rd != prev_rd && t0 - prev <= gap50_max)
             {
-                if ((rd + 3u - prev_rd) % 3u == 2u) crm_edge_skip2++;
+                if ((rd + crm_ring_n - prev_rd) % crm_ring_n == 2u) crm_edge_skip2++;
                 take50((uint64_t)prev * 1000u, hi, t0, 0);
                 return 0;
             }
@@ -546,8 +569,19 @@ const char *crm_src_capture(void)
 {
     uint32_t win[12], sizes[5], postwin[12], postsizes[5], seen = 0, start = crm_ms();
     const char *e = 0;
+    /* the ring the take found (stock, or open gate's) stays for the whole take */
+    ring_locked = 1;
+    if (crm_geom->height > crm_ring_h) return "5.5K 3:2 needs Open gate 4K on";
+    /* open gate's taller readout: the smaller windows centred in it (rows in multiples of 8) */
+    if (crm_geom == &crm_take_geom && crm_ring_h != CRM_RAW_HEIGHT)
+        crm_take_geom.row = ((crm_ring_h - crm_take_geom.height) / 2u) & ~7u;
+    if (crm_geom->row + crm_geom->height > crm_ring_h) return "frame window outside the RAW frame";
+    /* the full-height windows: ~30 ms a frame, more than 50p / 59.94p allow (2026-12-20) */
+    if (crm_period_us < 30000u && crm_geom->height >= CRM_RAW_HEIGHT) return "5.5K 17:9 and 3:2: 23.98p or 25p only";
+    /* 2 slots: the buffer is written again ~a readout before 2 periods from its edge */
+    if (crm_direct && crm_ring_n == 2u) late_max = 2u * crm_period_us / 1000u - 33u;
     /* the three-buffer rotation is seen once per take */
-    const uint32_t need = rotation_proved ? 0u : 7u;
+    const uint32_t need = rotation_proved ? 0u : (1u << crm_ring_n) - 1u;
     do
     {
         e = src_read(&before, win, sizes);
@@ -581,7 +615,7 @@ const char *crm_src_capture(void)
     e = crm_direct ? wait_edge50(win, sizes, expected, limits) : wait_edge(win, sizes, expected, limits);
     if (e) return e;
     /* the next frame: the buffer after the last one taken (the newest for a take's first frame) */
-    copy_rd = last_valid ? (last_rd + 1u) % 3u : before.rd;
+    copy_rd = last_valid ? (last_rd + 1u) % crm_ring_n : before.rd;
     uint32_t stamp = crm_edge_ms;
     e = src_read(&after, postwin, postsizes);
     for (int i = 0; e && crm_direct && i < 64 && crm_ms() - stamp + 1u < late_max; i++)
@@ -598,7 +632,7 @@ const char *crm_src_capture(void)
     uint32_t age = crm_ms() - stamp;
     if (age > late_max + (crm_direct ? 0u : 4u)) return "fresh RAW edge aged before copy";
     if (!target_ok(&before, copy_rd) || cur_after == copy_rd) return "next frame buffer not complete";
-    crm_src_bus = (struct crm_seg_bus){ copy_rd * CRM_RAW_BYTES + CRM_SRC_STRIDE * crm_geom->row, CRM_RAW_BANK };
+    crm_src_bus = (struct crm_seg_bus){ copy_rd * crm_ring_bytes + CRM_SRC_STRIDE * crm_geom->row, CRM_RAW_BANK };
     if (crm_src_bus.lo > sizes[3] || CRM_BAND_BYTES > sizes[3] - crm_src_bus.lo) return "source band bounds";
 
     if (crm_direct)     /* the encoder reads the frame there; checked again after the encode */
@@ -638,7 +672,9 @@ int crm_src_direct_intact(void)
     uint32_t win[12], sizes[5], t0 = 0;
     struct src_state now;
     const char *e = 0;
-    const uint64_t end = e50_lo_us + 3u * (uint64_t)crm_period_us;
+    /* with 2 slots the sensor starts writing this buffer again N periods after the frame's
+     * start, i.e. about a readout (~20 ms in open gate) before lo + N periods */
+    const uint64_t end = e50_lo_us + crm_ring_n * (uint64_t)crm_period_us - (crm_ring_n == 2u ? 25000u : 0u);
     read_mid_ok = 1;
     for (int i = 0; i < 200; i++)
     {
@@ -677,7 +713,12 @@ static uint32_t own_sem_ok(struct semaphore *s) { return s && !((uint32_t)(uintp
 void crm_src_take_start(void)
 {
     memset(&crm_src_stats, 0, sizeof(crm_src_stats));
-    crm_direct = crm_period_us < 30000u;
+    /* the full-height formats at 23.98p / 25p are read in place too: copy + encode + record
+     * copy came to ~46 ms a frame at 5496x2904, more than a 40 ms period */
+    /* open gate's two-slot ring leaves ~55 ms per frame at 25p: copy mode caught most frames late
+     * (24 of 29, 4352x2448, 2026-12-20); in place, the after-encode check covers the two slots */
+    crm_direct = crm_period_us < 30000u || crm_geom->height >= CRM_RAW_HEIGHT || crm_rd(CRM_OPENGATE_WORD) != CRM_OPENGATE_STOCK;
+    ring_locked = 0;    /* the next good read takes the ring as it is now */
     late_max = crm_direct ? 2u * crm_period_us / 1000u - 8u : LATE_MAX;
     gap50_max = 2u * crm_period_us / 1000u - 3u;
     if (!nap_sem) { struct semaphore *s = create_named_semaphore("crmnap", 0); if (own_sem_ok(s)) nap_sem = s; }
@@ -728,7 +769,7 @@ static int probe_period(uint32_t period_us, uint32_t need, uint32_t need_obs, ui
                 uint32_t step = (uint32_t)crm_udiv64((uint64_t)elapsed * 1000u + period_us / 2u, period_us);
                 uint32_t expected = (uint32_t)crm_udiv64((uint64_t)step * period_us + 500u, 1000u);
                 uint32_t err = elapsed > expected ? elapsed - expected : expected - elapsed;
-                uint32_t advance = (st.rd + 3u - previous_rd) % 3u;
+                uint32_t advance = (st.rd + crm_ring_n - previous_rd) % crm_ring_n;
                 if (observed && (advance != 1u || !step || step > 3u || err > (period_us < 30000u ? 7u : 15u)
                                  || !crm_at_expected_edge(stamp, first, intervals + step))) observed = 0;
                 if (!observed) { first = stamp; intervals = 0; }
@@ -764,7 +805,7 @@ static int probe_fast(uint32_t p, uint32_t need, uint32_t need_obs)
             if (!have || t1 - prev > gap + 1u) { first = tfirst = t0; tot = m = obs = 0; }
             else if (st.rd != prev_rd)
             {
-                uint32_t k = (st.rd + 3u - prev_rd) % 3u;
+                uint32_t k = (st.rd + crm_ring_n - prev_rd) % crm_ring_n;
                 int32_t l = (int32_t)(prev - first) * 1000 - (int32_t)(m + 1u) * (int32_t)p;
                 int32_t h = (int32_t)(t1 - first) * 1000 - (int32_t)(m + k) * (int32_t)p;
                 if (!obs || l > lo) lo = l;
@@ -793,6 +834,7 @@ static uint32_t known_period, known_w0, known_w1;
 int crm_probe_rate(void)
 {
     uint32_t w0 = crm_rd(CRM_RATE_WORDS), w1 = crm_rd(CRM_RATE_COLUMN), k = known_period;
+    ring_locked = 0;    /* a new take: the ring as it is now (open gate may have changed it) */
     if (k && w0 == known_w0 && w1 == known_w1
         && (k < 30000u ? probe_fast(k, QUICK50, 6u) : probe_period(k, k == 40000u ? 25u : 24u, 16u, 2500u))) return 1;
     known_period = 0;

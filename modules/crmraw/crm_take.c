@@ -56,7 +56,7 @@ char crm_last[40] = "not run";
 uint32_t crm_last_frames, crm_last_take;
 int crm_sound_on = 1;
 
-static const struct crm_geom *power_size;    /* the encoder keeps the first job's size until restart */
+static uint32_t power_w, power_h;            /* the encoder keeps the first job's size until restart */
 static int selftest = -1;                    /* card write straight from the ring works (once per power-on) */
 static uint8_t *bounce;
 
@@ -1143,7 +1143,7 @@ void crm_take_task(void *unused)
     char boot = 0;
     target = crm_find_target(&boot);
     if (!target) refuse("No card", "RAW needs a card without AUTOEXEC.BIN\nin the other slot");
-    else if (power_size && power_size != crm_geom) refuse("Restart for new size", "Restart the camera\nto record at this frame size");
+    else if (power_w && (power_w != crm_geom->width || power_h != crm_geom->height)) refuse("Restart for new size", "Restart the camera\nto record at this frame size");
     /* the encoder's own check wants the reserve + 128 KiB (crm_encoder.c recheck); the open gate's
      * pages stay reserved until power-off, so after open gate use in the same power-on it can
      * fall short (R6 2026-12-15: 2.13 MB free): say so before the take starts */
@@ -1204,11 +1204,10 @@ void crm_take_task(void *unused)
         snprintf(crm_last, sizeof(crm_last), "%s", result);
         crm_last_frames = w_frames; crm_last_take = take_no;
         if (failed) crm_notice(5000, "RAW refused: %s", failed);
-        else if (crm_sound_on)
-            crm_notice(5000, "%s\n%s: %d frames\n%s %d.%d s", result, data_path + 3, (int)w_frames, snd_samples ? "Sound" : "No sound:",
-                       (int)(snd_samples / 48000u), (int)(snd_samples % 48000u / 4800u));
+        else if (crm_sound_on && !snd_samples && w_frames)
+            crm_notice(5000, "%s\n%s: %d frames\nNo sound", result, data_path + 3, (int)w_frames);
         else crm_notice(5000, "%s\n%s: %d frames", result, data_path + 3, (int)w_frames);
-        if (crm_enc_jobs && !power_size) power_size = crm_geom;
+        if (crm_enc_jobs && !power_w) { power_w = crm_geom->width; power_h = crm_geom->height; }
     }
     crm_setup = 0;
     __atomic_store_n(&crm_busy, 0, __ATOMIC_RELEASE);

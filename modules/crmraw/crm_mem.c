@@ -170,6 +170,11 @@ int crm_res_idle(const struct crm_res *t, uint32_t block)
         && !crm_rd(t->revoke + block * 8u + 4u);
 }
 
+uint32_t crm_heap_reserve(void)
+{
+    return crm_rd(CRM_OPENGATE_WORD) != CRM_OPENGATE_STOCK ? 1048576u : 2u * 1048576u;
+}
+
 int crm_heap_free(int *free_bytes, int *largest)
 {
     extern int GetMemoryInformation(int *total, int *free);

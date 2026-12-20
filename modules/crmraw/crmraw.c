@@ -19,7 +19,7 @@
 #include "crm_names.h"
 
 static CONFIG_INT("crmraw.on", crm_on, 0);
-static CONFIG_INT("crmraw.size", crm_size, CRM_SIZE_DEFAULT);
+static CONFIG_INT("crmraw.format", crm_size, CRM_SIZE_DEFAULT);  /* new name: the list order changed */
 static CONFIG_INT("crmraw.sound", crm_sound_cfg, 1);
 
 /* Canon's button events (type 0) */
@@ -148,9 +148,32 @@ uint32_t crm_take_names(char drive, char data[32], char log[32])
 /* ---- record button ---- */
 static uint32_t q_ms;
 
-static int other_modules_on(void)
+/* 24.00p excludes RAW (its rate fails the RAW rate check); open gate doesn't: RAW reads its
+ * taller readout (5.5K 3:2, or the smaller sizes centred in it) */
+static int other_modules_on(void) { return crm_rd(CRM_FPS24_WORD) != CRM_FPS24_STOCK; }
+static int open_gate_on(void) { return crm_rd(CRM_OPENGATE_WORD) != CRM_OPENGATE_STOCK; }
+/* Canon's rate column: 0 59.94p, 1 50p, 3 25p, 4 23.98p */
+static int fast_rate(void) { return crm_rd(CRM_RATE_COLUMN) <= 1u; }
+
+/* The sizes as the menu shows them: name, then what it is */
+static const char *const size_help[CRM_SIZES] = {
+    "5496x3656: whole sensor, 3:2. Needs Open gate 4K. 23.98/25p.",
+    "5496x2904: full width, 17:9. 23.98/25p.",
+    "5496x1920: full width, 2.86:1.",
+    "5120x2144: 1.07x crop, 2.39:1.",
+    "4352x2448: 1.26x crop, 16:9.",
+    "4096x2304: 1.34x crop, 16:9.",
+    "4096x2160: 1.34x crop, DCI 17:9.",
+    "3840x2160: 1.43x crop, UHD 16:9.",
+};
+static uint32_t size_index(void) { return (uint32_t)crm_size < CRM_SIZES ? (uint32_t)crm_size : CRM_SIZE_DEFAULT; }
+/* why the chosen size can't record now, or 0 */
+static const char *size_refusal(void)
 {
-    return crm_rd(CRM_OPENGATE_WORD) != CRM_OPENGATE_STOCK || crm_rd(CRM_FPS24_WORD) != CRM_FPS24_STOCK;
+    uint32_t i = size_index();
+    if (i == CRM_SIZE_OPEN_GATE && !open_gate_on()) return "5.5K 3:2 needs Movie > Open gate 4K on";
+    if (crm_sizes[i].height >= CRM_RAW_HEIGHT && fast_rate()) return "5.5K 3:2 and 17:9 record at 23.98p or 25p";
+    return 0;
 }
 static int movie_standby(void) { return lv_movie_select == 2 && shooting_type == 3; }
 /* REC is RAW's: RAW ON in movie standby, and neither open gate nor 24.00p in effect. With one of
@@ -164,9 +187,12 @@ static int start_take(void)
     if (gui_menu_shown()) { crm_notice(2000, "Close the menu to record RAW"); return 0; }
     if (crm_rd(CRM_GUI_MODE) != 0) { crm_notice(2000, "Close Canon's menu to record RAW"); return 0; }
     if (q_ms && crm_ms() - q_ms < Q_GUARD_MS) { crm_notice(2000, "RAW not started (Q pressed)"); return 0; }
-    if (other_modules_on()) { crm_notice(3000, "RAW: turn off Open gate and 24.00p first"); return 0; }
+    if (other_modules_on()) { crm_notice(3000, "RAW: turn off 24.00p first"); return 0; }
     if (!crm_tasks_ended()) { crm_notice(3000, "RAW: the last take is still ending"); return 0; }
-    crm_geom = &crm_sizes[(uint32_t)crm_size < CRM_SIZES ? (uint32_t)crm_size : CRM_SIZE_DEFAULT];
+    const char *why = size_refusal();
+    if (why) { crm_notice(3000, "RAW: %s", why); return 0; }
+    crm_take_geom = crm_sizes[size_index()];
+    crm_geom = &crm_take_geom;
     crm_sound_on = crm_sound_cfg;
     __atomic_store_n(&crm_stop_request, 0, __ATOMIC_RELEASE);
     __atomic_store_n(&crm_busy, 1, __ATOMIC_RELEASE);
@@ -305,10 +331,21 @@ static unsigned int crm_clock(unsigned int unused)
 static MENU_UPDATE_FUNC(crm_update)
 {
     if (crm_busy) MENU_SET_RINFO("%s", crm_recording ? "REC" : "busy");
+    const char *why = size_refusal();
     if (other_modules_on())
-        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Open gate or 24.00p is ON: turn it off for RAW.");
+        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "24.00p is ON: turn it off for RAW.");
+    else if (crm_on && why)
+        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "%s.", why);
     else if (crm_on && !movie_standby())
         MENU_SET_WARNING(MENU_WARN_ADVICE, "Works in movie mode, 23.98p/25p/50p/59.94p.");
+}
+
+static MENU_UPDATE_FUNC(crm_size_update)
+{
+    const char *why = size_refusal();
+    MENU_SET_HELP("%s", size_help[size_index()]);
+    if (crm_busy) MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Applies to the next take.");
+    else if (why) MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "%s.", why);
 }
 
 static MENU_UPDATE_FUNC(crm_last_update)
@@ -333,13 +370,12 @@ static struct menu_entry crm_menu[] =
         .help2  = "Saved on the card without AUTOEXEC.BIN.",
         .children = (struct menu_entry[]) {
             {
-                .name    = "Frame size",
+                .name    = "Format",
                 .priv    = &crm_size,
                 .max     = CRM_SIZES - 1,
-                .update  = crm_locked_update,
-                .choices = CHOICES("5496x1920", "5120x2144", "4352x2448", "4096x2304", "4096x2160", "3840x2160"),
-                .help    = "Centred window of the sensor's RAW frame.",
-                .help2   = "A new size needs a camera restart.",
+                .update  = crm_size_update,
+                .choices = CHOICES("5.5K 3:2 open gate", "5.5K 17:9", "5.5K 2.86:1", "5K 2.39:1", "4.3K 16:9", "4K 16:9", "4K DCI", "UHD"),
+                .help2   = "A new format needs a camera restart.",
             },
             {
                 .name    = "Sound",

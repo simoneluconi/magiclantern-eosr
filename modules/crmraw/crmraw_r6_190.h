@@ -133,6 +133,10 @@ static const uint32_t crm_rom_words_is[][2] = {
 #define CRM_RAW_WIDTH       5496u
 #define CRM_RAW_HEIGHT      2904u
 #define CRM_RAW_BANK        4u
+/* With open gate active its module edits the ring to two 0x1E70000 slots and the RAW engine
+ * writes 5496 x 3660 (read on the camera, open gate 3:2 and 4:3 alike) */
+#define CRM_OG_RAW_BYTES    0x1E70000u
+#define CRM_OG_RAW_HEIGHT   3660u
 #define CRM_RATE_WORDS      0x11E28u        /* frame divider */
 #define CRM_RATE_COLUMN     (CRM_RATE_WORDS + 0xA4u)    /* 0 59.94p, 1 50p, 3 25p, 4 23.98p */
 
@@ -150,11 +154,27 @@ static const uint32_t crm_rom_words_is[][2] = {
 #define CRM_ENC_DRIVER      0x1E3E4u        /* -> driver; +8 global mode */
 #define CRM_ENC_HEAP        0x5348u         /* -> Canon's encoder heap */
 #define CRM_ENC_BROKER      0x81C4u         /* -> resource broker */
+/* The output pool on store lease 0x5C, two contiguous 0x2385000 blocks on bank 4, so each pool
+ * half is one whole block: Canon's stock pool (0x410C, halves 0x11C2800) holds frames up to
+ * 10.98 MP only, the 5.5K formats need these sizes. Undefine for the stock pool. */
+#define CRM_BIG_POOL
+#ifdef CRM_BIG_POOL
+#define CRM_POOL_LEASE      0x5Cu           /* encoder output pool lease (store lease 0x5C) */
+#define CRM_POOL_ROW        0xE0DA3A68u
+#define CRM_POOL_LOW        0x28A35800u     /* bank 4, blocks 110 and 111 */
+#define CRM_POOL_BYTES      0x0470A000u
+#define CRM_POOL_HALF       0x02385000u
+#define CRM_POOL_BLOCKS     2u
+#define CRM_POOL_BLOCK_IDS  { 110u, 111u }
+#else
 #define CRM_POOL_LEASE      0x410Cu         /* encoder output pool lease */
 #define CRM_POOL_ROW        0xE0DA50E8u
 #define CRM_POOL_LOW        0x266B0800u     /* bank 4 */
 #define CRM_POOL_BYTES      0x02385000u
 #define CRM_POOL_HALF       0x011C2800u
+#define CRM_POOL_BLOCKS     1u
+#define CRM_POOL_BLOCK_IDS  { 162u }
+#endif
 #define CRM_POOL_BANK       4u
 
 /* sound */
@@ -180,7 +200,11 @@ static const uint32_t crm_rom_words_is[][2] = {
  * nothing the recorder holds. row: ROM resource row; block: Canon block index; conf: expected
  * conflict list (1 = none). Largest first. */
 struct crm_lease_def { uint32_t id, row, count, block[4], lo[4], hi[4], bytes[4], conf[4]; };
+#ifdef CRM_BIG_POOL
+#define CRM_STORE_LEASES 18u                /* 0x5C is the output pool */
+#else
 #define CRM_STORE_LEASES 19u
+#endif
 static const struct crm_lease_def crm_store_defs[CRM_STORE_LEASES] = {
     {0x4118,0xe0da5b08u,1,{180},{0x1fe89000u},{5},{538406912u},{0xe0da1534u}},
     {0x4116,0xe0da59e8u,1,{178},{0x2bd43000u},{3},{338415616u},{0xe0da1510u}},
@@ -190,7 +214,9 @@ static const struct crm_lease_def crm_store_defs[CRM_STORE_LEASES] = {
     {0x37,0xe0da3318u,2,{88,89},{0x0b8a0000u,0x0a7f0000u},{4,5},{55050240u,55050240u},{0xe0da1014u,0xe0da1020u}},
     {0x1c,0xe0da2598u,4,{30,31,32,33},{0x05180000u,0x06698000u,0x07bb0000u,0x090c8000u},{3,3,3,3},{22118400u,22118400u,22118400u,22118400u},{0xe0da0c9cu,0xe0da0ca4u,0xe0da0cacu,0xe0da0cb4u}},
     {0x3a,0xe0da34c8u,1,{97},{0x15280000u},{3},{84845568u},{0xe0da1094u}},
+#ifndef CRM_BIG_POOL
     {0x5c,0xe0da3a68u,2,{110,111},{0x28a35800u,0x2adba800u},{4,4},{37244928u,37244928u},{0xe0da116cu,0xe0da117cu}},
+#endif
     {0x25,0xe0da2988u,1,{51},{0x21a80800u},{4},{44236800u},{0xe0da0de0u}},
     {0x96,0xe0da5958u,1,{177},{0x1db04000u},{5},{37244928u},{0xe0da1500u}},
     {0x92,0xe0da54d8u,1,{169},{0x2d13f800u},{4},{37244928u},{0xe0da1478u}},

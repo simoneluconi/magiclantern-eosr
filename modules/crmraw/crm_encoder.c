@@ -33,6 +33,7 @@
 #define MGR_PENDING         0x284u
 #define MGR_ERROR           0x28Cu
 #define MGR_BYTES           0x380u
+#define MGR_OUT_SIZES       0x130u      /* 3 words: output buffer sizes, cached by the first pool ever added */
 #define SLOT_BYTES          0x1D0u
 #define SLOTS               28u
 #define WORKSPACE           131072u     /* encoder workspace */
@@ -156,6 +157,63 @@ static int shape(const struct enc_state *s, uint32_t round, const struct crm_geo
     return phys(s->cursor) == phys(s->base) + WORK_COLD + WORK_SLOT22 ? 2 : 0;
 }
 
+/* Canon's output buffer check, done before the first job of a take (Canon itself compares only
+ * once slot 22 is set up, so an oversize first job would not be refused). The manager cuts each
+ * pool half into buffers of three sizes (E035CBFE) and caches them at +0x130 with the first pool
+ * ever added; a job needs three sizes from its uncompressed bytes per tile and margin (E035C67A).
+ * Same integer steps as the ROM; one tile, margin 200 (crm_job). */
+static uint32_t c16m16(uint32_t x) { return ((x + 15u) & ~15u) - 16u; }
+static void out_sizes(uint32_t half, uint32_t s[3])
+{
+    uint32_t r = half >> 8, a = r * 45u / 75u, b = r * 20u / 75u, c = r * 10u / 75u;
+    s[0] = (a >= 6u ? c16m16(a / 6u) : a / 6u) << 8;
+    s[1] = (b >= 6u ? c16m16(b / 6u) : b / 6u) << 8;
+    s[2] = (c >= 9u ? c16m16(c / 9u) : c / 9u) << 8;
+}
+/* Two checks (on the camera, 5248x2144 was refused at its first job): at submit the whole job's bytes, with the margin
+ * forced to 200 while the manager holds one pool node (E035E6EE -> E035C67A, 5th arg 0, node
+ * search E0361870); on later jobs the bytes per tile with the job's margin (E035FBA8 -> E035F402). */
+static void out_needed_submit(uint32_t bytes, uint32_t margin, uint32_t q[3])
+{
+    uint32_t e = (bytes >> 2) * margin / 100u, a = e * 45u / 75u, b = e * 20u / 75u, c = e * 10u / 75u;
+    q[0] = a >= 3u ? c16m16(a / 3u) : a / 3u;
+    q[1] = b >= 3u ? c16m16(b / 3u) : b / 3u;
+    q[2] = c >= 4u ? (((c >> 2) + 15u) & ~15u) - 16u : c >> 2;
+}
+static void out_needed_tile(uint32_t bytes, uint32_t margin, uint32_t q[3])
+{
+    uint32_t r = bytes >> 2, e = r * margin / 100u;
+    uint32_t a = e * 42u / 68u, b = e * 16u / 68u, c = (120u * r / 100u) * 10u / 68u;
+    q[0] = a >= 3u ? c16m16(a / 3u) : a / 3u;
+    q[1] = b >= 3u ? c16m16(b / 3u) : b / 3u;
+    q[2] = c >= 4u ? (((c >> 2) + 15u) & ~15u) - 16u : c >> 2;
+}
+static void out_needed(const struct crm_geom *g, uint32_t margin, uint32_t q[3])
+{
+    uint32_t bytes = g->width * g->height * 12u / 8u, a[3], b[3];
+    out_needed_submit(bytes, 200u, a);      /* one pool node: Canon forces 200 */
+    out_needed_tile(bytes, margin, b);      /* one tile */
+    for (int i = 0; i < 3; i++) q[i] = a[i] > b[i] ? a[i] : b[i];
+}
+static uint32_t size_noted;
+static const char *size_check(uint32_t manager, const struct crm_geom *g)
+{
+    uint32_t have[3], model[3], need[3];
+    out_sizes(CRM_POOL_HALF, model);
+    for (int i = 0; i < 3; i++) have[i] = load(manager + MGR_OUT_SIZES + 4u * i);
+    int cached = have[0] || have[1] || have[2];
+    if (!cached) memcpy(have, model, sizeof(have));
+    out_needed(g, 200u, need);
+    if (size_noted != g->width * 65536u + g->height)
+    {
+        size_noted = g->width * 65536u + g->height;
+        crm_note("encoder sizes %ux%u: Canon %s %u/%u/%u, model %u/%u/%u, needs %u/%u/%u", g->width, g->height,
+                 cached ? "cached" : "not cached", have[0], have[1], have[2], model[0], model[1], model[2], need[0], need[1], need[2]);
+    }
+    for (int i = 0; i < 3; i++) if (need[i] > have[i]) return "frame size too large for the encoder buffers";
+    return 0;
+}
+
 int crm_enc_heap_ok(uint32_t reserve)
 {
     int free_bytes, largest;
@@ -171,6 +229,7 @@ const char *crm_enc_check(const struct crm_geom *g, uint32_t *manager)
     if (!ready(s->manager)) return "encoder state is not idle";
     if (s->mode != MODE_STILL || busy(s)) return "native manager not idle in still mode";
     if (load(s->driver + DRV_SDRAM) != 1) return "SDRAM mode changed";
+    if ((reason = size_check(s->manager, g))) return reason;
     if (!shape(s, crm_enc_jobs, g)) return "encoder reuse state refused";
     if (!crm_enc_jobs) initial = *s;
     if (s->bytes - WORK_COLD < WORK_SLOT22) return "workspace layout changed";
@@ -260,21 +319,51 @@ static int broker_clear(void)
     return 1;
 }
 
-/* the pool's ROM row, its DMA client on bank 4, block 162 ours when owned, neighbours free */
+/* the pool's ROM row (its blocks contiguous, one per half with the big pool), its DMA client on
+ * bank 4, its blocks ours when owned, the stock pool's block 162 and its neighbours free */
 static int pool_resource_ok(int owned)
 {
     struct crm_res t;
+    static const uint32_t blocks[CRM_POOL_BLOCKS] = CRM_POOL_BLOCK_IDS;
+    const uint32_t block_bytes = CRM_POOL_BYTES / CRM_POOL_BLOCKS;
     if (!crm_res_tables(&t)) return 0;
-    if (crm_rd(CRM_POOL_ROW) != CRM_POOL_LEASE || crm_rd(CRM_POOL_ROW + 4) != 1 || crm_rd(CRM_POOL_ROW + 16) != CRM_POOL_LOW
-        || crm_rd(CRM_POOL_ROW + 20) != CRM_POOL_BANK || crm_rd(CRM_POOL_ROW + 24) != CRM_POOL_BYTES) return 0;
+    if (crm_rd(CRM_POOL_ROW) != CRM_POOL_LEASE || crm_rd(CRM_POOL_ROW + 4) != CRM_POOL_BLOCKS) return 0;
+    for (uint32_t k = 0; k < CRM_POOL_BLOCKS; k++)
+    {
+        if (crm_rd(CRM_POOL_ROW + 16 + 24 * k) != CRM_POOL_LOW + k * block_bytes || crm_rd(CRM_POOL_ROW + 20 + 24 * k) != CRM_POOL_BANK
+            || crm_rd(CRM_POOL_ROW + 24 + 24 * k) != block_bytes
+            || *(const volatile uint16_t *)(uintptr_t)(CRM_POOL_ROW + 128 + 2 * k) != blocks[k]) return 0;
+        if (crm_res_owned(blocks[k]) != (uint32_t)(owned != 0) || !crm_res_idle(&t, blocks[k])) return 0;
+    }
     const volatile uint8_t *reg = (const volatile uint8_t *)CRM_MEMIF;
     if (reg[0] == 255 || reg[CRM_MEMIF_POOL] != 1 || reg[CRM_MEMIF_BANK + CRM_MEMIF_POOL] != 1
         || crm_byte_unc(CRM_MEMIF + CRM_MEMIF_BANK + CRM_MEMIF_POOL) != 1) return 0;
     for (uint32_t i = 97; i <= 101; i++) if (reg[3 * CRM_MEMIF_BANK + i] != 1) return 0;
     static const uint32_t ids[] = { 47, 102, 106, 142, 163, 228, 162 };
     for (uint32_t i = 0; i < CRM_COUNT(ids); i++)
-        if (crm_res_owned(ids[i]) != (uint32_t)(ids[i] == 162 && owned) || !crm_res_idle(&t, ids[i])) return 0;
+    {
+        int ours = CRM_POOL_BLOCKS == 1 && ids[i] == blocks[0] && owned;
+        if (crm_res_owned(ids[i]) != (uint32_t)ours || !crm_res_idle(&t, ids[i])) return 0;
+    }
     return 1;
+}
+
+/* Canon caches the output buffer sizes with the first pool it is given in a boot (empty at
+ * boot, T0). With the big pool they are ours: put them back to empty once the pool is gone, so
+ * a later pool of Canon's (stills) is cut by its own size again. */
+static void pool_sizes_forget(uint32_t m)
+{
+#ifdef CRM_BIG_POOL
+    uint32_t s[3];
+    out_sizes(CRM_POOL_HALF, s);
+    uint32_t a = m + MGR_OUT_SIZES;
+    if (crm_rd(m + MGR_POOL_COUNT) || crm_rd(m + MGR_POOL_BUSY) || crm_rd(m + MGR_NODES) != m + MGR_NODES) return;
+    if (crm_rd(a) != s[0] || crm_rd(a + 4) != s[1] || crm_rd(a + 8) != s[2]) return;
+    for (uint32_t i = 0; i < 3; i++) *(volatile uint32_t *)(uintptr_t)(phys(a + 4 * i) + CRM_UNCACHED) = 0;
+    for (uint32_t i = 0; i < 3; i++) *(volatile uint32_t *)(uintptr_t)(a + 4 * i) = 0;   /* and the cached view */
+#else
+    (void)m;
+#endif
 }
 
 int crm_enc_pool_owned(struct crm_ctx *c)
@@ -449,7 +538,9 @@ static int pool_release(struct crm_ctx *c)
     if (!crm_enc_pool_owned(c) || !broker_clear() || !pool_resource_ok(1) || crm_rd(m + MGR_PENDING)) return 0;
     __atomic_store_n(&c->lease_phase, PH_RETURNING, __ATOMIC_RELEASE);
     crm_lease_put(CRM_POOL_ROW, (void *)pool_returned, c);
-    return wait_word(&c->lease_phase, PH_RETURNED, PH_REFUSED) && pool_resource_ok(0);
+    if (!wait_word(&c->lease_phase, PH_RETURNED, PH_REFUSED) || !pool_resource_ok(0)) return 0;
+    pool_sizes_forget(m);
+    return 1;
 }
 
 /* ---- the job ---- */

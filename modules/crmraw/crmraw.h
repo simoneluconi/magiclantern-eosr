@@ -67,15 +67,22 @@ int crm_heap_free(int *free_bytes, int *largest);
  * 4 MB; with ML's buffers and patch pages this build has 3.5-3.7 MB free in movie LV, where Canon
  * records its own 4K. Measured on the R6 (2026-12-09, crm_heap_min in the log): the first take
  * after power-on takes about 0.9 MB once (lowest 2.77 MB free), later takes almost nothing. */
-#define CRM_HEAP_RESERVE    (2u * 1048576u)
+/* With open gate on, its patch pages leave about 2.23 MB free in movie standby, 672 B under
+ * 2 MB + the 128 KiB submit margin: 1 MB is kept then (takes of 10 s to 60 s at 5.5K 3:2 left
+ * 2.21 MB free, 2026-12-20), 2 MB otherwise. */
+uint32_t crm_heap_reserve(void);
+#define CRM_HEAP_RESERVE    crm_heap_reserve()
 extern int crm_heap_min;            /* lowest Canon heap free seen since the take started */
 
 /* ---- crm_source.c ---- */
 struct crm_geom { uint32_t width, height, column, row; };
-#define CRM_SIZES 6u
-#define CRM_SIZE_DEFAULT 2u
+#define CRM_SIZES 8u
+#define CRM_SIZE_DEFAULT 4u                     /* 4352 x 2448: every frame rate */
+#define CRM_SIZE_OPEN_GATE 0u                   /* 5496 x 3656: needs open gate's readout */
 extern const struct crm_geom crm_sizes[CRM_SIZES];
+extern struct crm_geom crm_take_geom;           /* the take's copy of its size */
 extern const struct crm_geom *crm_geom;         /* the take's window */
+extern uint32_t crm_ring_n, crm_ring_bytes, crm_ring_h;
 #define CRM_SRC_LINE        5496u               /* source line, pixels; 12-bit packed */
 #define CRM_SRC_STRIDE      (CRM_SRC_LINE * 3u / 2u)
 #define CRM_BAND_BYTES      (CRM_SRC_STRIDE * crm_geom->height)
