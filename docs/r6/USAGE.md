@@ -59,6 +59,13 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - An exact angle can show bands under 50 Hz lights (180° at 23.98p, for example); at 25p and 50p, 180° is flicker-free.
 - It works while recording and with open gate. The clip's metadata keeps Canon's shutter setting (e.g. 1/80), not the angle.
 
+### Focus > Face-only AF
+
+- In video, Movie Servo AF holds the focus while nobody is in the frame, and follows again as soon as someone is back.
+- **Face**: holds when no face is seen; a face in profile is still followed. **Eyes**: holds when no eyes are seen, a little sooner when someone walks out; a face in profile holds too.
+- Set Canon's AF to **Face+Tracking**, Subject to detect **People** (and Eye detection on, for Eyes), with Movie Servo AF on and the lens in AF. It works while recording too.
+- Canon's **Pause Movie Servo AF** button still works: a pause you make with it stays until you release it.
+
 ### Movie > Open gate 4K and 24.00p
 
 - From the modules **opengate** (the whole sensor height: 4096x2736 in 3:2, or 3840x2880 in 4:3 for anamorphic lenses; 25p, 29.97p, 23.98p) and **fps24** (true 24.00p in 4K UHD). Load them in the **Modules** tab, then turn the entry on in the Movie menu. Together they give open gate at 24.00p.

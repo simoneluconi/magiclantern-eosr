@@ -1,0 +1,7 @@
+Focus
+~~~~~
+
+Face-only AF
+````````````
+
+In video, Movie Servo AF holds the focus while nobody is in the frame, and follows again as soon as someone is back. **Face**: holds when no face is seen. **Eyes**: holds when no eyes are seen, sooner; a face in profile holds too. Canon AF: Face+Tracking, Subject to detect: People.

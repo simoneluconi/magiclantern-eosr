@@ -6,6 +6,7 @@
 # Titles with ------ or ~~~~~~ start a new 720x480 page (~~~~~~: a menu).
 MANUAL.txt
 MN-MOVIE.txt
+MN-FOCUS.txt
 MN-OVERLAY.txt
 MN-SHOOT.txt
 MN-DISPLAY.txt
