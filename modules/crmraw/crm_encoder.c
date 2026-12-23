@@ -320,8 +320,10 @@ static int broker_clear(void)
 }
 
 /* the pool's ROM row (its blocks contiguous, one per half with the big pool), its DMA client on
- * bank 4, its blocks ours when owned, the stock pool's block 162 and its neighbours free */
-static int pool_resource_ok(int owned)
+ * bank 4, its blocks ours when owned, the stock pool's block 162 and its neighbours free. With
+ * waiters_ok Canon may be waiting for them: the lease must still go back then, or the waiter
+ * waits for good (as the source lease did, issue #14). */
+static int pool_resource_ex(int owned, int waiters_ok)
 {
     struct crm_res t;
     static const uint32_t blocks[CRM_POOL_BLOCKS] = CRM_POOL_BLOCK_IDS;
@@ -333,7 +335,7 @@ static int pool_resource_ok(int owned)
         if (crm_rd(CRM_POOL_ROW + 16 + 24 * k) != CRM_POOL_LOW + k * block_bytes || crm_rd(CRM_POOL_ROW + 20 + 24 * k) != CRM_POOL_BANK
             || crm_rd(CRM_POOL_ROW + 24 + 24 * k) != block_bytes
             || *(const volatile uint16_t *)(uintptr_t)(CRM_POOL_ROW + 128 + 2 * k) != blocks[k]) return 0;
-        if (crm_res_owned(blocks[k]) != (uint32_t)(owned != 0) || !crm_res_idle(&t, blocks[k])) return 0;
+        if (crm_res_owned(blocks[k]) != (uint32_t)(owned != 0) || (!waiters_ok && !crm_res_idle(&t, blocks[k]))) return 0;
     }
     const volatile uint8_t *reg = (const volatile uint8_t *)CRM_MEMIF;
     if (reg[0] == 255 || reg[CRM_MEMIF_POOL] != 1 || reg[CRM_MEMIF_BANK + CRM_MEMIF_POOL] != 1
@@ -343,10 +345,11 @@ static int pool_resource_ok(int owned)
     for (uint32_t i = 0; i < CRM_COUNT(ids); i++)
     {
         int ours = CRM_POOL_BLOCKS == 1 && ids[i] == blocks[0] && owned;
-        if (crm_res_owned(ids[i]) != (uint32_t)ours || !crm_res_idle(&t, ids[i])) return 0;
+        if (crm_res_owned(ids[i]) != (uint32_t)ours || (!waiters_ok && !crm_res_idle(&t, ids[i]))) return 0;
     }
     return 1;
 }
+static int pool_resource_ok(int owned) { return pool_resource_ex(owned, 0); }
 
 /* Canon caches the output buffer sizes with the first pool it is given in a boot (empty at
  * boot, T0). With the big pool they are ours: put them back to empty once the pool is gone, so
@@ -394,7 +397,7 @@ static int pool_ok(struct crm_ctx *c, uint32_t gate)
     uint32_t m = c->manager, node = __atomic_load_n(&c->pool_node, __ATOMIC_RELAXED);
     STAGE(101); if (!crm_enc_pool_owned(c) || !ready_gate(m, gate)) return 0;
     STAGE(102); if (!broker_clear()) return 0;
-    STAGE(103); if (!pool_resource_ok(1)) return 0;
+    STAGE(103); if (!pool_resource_ex(1, 1)) return 0;
     STAGE(104);
     if (!crm_normal(node, 88) || crm_rd(m + MGR_NODES) != node || crm_rd(m + MGR_NODES + 4) != node
         || crm_rd(node) != m + MGR_NODES || crm_rd(node + 4) != m + MGR_NODES) return 0;
@@ -442,7 +445,7 @@ static void pool_add_in_task(struct crm_ctx *c, uint32_t unused1, uint32_t unuse
     if (attr[3] != CRM_ENC_TASK_ENTRY || attr[4] != task || !crm_normal(attr[7], attr[8]) || sp < attr[7] || sp - attr[7] < 2048
         || sp - attr[7] >= attr[8]) goto refused;
     STAGE(4);
-    if (!broker_clear() || !pool_resource_ok(1) || crm_rd(m + MGR_POOL_BUSY) || crm_rd(m + MGR_POOL_COUNT)
+    if (!broker_clear() || !pool_resource_ex(1, 1) || crm_rd(m + MGR_POOL_BUSY) || crm_rd(m + MGR_POOL_COUNT)
         || crm_rd(m + MGR_NODES) != m + MGR_NODES || crm_rd(m + MGR_NODES + 4) != m + MGR_NODES || crm_rd(m + MGR_PENDING)) goto refused;
     typedef uint32_t (*add_fn)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
     add_fn add = (add_fn)(CRM_F_POOL_ADD | 1u);
@@ -504,7 +507,7 @@ static int crm_enc_prepare(struct crm_ctx *c)
     __atomic_store_n(&c->lease_phase, PH_REQUESTED, __ATOMIC_RELEASE);
     crm_lease_get(CRM_POOL_LEASE, (void *)pool_granted, c);
     if (!wait_word(&c->lease_phase, PH_GRANTED, PH_REFUSED) || !crm_enc_pool_owned(c)) return 0;
-    if (!ready(m) || !broker_clear() || !pool_resource_ok(1) || crm_rd(m + MGR_HOOK_CBR) || crm_rd(m + MGR_HOOK_CTX)) return 0;
+    if (!ready(m) || !broker_clear() || !pool_resource_ex(1, 1) || crm_rd(m + MGR_HOOK_CBR) || crm_rd(m + MGR_HOOK_CTX)) return 0;
     __atomic_store_n(&c->pool_phase, POOL_ASKED, __ATOMIC_RELEASE);
     ((void (*)(void *, void *))(CRM_F_ENC_HOOK_SET | 1u))((void *)pool_add_in_task, c);
     if (crm_rd(m + MGR_HOOK_CBR) != (uint32_t)(uintptr_t)pool_add_in_task || crm_rd(m + MGR_HOOK_CTX) != (uint32_t)(uintptr_t)c) return 0;
@@ -535,10 +538,12 @@ static int pool_release(struct crm_ctx *c)
         if (crm_ms() - start >= CRM_WAIT_MS) return 0;
         crm_pause();
     }
-    if (!crm_enc_pool_owned(c) || !broker_clear() || !pool_resource_ok(1) || crm_rd(m + MGR_PENDING)) return 0;
+    if (!crm_enc_pool_owned(c) || !broker_clear() || !pool_resource_ex(1, 1) || crm_rd(m + MGR_PENDING)) return 0;
+    /* with Canon waiting, the blocks may be the waiter's as soon as they are back */
+    int waited = !pool_resource_ok(1);
     __atomic_store_n(&c->lease_phase, PH_RETURNING, __ATOMIC_RELEASE);
     crm_lease_put(CRM_POOL_ROW, (void *)pool_returned, c);
-    if (!wait_word(&c->lease_phase, PH_RETURNED, PH_REFUSED) || !pool_resource_ok(0)) return 0;
+    if (!wait_word(&c->lease_phase, PH_RETURNED, PH_REFUSED) || (!waited && !pool_resource_ok(0))) return 0;
     pool_sizes_forget(m);
     return 1;
 }
@@ -555,7 +560,7 @@ void crm_enc_quarantine(struct crm_ctx *c)
 
 static int op_post(struct crm_job *job, uint32_t n)
 {
-    if (!crm_src_owned() || !pool_ok(submitting, 0)) return POST_TASK_CHANGED;
+    if (!crm_src_held() || !pool_ok(submitting, 0)) return POST_TASK_CHANGED;
     return post(submitting->manager, 2, job, n);
 }
 static int op_arm(void *v)

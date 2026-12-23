@@ -204,8 +204,12 @@ int crm_src_rom_ok(void)
         && crm_rd(CRM_SRC_ROW + 44) == 2 && crm_rd(CRM_SRC_ROW + 48) == CRM_SRC_BLOCK && crm_rd(CRM_SRC_ROW + 128) == CRM_SRC_BLOCK_IDS;
 }
 
-/* Canon's tables for blocks 76, 77 (ours when owned) and their conflicts 78, 83 (free) */
-static int src_resource(int owned)
+/* Canon's tables for blocks 76, 77 (ours when owned) and their conflicts 78, 83 (free). With
+ * waiters_ok, Canon may be waiting for them: a request for a conflicting resource (the movie
+ * player's 0x33 wants block 78 when Play is pressed while a take is still being written, the
+ * recorder wants this lease at the next REC) waits until the lease comes back. Refusing to
+ * return it then left both waiting for good (issue #14: a battery pull). */
+static int src_resource_ex(int owned, int waiters_ok)
 {
     struct crm_res t;
     if (!crm_res_tables(&t)) return 0;
@@ -213,7 +217,7 @@ static int src_resource(int owned)
         return 0;
     static const uint32_t ids[4] = { 76, 77, 78, 83 };
     for (int i = 0; i < 4; i++)
-        if (crm_res_owned(ids[i]) != (uint32_t)(owned && ids[i] <= 77) || !crm_res_idle(&t, ids[i])) return 0;
+        if (crm_res_owned(ids[i]) != (uint32_t)(owned && ids[i] <= 77) || (!waiters_ok && !crm_res_idle(&t, ids[i]))) return 0;
     for (uint32_t id = 76; id <= 77; id++)
     {
         uint32_t ptr = crm_rd(t.conf + id * 4);
@@ -224,6 +228,7 @@ static int src_resource(int owned)
     return !owned || (ctx && __atomic_load_n(&ctx->phase, __ATOMIC_ACQUIRE) == PH_GRANTED
                       && __atomic_load_n(&ctx->info, __ATOMIC_RELAXED) == CRM_SRC_ROW);
 }
+static int src_resource(int owned) { return src_resource_ex(owned, 0); }
 
 /* both components mapped as Canon maps them (uncached supersections) */
 static int src_pages(void)
@@ -248,6 +253,10 @@ static int guards_ok(uint32_t a)
 static int band_guards(void) { return guards_ok(CRM_SRC_CPU) && guards_ok(CRM_SRC_CPU + 32 + CRM_BAND_BYTES); }
 int crm_build_guards(void) { return guards_ok(CRM_BUILD_CPU) && guards_ok(CRM_SRC_CPU + 2u * CRM_SRC_BLOCK - 32u); }
 int crm_src_owned(void) { return src_resource(1) && src_pages() && band_guards(); }
+/* still ours, mapping and guards intact, perhaps with Canon waiting for it */
+int crm_src_held(void) { return src_resource_ex(1, 1) && src_pages() && band_guards(); }
+/* ours, with Canon waiting for it (or for a resource it conflicts with) */
+int crm_src_wanted(void) { return crm_src_held() && !src_resource(1); }
 
 static int ctx_check(struct src_ctx *c)
 {
@@ -322,7 +331,8 @@ const char *crm_src_grant(void)
     if (!src_resource(0)) return "source state changed before request";
     __atomic_store_n(&ctx->phase, PH_REQUESTED, __ATOMIC_RELEASE);
     crm_lease_get(CRM_SRC_LEASE, (void *)src_granted, ctx);
-    if (!phase_wait(&ctx->phase, PH_GRANTED) || !src_resource(1)) { crm_src_quarantine = 1; return "source grant unverified"; }
+    /* granted and ours; a Canon request already waiting ends the take at its first frame */
+    if (!phase_wait(&ctx->phase, PH_GRANTED) || !src_resource_ex(1, 1)) { crm_src_quarantine = 1; return "source grant unverified"; }
     if (!src_pages()) return "source image mapping refused";
     memset((void *)CRM_SRC_CPU, GUARD, 32); memset((void *)(CRM_SRC_CPU + 32 + CRM_BAND_BYTES), GUARD, 32);
     memset((void *)CRM_BUILD_CPU, GUARD, 32); memset((void *)(CRM_SRC_CPU + 2u * CRM_SRC_BLOCK - 32u), GUARD, 32);
@@ -336,10 +346,13 @@ int crm_src_return(void)
     if (!ctx_valid) return 1;
     uint32_t phase = __atomic_load_n(&ctx->phase, __ATOMIC_ACQUIRE);
     if (phase != PH_GRANTED) return phase == PH_RETURNED || phase == PH_IDLE;
-    if (crm_src_quarantine || !src_resource(1) || (image_armed && (!src_pages() || !band_guards()))) goto uncertain;
+    if (crm_src_quarantine || !src_resource_ex(1, 1) || (image_armed && (!src_pages() || !band_guards()))) goto uncertain;
+    /* with Canon waiting, the blocks may be the waiter's as soon as they are back: only
+     * Canon's callback confirms the return then */
+    int waited = !src_resource(1);
     __atomic_store_n(&ctx->phase, PH_RETURNING, __ATOMIC_RELEASE);
     crm_lease_put(CRM_SRC_ROW, (void *)src_returned, ctx);
-    if (!phase_wait(&ctx->phase, PH_RETURNED) || !src_resource(0)) goto uncertain;
+    if (!phase_wait(&ctx->phase, PH_RETURNED) || (!waited && !src_resource(0))) goto uncertain;
     return 1;
 uncertain:
     crm_src_quarantine = 1;
@@ -412,7 +425,8 @@ static void late_edge(uint32_t now)
     edge_late = 1; crm_src_stats.late_catches++; crm_edge_ms = when;
 }
 
-static int src_ok_during_wait(void) { return src_resource(1) && src_pages() && band_guards(); }
+/* still ours: Canon waiting for the lease ends the take at the next frame (crm_src_wanted), cleanly */
+static int src_ok_during_wait(void) { return crm_src_held(); }
 static void pause_poll(void);
 
 /* 23.98p / 25p: the next reader change, seen by two polls at most EDGE_GAP_MAX apart, or a
@@ -599,7 +613,7 @@ const char *crm_src_capture(void)
     {
         uint32_t stamp = crm_ms();
         e = src_read(&before, win, sizes);
-        if (!e && src_resource(1) && src_pages() && !memcmp(win, expected, 48) && !memcmp(sizes, limits, 20)
+        if (!e && src_resource_ex(1, 1) && src_pages() && !memcmp(win, expected, 48) && !memcmp(sizes, limits, 20)
             && crm_cpu_bus(CRM_SRC_CPU + 32, CRM_BAND_BYTES, win, &band_bus) && band_bus.lo == CRM_SRC_LOW + 32 && band_bus.hi == 2
             && CRM_SRC_LOW <= sizes[1] && 2u * CRM_SRC_BLOCK <= sizes[1] - CRM_SRC_LOW)
         {
@@ -656,7 +670,7 @@ const char *crm_src_capture(void)
             || (!src_unchanged(&before, &after, window) && !src_same_buffer(&before, &after) && !src_target_same(&before, &after, copy_rd)))
         { crm_src_refusal = e ? e : "after copy"; return "source changed during the copy"; }
         if (!src_unchanged(&before, &after, window)) crm_src_stats.kept++;
-        if (!src_resource(1) || !src_pages()) return "lease or mapping changed after copy";
+        if (!src_resource_ex(1, 1) || !src_pages()) return "lease or mapping changed after copy";
     }
     last_rd = copy_rd; last_stamp = crm_edge_ms;
     if (!edge_late) last_edge_us = (uint64_t)crm_edge_ms * 1000u;

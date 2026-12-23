@@ -511,7 +511,7 @@ static int fill(struct crm_ctx *c, uint32_t bytes, uint32_t chunks)
     for (uint32_t i = 0; i < s->header_bytes; i++) rec[head + i] = ((const volatile uint8_t *)(uintptr_t)s->header_cpu)[i];
     /* 50p / 59.94p: lease, guards and mapping once before and once after the pieces (time) */
     const int each = !crm_direct;
-    if (!each && (!crm_src_owned() || !crm_build_guards())) return 0;
+    if (!each && (!crm_src_held() || !crm_build_guards())) return 0;
     uint32_t off = head + s->header_bytes, count = 1, total = s->header_bytes;
     for (uint32_t i = 1; i < s->segment_count; i++)
     {
@@ -519,7 +519,7 @@ static int fill(struct crm_ctx *c, uint32_t bytes, uint32_t chunks)
         for (uint32_t o = 0; o < seg.bytes;)
         {
             struct crm_plan p;
-            if (crm_mail_state(&c->mail) != CRM_COMPLETE || !crm_enc_pool_owned(c) || (each && (!crm_src_owned() || !crm_build_guards()))
+            if (crm_mail_state(&c->mail) != CRM_COMPLETE || !crm_enc_pool_owned(c) || (each && (!crm_src_held() || !crm_build_guards()))
                 || !crm_plan_segment(seg, s->extents, s->extent_count, o, c->limits, &p) || !p.useful || count >= chunks) return 0;
             uint32_t src = p.lo + p.prefix, n = p.useful;
             if (off + n > bytes || ((src | (BUILD_REC_BUS + off) | n) & 7u)) return 0;
@@ -530,7 +530,7 @@ static int fill(struct crm_ctx *c, uint32_t bytes, uint32_t chunks)
         }
     }
     if (count != chunks || total != s->sample_bytes) return 0;
-    if (!each && (!crm_src_owned() || !crm_build_guards())) return 0;
+    if (!each && (!crm_src_held() || !crm_build_guards())) return 0;
     memset(rec + off, 0, bytes - off);
     return 1;
 }
@@ -781,6 +781,8 @@ static int frame(void)
     __atomic_store_n(&capture_busy, 1, __ATOMIC_RELEASE);
     /* Canon wanting store memory back ends the take before the next capture */
     if (!store_all_owned()) { store_wanted = 1; reason = "store memory wanted"; label = "Memory wanted, saved"; goto done; }
+    /* the same for the source lease: ended cleanly, so the lease goes back (issue #14) */
+    if (crm_src_wanted()) { store_wanted = 1; reason = "source memory wanted"; label = "Memory wanted, saved"; goto done; }
     reason = crm_src_environment(win, sizes);
     ph_mark(0);
     if (reason) goto done;
@@ -790,7 +792,11 @@ static int frame(void)
     uint32_t skip2 = crm_edge_skip2;
     reason = crm_src_capture();
     ph_mark(2);
-    if (!reason && !crm_src_owned()) { reason = "input ownership or bounds changed"; crm_src_quarantine = 1; }
+    if (!reason && !crm_src_owned())
+    {
+        if (crm_src_wanted()) { store_wanted = 1; reason = "source memory wanted"; label = "Memory wanted, saved"; goto done; }
+        reason = "input ownership or bounds changed"; crm_src_quarantine = 1;
+    }
     if (crm_src_quarantine) { clean = 0; label = "Restart required"; }
     else if (reason && crm_src_missed) label = "Cadence stopped, saved";
     else if (reason && crm_src_restart_ok(reason, (int)frames_done)) { reason = 0; label = "restarted"; goto done; }
@@ -821,7 +827,8 @@ static int frame(void)
     ph_mark(5);
     hold(1);
     if (crm_direct && !direct_stop && !crm_src_direct_intact()) direct_stop = "frame overwritten during encode";
-    if (!crm_build_guards() || !crm_src_owned() || !plan(c, &bytes, &chunks))
+    /* held, not owned: a Canon request arriving now ends the take at the next frame, cleanly */
+    if (!crm_build_guards() || !crm_src_held() || !plan(c, &bytes, &chunks))
     { crm_enc_quarantine(c); reason = "record plan or input bounds refused"; label = "Restart required"; goto done; }
     ph_mark(6);
     if (c->output.config_bytes != CRM_CFG_BYTES)
@@ -834,7 +841,7 @@ static int frame(void)
                  ? crm_store_room(&store, bytes) : CRM_STORE_NONE;
     if (got != CRM_STORE_NONE)
     {
-        if (!fill(c, frame_bytes, chunks) || !crm_build_guards() || !crm_src_owned())
+        if (!fill(c, frame_bytes, chunks) || !crm_build_guards() || !crm_src_held())
         { crm_enc_quarantine(c); reason = "record DMA or input bounds refused"; label = "Restart required"; goto done; }
         ph_mark(7);
         snd_copy(frame_bytes);
@@ -1007,7 +1014,9 @@ static void finalize(void)
 {
     crm_frames_written = 0;
     if (!data_file || !w_frames || !__atomic_load_n(&writer_done, __ATOMIC_ACQUIRE)) return;
-    if (!crm_build_guards() || !crm_src_owned()) return;
+    /* held is enough: Canon waiting for the lease (Play pressed during the write) waits until
+     * end_leases, after this */
+    if (!crm_build_guards() || !crm_src_held()) return;
     /* frames whose whole region reached the card (after a write error the last ones may not) */
     const volatile uint32_t *sz = (const volatile uint32_t *)SIZES_CPU, *snd = (const volatile uint32_t *)SND_CPU;
     uint64_t done = 0;

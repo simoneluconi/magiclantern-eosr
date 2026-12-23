@@ -111,6 +111,8 @@ const char *crm_src_grant(void);
 const char *crm_src_capture(void);
 int crm_src_direct_intact(void);
 int crm_src_owned(void);            /* lease held, mapping and guards intact */
+int crm_src_held(void);             /* the same, perhaps with Canon waiting for the lease */
+int crm_src_wanted(void);           /* held, and Canon waits for it */
 int crm_build_guards(void);
 int crm_src_return(void);
 int crm_src_restart_ok(const char *why, int frames_done);
