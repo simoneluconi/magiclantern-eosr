@@ -46,6 +46,11 @@ const uint32_t prop_write_allow[] =
     // len 4, as Canon's firmware update "complete" dialogs request it
     // (0xE07AE806); handled by the CameraConductor (0xE0348A13).
     PROP_REBOOT,
+    // FEATURE_FACE_ONLY_AF only (src/focus.c, src/property.c): values 0 / 1,
+    // len 4, as Canon's "Pause Movie Servo AF" button writes them (setter
+    // 0xE07AA0BC from CUSTOM_InvokeFunc 0xE0BD4D5C); Canon's GUI, GMT and
+    // CameraConductor follow the property (read on camera, 2026-12-23).
+    PROP_TVAF_CONTINUOUS_STATE,
 };
 
 // anything not listed above will allow reads but not writes

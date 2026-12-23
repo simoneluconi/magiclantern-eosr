@@ -434,6 +434,12 @@ void prop_request_change(unsigned property, const void* addr, size_t len)
     if (property == PROP_REBOOT && len == 4 && addr && *(const uint32_t *)addr == 0)
         send = 1;
     #endif
+    #ifdef FEATURE_FACE_ONLY_AF
+    /* - FEATURE_FACE_ONLY_AF: PROP_TVAF_CONTINUOUS_STATE 0 / 1, len 4, as
+     *   Canon's "Pause Movie Servo AF" button pauses / resumes Movie Servo AF */
+    if (property == PROP_TVAF_CONTINUOUS_STATE && len == 4 && addr && *(const uint32_t *)addr <= 1)
+        send = 1;
+    #endif
     if (send && is_prop_allowed(property))
     {
         extern void _prop_request_change(unsigned property, const void* addr, size_t len);

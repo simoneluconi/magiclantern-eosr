@@ -102,6 +102,12 @@
 // on R6, so FEATURE_INTERVALOMETER / FEATURE_BULB_TIMER stay off.
 #define FEATURE_MOTION_DETECT
 
+// Focus > Face-only AF (not native on R6): Movie Servo AF holds focus while
+// Canon's face detection finds nobody, instead of moving to the background.
+// Pauses it as Canon's "Pause Movie Servo AF" button does
+// (PROP_TVAF_CONTINUOUS_STATE, in prop_write_allow[]); FACE_AF_* in consts.h.
+#define FEATURE_FACE_ONLY_AF
+
 // Debug > Screenshot, as on R / RP / M50 / 850D: ML's graphics, plus the
 // LV image where ML has one (FaceYuv, LCD or EVF). Canon's own graphics
 // are in a layer ML does not read, so they are not in the file.

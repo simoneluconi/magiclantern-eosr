@@ -916,6 +916,106 @@ int is_continuous_af()
     return is_movie_mode() ? continuous_af_movie : continuous_af_photo;
 }
 
+#ifdef FEATURE_FACE_ONLY_AF
+/* Face-only AF: with Movie Servo AF on, pause it while Canon's face detection
+ * finds nobody and resume it as soon as a face is back, so the focus holds
+ * where it was instead of moving to the background. It is paused the way
+ * Canon's "Pause Movie Servo AF" button does it (PROP_TVAF_CONTINUOUS_STATE).
+ * Canon's detection state is read from its AF frame GUI context (FACE_AF_* in
+ * consts.h). Polled every 10 ms, no delay either way: the lens must not start
+ * moving before the pause.
+ * Face: holds while no face is seen (a face in profile is still focused).
+ * Eyes: holds while no eyes are seen (needs Canon's eye detection); a person
+ * leaving loses the eyes 110-150 ms before the face, so it reacts sooner,
+ * but a face in profile holds too. */
+static CONFIG_INT("focus.face_only", face_only_af, 0);
+#define FACE_ONLY_FACE 1
+#define FACE_ONLY_EYES 2
+static int face_only_paused;    /* the pause in effect is ours */
+
+static uint32_t face_only_ctx(void)
+{
+    uint32_t ctx = MEM(FACE_AF_CTX_PTR);
+    return (ctx >= 0x1000 && ctx < 0x40000000 && !(ctx & 3)) ? ctx : 0;
+}
+
+static void face_only_set_running(int running)
+{
+    uint32_t v = running ? 1 : 0;
+    prop_request_change(PROP_TVAF_CONTINUOUS_STATE, &v, 4);
+}
+
+static void face_only_af_task(void * unused)
+{
+    TASK_LOOP
+    {
+        msleep(10);
+        uint32_t ctx = face_only_ctx();
+        int active = face_only_af && ctx && is_movie_mode() && is_continuous_af()
+                     && lv_dispsize == 1 && !gui_menu_shown();
+        if (!active)
+        {
+            if (face_only_paused)
+            {
+                face_only_set_running(1);
+                face_only_paused = 0;
+            }
+            continue;
+        }
+
+        int faces = MEM(ctx + FACE_AF_FACE_NUM_OFF);
+        int seen = (face_only_af == FACE_ONLY_EYES)
+                   ? faces > 0 && MEM(ctx + FACE_AF_FRAME_TYPE_OFF) == FACE_AF_FRAME_EYE
+                   : faces > 0;
+        int running = MEM(ctx + FACE_AF_TVAF_STATE_OFF) != 0;
+        if (!seen && running)
+        {
+            /* nobody: pause; also again if Canon resumed it by itself */
+            face_only_set_running(0);
+            face_only_paused = 1;
+            msleep(20);     /* let Canon take the change before checking again */
+        }
+        else if (seen && face_only_paused)
+        {
+            /* back: resume, but only a pause of ours (not one made with
+             * Canon's button, which the user releases on their own) */
+            if (!running)
+                face_only_set_running(1);
+            face_only_paused = 0;
+            msleep(20);
+        }
+    }
+}
+TASK_CREATE("face_only_af", face_only_af_task, 0, 0x1a, 0x1000);
+
+static MENU_UPDATE_FUNC(face_only_af_update)
+{
+    if (!face_only_af)
+        return;
+    if (!is_movie_mode())
+        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Movie mode only.");
+    else if (!is_continuous_af())
+        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Needs Movie Servo AF on and the lens in AF.");
+    else if (face_only_af == FACE_ONLY_EYES)
+        MENU_SET_WARNING(MENU_WARN_INFO, "Canon AF: Face+Tracking, People, Eye detection on.");
+    else
+        MENU_SET_WARNING(MENU_WARN_INFO, "Canon AF: Face+Tracking, Subject to detect: People.");
+}
+
+static struct menu_entry face_only_af_menu[] = {
+    {
+        .name   = "Face-only AF",
+        .priv   = &face_only_af,
+        .max    = 2,
+        .choices = CHOICES("OFF", "Face", "Eyes"),
+        .update = face_only_af_update,
+        .help   = "Movie Servo AF holds focus while nobody is detected,",
+        .help2  = "Face: no face. Eyes: no eyes (sooner; a profile holds too).",
+        .depends_on = DEP_MOVIE_MODE,
+    },
+};
+#endif
+
 #if defined(FEATURE_TRAP_FOCUS) || defined(FEATURE_MAGIC_ZOOM)
 static int trap_focus_autoscaling = 1;
 #endif
@@ -1344,6 +1444,10 @@ focus_init( void* unused )
     #endif
     
     menu_add( "Focus", focus_menu, COUNT(focus_menu) );
+
+    #ifdef FEATURE_FACE_ONLY_AF
+    menu_add( "Focus", face_only_af_menu, COUNT(face_only_af_menu) );
+    #endif
 
     #ifdef FEATURE_AF_PATTERNS
     afp_menu_init();

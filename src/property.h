@@ -651,6 +651,7 @@
 #define PROP_CONTINUOUS_AF              0x80040040 // bool, new models only, photo mode only
 #define PROP_MOVIE_SERVO_AF             0x80000042 // old name: PROP_CONTINUOUS_AF_MODE, bool, new models only
 #define PROP_MOVIE_SERVO_AF_VALID       0x80000043 // old name: PROP_CONTINUOUS_AF_VALID, to MPU only?
+#define PROP_TVAF_CONTINUOUS_STATE      0x80030061 // Movie Servo AF running (1) / paused (0); R6: Canon's "Pause Movie Servo AF" button toggles it
 #define PROP_SHUTTER_AF_DURING_RECORD   0x8000003C // old name: PROP_MOVIE_REC_AF
 
 #define PROP_REGISTRATION_DATA_UPDATE_FUNC 0x80000044 // custom slave cBr?

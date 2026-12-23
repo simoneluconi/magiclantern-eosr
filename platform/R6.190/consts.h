@@ -514,6 +514,22 @@ extern int winsys_bmp_dirty_bit_neg;
 #define PLAY_CUR_FILE_HANDLE    (0x13A338 + 0xDC)
 #define PLAY_CUR_FILE_HANDLE_2  (0x16F4C + 8)
 
+// Canon's AF frame GUI context (GMT "WAKU", 0x2C50 bytes, allocated by
+// 0xE06BF54A; field names from its log compare 0xE01482E6), for
+// FEATURE_FACE_ONLY_AF (src/focus.c): dwFaceNum (number of detected faces,
+// 0/1 on camera with Face+Tracking, People: eyes or a face in profile count,
+// the back of a head does not) and the GMT copy of
+// PROP_TVAF_CONTINUOUS_STATE (1 Movie Servo AF running, 0 paused; written by
+// the GMT property callback 0xE014AB86). Read on camera, 2026-12-23.
+#define FACE_AF_CTX_PTR         0x1ECD8
+#define FACE_AF_FACE_NUM_OFF    0x6FC
+#define FACE_AF_TVAF_STATE_OFF  0x640
+// LvFrameType (SetLvFrameType 0xE0170E06): 5 a face with its eyes (the eye
+// frame is built only then), 4 a face without eyes (profile), 2 no face.
+// Leaving the frame, 5 -> 4 comes 110-150 ms before the face count drops.
+#define FACE_AF_FRAME_TYPE_OFF  0x700
+#define FACE_AF_FRAME_EYE       5
+
 // Canon's player rejects clips longer than 30 min ("Cannot playback
 // movie", no crash): reading a movie's info (mvpGetMovieInfoCBR 0xE04EC1AE
 // -> CheckMovieFileInfo 0xE04EBC90 -> ChkTotalFrame 0xE04EB8A2) allows at
