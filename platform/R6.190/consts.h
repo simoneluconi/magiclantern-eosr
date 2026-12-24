@@ -119,6 +119,14 @@
 // Rows already above it (33000 s) are left as they are.
 #define HEAT_TABLE_SECONDS_MAX  0x7FFF
 
+// Canon's error history (flash, read in RAM at *(0x45B4 + 0x6C)) keeps this word in
+// each new record at +4 (E010AA3A: ldr r0,[0x45B4+0x74]; str r0,[rec+4]). Canon
+// copies a lens word there on lens events (E010ACA2). ML's assert handler writes
+// the assert's file hash and line into it before Canon's handler records the
+// assert (id 101) and restarts, so an assert can be named after the restart even
+// when ML's crash log was not written (src/init.c).
+#define CANON_ERRHIST_WORD      (0x45B4 + 0x74)
+
 // DispOperator_PropertyMasterSetDisplayTurnOffOn 0xE0751460 caches the requested
 // state here (1 = on). Not yet confirmed on the camera.
 #define DISPLAY_IS_ON               (*(int *)0xEF48)

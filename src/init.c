@@ -569,6 +569,19 @@ static int my_assert_handler(char* msg, char* file, int line, int arg4)
 
     uint32_t lr = read_lr();
 
+#ifdef CANON_ERRHIST_WORD
+    // First, before anything that could fail: Canon records this word with the
+    // assert in its error history and restarts the camera, often before ML's
+    // crash log is written. High half: FNV-1a hash of the file name folded to
+    // 16 bits, low half: the line (match the hash against the ROM's *.c names).
+    {
+        uint32_t h = 2166136261u;
+        for (const char *p = file; p && *p; p++)
+            h = (h ^ (uint8_t) *p) * 16777619u;
+        *(volatile uint32_t *) CANON_ERRHIST_WORD = (((h ^ (h >> 16)) & 0xFFFF) << 16) | (line & 0xFFFF);
+    }
+#endif
+
 #ifdef CONFIG_DIGIC_678X
     // compiler warning on unused len
     snprintf(assert_msg, sizeof(assert_msg),
