@@ -38,6 +38,8 @@
 /* src/mem.c: Canon's DMA-capable allocator (uncacheable), what Canon's own logger uses */
 extern void * __priv_alloc_dma_memory(size_t size);
 extern void   __priv_free_dma_memory(void * ptr);
+/* Canon: largest free piece of the AllocateMemory pool (0 = ok) */
+extern int GetSizeOfMaxRegion(int * largest);
 
 /* the opengate module: recorded size while the open gate is live; 0 when not loaded */
 extern WEAK_FUNC(ret_0) int opengate_frame_size(int * w, int * h);
@@ -132,6 +134,12 @@ static int gl_alloc(void)
     for (int s = 0; s < 2; s++)
     {
         if (gl_sets[s].mem) continue;
+        /* Canon's allocator does not return NULL when no free piece is big enough: on the
+         * R6 the camera rebooted (2026-12-24, largest piece 32 KB; patch_mmu.c saw the same
+         * hang). Ask only for what fits, with the margin patch_mmu.c uses; its own 64 bytes
+         * and alignment come on top. */
+        int largest = 0;
+        if (GetSizeOfMaxRegion(&largest) != 0 || largest < size + 64 + 4096) return 0;
         uint8_t * p = __priv_alloc_dma_memory(size);
         if (!p) return 0;
         gl_sets[s].mem = p;
