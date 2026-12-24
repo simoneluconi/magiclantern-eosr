@@ -847,7 +847,7 @@ static int probe_fast(uint32_t p, uint32_t need, uint32_t need_obs)
 static uint32_t known_period, known_w0, known_w1;
 int crm_probe_rate(void)
 {
-    uint32_t w0 = crm_rd(CRM_RATE_WORDS), w1 = crm_rd(CRM_RATE_COLUMN), k = known_period;
+    uint32_t w0 = crm_rd8(CRM_LV_UNI), w1 = crm_rd(CRM_RATE_COLUMN), k = known_period;
     ring_locked = 0;    /* a new take: the ring as it is now (open gate may have changed it) */
     if (k && w0 == known_w0 && w1 == known_w1
         && (k < 30000u ? probe_fast(k, QUICK50, 6u) : probe_period(k, k == 40000u ? 25u : 24u, 16u, 2500u))) return 1;
@@ -870,8 +870,26 @@ int crm_probe_rate(void)
     return 1;
 }
 
-/* 50p with Canon's Standby: Low res. ON: Canon reads a frame every 40 ms (divider 2) */
-int crm_low_res_50p(void)
+/* Canon's LV divider "Uni" (a byte): LV and the RAW ring run at fps / Uni. Standby: Low res.
+ * sets it to 2 at 50p / 59.94p (4 at 100p / 119.88p) until Canon's own REC starts, which a RAW
+ * take never does; a shutter slower than one frame raises it too. The rate probe would only
+ * fail after seconds, or pass at 25p with every 2nd frame: refused before it, with the reason. */
+const char *crm_lv_slowed(const char **last)
 {
-    return crm_rd(CRM_RATE_COLUMN) == 1u && crm_rd(CRM_RATE_WORDS) == 2u;
+    uint32_t uni = crm_rd8(CRM_LV_UNI), col = crm_rd(CRM_RATE_COLUMN), low_res = crm_rd8(CRM_LOW_RES_SETTING);
+    if (uni == 1u) return 0;
+    crm_note("LV divider %d, Standby: Low res. %d, rate column %d", (int)uni, (int)low_res, (int)col);
+    /* rate columns 0 59.94p, 1 50p, 10 119.88p, 11 100p: the ones Low res. slows */
+    if (low_res && (col <= 1u || col == 10u || col == 11u))
+    {
+        *last = "Low res. ON";
+        return "RAW: Standby: Low res. is ON\nSet it OFF for 50p/59.94p RAW";
+    }
+    if (!uni)
+    {
+        *last = "Live view not ready";
+        return "RAW: live view not ready\nTry again";
+    }
+    *last = "Too dark";
+    return "RAW: too dark, live view slowed\n(shutter slower than 1/fps)\nFaster shutter or more light";
 }

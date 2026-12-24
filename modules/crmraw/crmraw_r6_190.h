@@ -138,7 +138,9 @@ static const uint32_t crm_rom_words_is[][2] = {
 #define CRM_OG_RAW_BYTES    0x1E70000u
 #define CRM_OG_RAW_HEIGHT   3660u
 #define CRM_RATE_WORDS      0x11E28u        /* frame divider */
+#define CRM_LV_UNI          CRM_RATE_WORDS  /* byte: Canon's LV frame divider "Uni", 1 normal */
 #define CRM_RATE_COLUMN     (CRM_RATE_WORDS + 0xA4u)    /* 0 59.94p, 1 50p, 3 25p, 4 23.98p */
+#define CRM_LOW_RES_SETTING 0x132A60u       /* byte: Standby: Low res. (DTS copy of prop 0x800000D8) */
 
 /* GUI: Canon's dialog mode (0 = shooting screen, no Canon menu open), as CURRENT_GUI_MODE */
 #define CRM_GUI_MODE        0x8D70u

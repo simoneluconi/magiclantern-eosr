@@ -167,13 +167,15 @@ static const char *const size_help[CRM_SIZES] = {
     "3840x2160: 1.43x crop, UHD 16:9.",
 };
 static uint32_t size_index(void) { return (uint32_t)crm_size < CRM_SIZES ? (uint32_t)crm_size : CRM_SIZE_DEFAULT; }
-/* why the chosen size can't record now, or 0 */
-static const char *size_refusal(void)
+/* why the chosen size can't record now, or 0; *last (if given) the menu's short form */
+static const char *size_refusal(const char **last)
 {
     uint32_t i = size_index();
-    if (i == CRM_SIZE_OPEN_GATE && !open_gate_on()) return "5.5K 3:2 needs Movie > Open gate 4K on";
-    if (crm_sizes[i].height >= CRM_RAW_HEIGHT && fast_rate()) return "5.5K 3:2 and 17:9 record at 23.98p or 25p";
-    return 0;
+    const char *why = 0, *short_why = 0;
+    if (i == CRM_SIZE_OPEN_GATE && !open_gate_on()) { why = "5.5K 3:2 needs Movie > Open gate 4K on"; short_why = "Open gate 4K off"; }
+    else if (crm_sizes[i].height >= CRM_RAW_HEIGHT && fast_rate()) { why = "5.5K 3:2 and 17:9 record at 23.98p or 25p"; short_why = "Format needs 23.98/25p"; }
+    if (last) *last = short_why;
+    return why;
 }
 static int movie_standby(void) { return lv_movie_select == 2 && shooting_type == 3; }
 /* REC is RAW's: RAW ON in movie standby, and neither open gate nor 24.00p in effect. With one of
@@ -181,16 +183,29 @@ static int movie_standby(void) { return lv_movie_select == 2 && shooting_type ==
  * for RAW"); before, the press only showed a notice and nothing recorded */
 static int raw_owns_rec(void) { return crm_on && movie_standby() && !other_modules_on(); }
 
+/* A refusal before the take task, as the task's own: the notice, Last take in the menu and the
+ * debug log. Called from the key handler: NotifyBox and crm_note only copy text (no file, no
+ * allocation; NotifyBox's lock is held just for the copy). */
+#define START_NOTICE_MS 4000
+static int start_refused(const char *last, const char *msg, const char *why)
+{
+    snprintf(crm_last, sizeof(crm_last), "%s", last);
+    crm_last_take = 0;      /* no frame count from an earlier take next to it */
+    NotifyBox(START_NOTICE_MS, "%s%s", msg, why ? why : "");
+    crm_note("refused: %s%s", msg, why ? why : "");
+    return 0;
+}
+
 /* 1 if the take task was started */
 static int start_take(void)
 {
-    if (gui_menu_shown()) { crm_notice(2000, "Close the menu to record RAW"); return 0; }
-    if (crm_rd(CRM_GUI_MODE) != 0) { crm_notice(2000, "Close Canon's menu to record RAW"); return 0; }
-    if (q_ms && crm_ms() - q_ms < Q_GUARD_MS) { crm_notice(2000, "RAW not started (Q pressed)"); return 0; }
-    if (other_modules_on()) { crm_notice(3000, "RAW: turn off 24.00p first"); return 0; }
-    if (!crm_tasks_ended()) { crm_notice(3000, "RAW: the last take is still ending"); return 0; }
-    const char *why = size_refusal();
-    if (why) { crm_notice(3000, "RAW: %s", why); return 0; }
+    const char *why, *last = 0;
+    if (gui_menu_shown()) return start_refused("Menu open", "Close the menu to record RAW", 0);
+    if (crm_rd(CRM_GUI_MODE) != 0) return start_refused("Canon menu open", "Close Canon's menu to record RAW", 0);
+    if (q_ms && crm_ms() - q_ms < Q_GUARD_MS) return start_refused("Q pressed", "RAW not started (Q pressed)", 0);
+    if (other_modules_on()) return start_refused("24.00p ON", "RAW: turn off 24.00p first", 0);
+    if (!crm_tasks_ended()) return start_refused("Last take still ending", "RAW: the last take is still ending", 0);
+    if ((why = size_refusal(&last))) return start_refused(last, "RAW: ", why);
     crm_take_geom = crm_sizes[size_index()];
     crm_geom = &crm_take_geom;
     crm_sound_on = crm_sound_cfg;
@@ -204,8 +219,7 @@ static int start_take(void)
     if (crm_task_start(CRM_TASK_TAKE, "crmraw", prio, crm_take_task) & 1u)
     {
         __atomic_store_n(&crm_busy, 0, __ATOMIC_RELEASE);
-        crm_notice(3000, "RAW: task failed");
-        return 0;
+        return start_refused("Task failed", "RAW: task failed", 0);
     }
     return 1;
 }
@@ -324,6 +338,8 @@ static unsigned int crm_clock(unsigned int unused)
         else
             status_show("RAW %d:%02d", (int)(s / 60u), (int)(s % 60u));
     }
+    /* the setup (checks, rate probe, leases) before the first frame */
+    else if (crm_setup) status_show("RAW: starting...");
     return 0;
 }
 
@@ -331,7 +347,7 @@ static unsigned int crm_clock(unsigned int unused)
 static MENU_UPDATE_FUNC(crm_update)
 {
     if (crm_busy) MENU_SET_RINFO("%s", crm_recording ? "REC" : "busy");
-    const char *why = size_refusal();
+    const char *why = size_refusal(0);
     if (other_modules_on())
         MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "24.00p is ON: turn it off for RAW.");
     else if (crm_on && why)
@@ -342,7 +358,7 @@ static MENU_UPDATE_FUNC(crm_update)
 
 static MENU_UPDATE_FUNC(crm_size_update)
 {
-    const char *why = size_refusal();
+    const char *why = size_refusal(0);
     MENU_SET_HELP("%s", size_help[size_index()]);
     if (crm_busy) MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Applies to the next take.");
     else if (why) MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "%s.", why);

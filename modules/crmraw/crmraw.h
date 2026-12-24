@@ -21,6 +21,7 @@
 #define CRM_WAIT_MS         15000u      /* longest wait for one of Canon's callbacks */
 
 static inline uint32_t crm_rd(uint32_t a) { return *(volatile uint32_t *)(uintptr_t)a; }
+static inline uint32_t crm_rd8(uint32_t a) { return *(volatile uint8_t *)(uintptr_t)a; }
 /* uncached read of RAM a (Canon's state that other cores and DMA update) */
 static inline uint32_t crm_rd_unc(uint32_t a) { return crm_rd(a + CRM_UNCACHED); }
 static inline uint32_t crm_byte_unc(uint32_t a) { return (crm_rd_unc(a & ~3u) >> (8u * (a & 3u))) & 255u; }
@@ -123,7 +124,9 @@ void crm_pause(void);               /* short poll pause: 1 ms (finer at 50p / 59
  * its wait timed out, a job that ended before its wait began): taken before the next wait, so
  * that wait really sleeps (crm_source.c nap, crm_encoder.c 50p jobs) */
 void crm_sem_drain(struct semaphore *s);
-int crm_low_res_50p(void);          /* Canon's Standby: Low res. at 50p halves the frame rate */
+/* Canon's LV divider above 1 (Standby: Low res., or too dark): the refusal text, *last the
+ * menu's short form; 0 when LV runs at the full rate */
+const char *crm_lv_slowed(const char **last);
 const char *crm_src_environment(uint32_t win[12], uint32_t sizes[5]);
 int crm_cpu_bus(uint32_t cpu, uint32_t n, const uint32_t win[12], struct crm_seg_bus *out);
 void crm_src_take_start(void);

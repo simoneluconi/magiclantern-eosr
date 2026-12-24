@@ -1129,6 +1129,7 @@ static void take_reset(void)
 static void refuse(const char *last, const char *msg)
 {
     snprintf(crm_last, sizeof(crm_last), "%s", last);
+    crm_last_take = 0;      /* no frame count from an earlier take next to it */
     crm_notice(5000, "%s", msg);
     crm_note("refused: %s", msg);
 }
@@ -1150,6 +1151,7 @@ void crm_take_task(void *unused)
                  heap_free, heap_largest, (int)sys.free, (int)sys.free_block_max, task_count());
     }
     char boot = 0;
+    const char *slow_last = 0, *slow;
     target = crm_find_target(&boot);
     if (!target) refuse("No card", "RAW needs a card without AUTOEXEC.BIN\nin the other slot");
     else if (power_w && (power_w != crm_geom->width || power_h != crm_geom->height)) refuse("Restart for new size", "Restart the camera\nto record at this frame size");
@@ -1158,7 +1160,7 @@ void crm_take_task(void *unused)
      * fall short (R6 2026-12-15: 2.13 MB free): say so before the take starts */
     else if (heap_free < (int)(CRM_HEAP_RESERVE + 131072u))
         refuse("Memory low, restart", "RAW: not enough free memory.\nRestart the camera (open gate\nkeeps memory until power-off)");
-    else if (crm_low_res_50p()) refuse("Low res. ON", "50p: set Standby: Low res. OFF,\nshutter 1/50 or faster");
+    else if ((slow = crm_lv_slowed(&slow_last))) refuse(slow_last, slow);
     /* 59.94p leaves no room for Canon's Movie Servo AF (AF and face tasks about a fifth of the
      * CPU): takes stopped after 2-3 s with it, ran until the buffer was full without (R6 2026-12-09) */
     else if (crm_rd(CRM_RATE_COLUMN) == 0u && continuous_af_movie) refuse("Servo AF ON", "59.94p: set Movie Servo AF\nto Disable");
@@ -1168,8 +1170,11 @@ void crm_take_task(void *unused)
         refuse("Build error", "RAW refused: callbacks\nare not Thumb code");
     else if (!crm_probe_rate())
     {
-        if (shooting_type == 4) refuse("Canon recording on", "RAW refused: Canon started its own recording");
-        else if (crm_rd(CRM_RATE_WORDS) == 2u) refuse("Low res. ON/slow Tv", "Set Standby: Low res. OFF\nand a faster shutter");
+        /* REC pressed again during the probe ends it: a cancel, not a rate problem */
+        if (__atomic_load_n(&crm_stop_request, __ATOMIC_ACQUIRE)) refuse("RAW cancelled", "RAW cancelled");
+        else if (shooting_type == 4) refuse("Canon recording on", "RAW refused: Canon started its own recording");
+        /* the light changed during the probe */
+        else if ((slow = crm_lv_slowed(&slow_last))) refuse(slow_last, slow);
         else refuse("Frame rate", "RAW: use 23.98p, 25p, 50p or 59.94p");
     }
     else if (__atomic_load_n(&crm_stop_request, __ATOMIC_ACQUIRE)) refuse("RAW cancelled", "RAW cancelled");

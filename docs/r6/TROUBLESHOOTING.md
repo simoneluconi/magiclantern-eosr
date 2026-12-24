@@ -56,6 +56,9 @@ With the time limit above 29:59 this should not happen. Note the movie mode and 
 
 - **"RAW refused"** with a reason: the module says what to change (for example *59.94p: set Movie Servo AF to Disable*, or a frame rate it does not record). **Last take** in the RAW video submenu repeats it.
 - **"RAW: 5.5K 3:2 needs Movie > Open gate 4K on"**, or **"5.5K 3:2 and 17:9 record at 23.98p or 25p"**: turn open gate on, or pick a smaller **Format** / another frame rate.
+- **"RAW: Standby: Low res. is ON"**: at 50p and 59.94p Canon's *Standby: Low res.* halves the live view rate. Set it OFF to record RAW.
+- **"RAW: too dark, live view slowed"**: the shutter is slower than one frame, so the live view runs slower. Set a faster shutter, or add light.
+- **"RAW: starting..."** shows while the take gets ready. Press REC again to cancel it (**"RAW cancelled"**).
 - **"Restart for new size"**: a new **Format** takes effect after the camera is turned off and on.
 - **"Buffer full, saved"**: the card is slower than the take. At 50p and 59.94p this is expected after about 30 s on a V60 card; at 23.98p and 25p use a faster card, or a smaller format. The 5.5K formats need about 150 MB/s.
 - **"Restart required"**: a Canon resource did not come back after an error. Turn the camera off and on before the next take. The take itself is saved.
