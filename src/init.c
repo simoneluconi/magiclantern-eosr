@@ -580,6 +580,23 @@ static int my_assert_handler(char* msg, char* file, int line, int arg4)
             h = (h ^ (uint8_t) *p) * 16777619u;
         *(volatile uint32_t *) CANON_ERRHIST_WORD = (((h ^ (h >> 16)) & 0xFFFF) << 16) | (line & 0xFFFF);
     }
+#ifdef CANON_MAPCPUBUF_ASSERT_LR
+    // A card DMA of 0 bytes (or bad arguments): which code asked for it matters more
+    // than the line. Canon's assert jumps here with lr in MapCpuBuffer; our own
+    // pushed lr is followed on the stack by MapCpuBuffer's {r4-r8, lr}.
+    if (lr == CANON_MAPCPUBUF_ASSERT_LR)
+    {
+        uint32_t *sp = (uint32_t *) read_sp();
+        for (int i = 0; i < 64; i++)
+        {
+            if (sp[i] == CANON_MAPCPUBUF_ASSERT_LR)
+            {
+                *(volatile uint32_t *) CANON_ERRHIST_WORD = 0x80000000 | ((sp[i + 6] - 0xE0000000) & 0x1FFFFFFF);
+                break;
+            }
+        }
+    }
+#endif
 #endif
 
 #ifdef CONFIG_DIGIC_678X

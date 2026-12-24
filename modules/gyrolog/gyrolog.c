@@ -81,6 +81,8 @@ static FILE * gl_file;
 static char * gl_text;
 static int gl_text_size;                        /* GL_TEXT, or less if memory is fragmented */
 static int gl_text_len;
+static int gl_chunk;                            /* write size: a power of 2, >= 512 */
+static uint32_t gl_file_bytes;                  /* written to gl_file since it was (re)opened */
 static int gl_nomem_take;                       /* this take had no memory: not tried again */
 static uint64_t gl_t0;                          /* REC start */
 static int gl_t_end;                            /* us: no samples after this (REC stop + a frame) */
@@ -226,13 +228,39 @@ static int gl_wait_done(void)
  * output: Gyroflow Protobuf, JSON lines (docs.gyroflow.xyz, "Gyroflow Protobuf")
  * ------------------------------------------------------------------------ */
 
+/* While Canon records, the log is written in whole chunks (a power of 2, 64 KiB with the
+ * full buffer): file offsets stay chunk aligned, no partial sectors, and every 16 MiB the
+ * file is closed and opened again for append. Camera 12-24: long 4K 25p IPB takes with
+ * the log ON sometimes ended at 3:21 in Canon's assert SystemIF::MapCpuBuffer.c:205
+ * (a card DMA of 0 bytes), with the log at ~32.6 MB written in ~65.6 KB odd pieces. */
+#define GL_REOPEN_BYTES (16u * 1024 * 1024)
+
+/* whole chunks only, unless all = 1 (end of the take) */
+static void gl_flush_part(int all)
+{
+    int n = all ? gl_text_len : (gl_text_len & ~(gl_chunk - 1));
+    if (n && gl_file)
+    {
+        if (FIO_WriteFile(gl_file, gl_text, n) != n) gl_write_err++;
+        gl_file_bytes += n;
+        if (!all && gl_file_bytes >= GL_REOPEN_BYTES)
+        {
+            FIO_CloseFile(gl_file);
+            gl_file = FIO_CreateFileOrAppend(gl_path);
+            if (!gl_file) gl_write_err++;
+            gl_file_bytes = 0;
+        }
+    }
+    /* the tail (under one chunk, usually a few hundred bytes) to the front; forward copy,
+     * the destination is before the source */
+    for (int i = n; i < gl_text_len; i++)
+        gl_text[i - n] = gl_text[i];
+    gl_text_len -= n;
+}
+
 static void gl_flush(void)
 {
-    if (gl_text_len && gl_file)
-    {
-        if (FIO_WriteFile(gl_file, gl_text, gl_text_len) != gl_text_len) gl_write_err++;
-    }
-    gl_text_len = 0;
+    gl_flush_part(1);
 }
 
 static void gl_put(const char * fmt, ...)
@@ -241,7 +269,7 @@ static void gl_put(const char * fmt, ...)
     va_start(ap, fmt);
     gl_text_len += vsnprintf(gl_text + gl_text_len, gl_text_size - gl_text_len, fmt, ap);
     va_end(ap);
-    if (gl_text_len > gl_text_size * 2 / 3) gl_flush();
+    if (gl_text_len > gl_text_size * 2 / 3) gl_flush_part(0);
 }
 
 /* a value in thousandths as a JSON number (ML's snprintf has no %f) */
@@ -504,6 +532,9 @@ static void gl_start(void)
         goto fail;
     }
     if (gl_text_size < GL_TEXT) gl_log("text buffer %d bytes (memory fragmented)", gl_text_size);
+    /* the largest power of 2 that the flush threshold (2/3 of the buffer) reaches */
+    for (gl_chunk = 512; gl_chunk * 2 <= gl_text_size * 2 / 3; gl_chunk *= 2) { }
+    gl_file_bytes = 0;
     /* the clip's name: at the REC start Canon's file number is already the new clip's
      * (camera 2026-12-13: 9141 at the start, clip 6L0A9141) */
     int n = get_shooting_card()->file_number;

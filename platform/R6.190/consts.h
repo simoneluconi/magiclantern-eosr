@@ -126,6 +126,11 @@
 // assert (id 101) and restarts, so an assert can be named after the restart even
 // when ML's crash log was not written (src/init.c).
 #define CANON_ERRHIST_WORD      (0x45B4 + 0x74)
+// SystemIF::MapCpuBuffer.c's assert returns here (map function E07B9226, line 205 =
+// size 0 or bad mode / flags). For it, the word gets the map function's caller
+// instead: 0x80000000 | (caller - 0xE0000000), found above MapCpuBuffer's
+// {r4-r8, lr} on the stack (12-24: long 25p IPB takes with gyro data).
+#define CANON_MAPCPUBUF_ASSERT_LR 0xE07B92A7
 
 // DispOperator_PropertyMasterSetDisplayTurnOffOn 0xE0751460 caches the requested
 // state here (1 = on). Not yet confirmed on the camera.
