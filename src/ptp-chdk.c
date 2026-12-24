@@ -98,6 +98,35 @@ uint32_t ptp_get_cache(uint32_t segment, uint32_t index, uint32_t word, uint32_t
  * host is never left waiting for the rest. Error paths that send nothing
  * just answer. */
 
+/* Buffer for camera -> host parts: BUF_SIZE (or less, if want is
+ * smaller), else the largest power of two that can be had, down to
+ * PTP_PART_MIN. The DMA pool can be fragmented while it still has plenty
+ * free (R6: Canon's AllocateMemory, largest region 2 MB -> 34 KB after
+ * a few hundred LCD <-> EVF switches, 3.2 MB free); smaller parts only
+ * cost speed. Parts stay multiples of the USB packet size (512), the
+ * last one apart. */
+#define PTP_PART_MIN (4 * 1024)
+
+static void *ptp_part_alloc(uint32_t want, uint32_t *got)
+{
+    uint32_t n = (want < BUF_SIZE) ? want : BUF_SIZE;
+    while (1)
+    {
+        void *buf = fio_malloc(n);
+        if (buf)
+        {
+            *got = n;
+            return buf;
+        }
+        if (n <= PTP_PART_MIN)
+            return NULL;
+        uint32_t p = PTP_PART_MIN;
+        while (p * 2 < n)
+            p *= 2;
+        n = p;
+    }
+}
+
 /* Receive and discard size bytes of host data (size from get_data_size,
  * or what is left of it). */
 static void ptp_chdk_drop_data(struct ptp_context *context, int size)
@@ -251,8 +280,8 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
                 /* through one buffer of at most BUF_SIZE, sent part by
                  * part: no allocation of the whole length, which could
                  * reach shoot_malloc (ERR70 in PC connection mode, R6) */
-                uint32_t chunk = (length < BUF_SIZE) ? length : BUF_SIZE;
-                buf = fio_malloc(chunk);
+                uint32_t chunk = 0;
+                buf = ptp_part_alloc(length, &chunk);
 
                 if ( !buf )
                 {
@@ -415,6 +444,14 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
                     break;
                 }
 
+                /* call with the DMA block already given back: what the
+                 * function allocates (Canon's handlers, __mem_malloc) is
+                 * not placed after a block freed right after it */
+                uint32_t a[7];
+                memcpy(a, args, size);
+                fio_free(args);
+                args = a;
+
                 #if defined(PTP_7D_MASTER_ACCESS)
                 switch((size/4) - 1)
                 {
@@ -457,7 +494,6 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
                     break;
                 }
                 #endif
-                fio_free(args);
 
                 if ( msg.id == PTP_RC_OK )
                 {
@@ -710,7 +746,8 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
                     break;
                 }
 
-                buf = (uint8_t *) fio_malloc(BUF_SIZE);
+                uint32_t part = 0;
+                buf = (uint8_t *) ptp_part_alloc(s ? s : 4, &part);
                 if ( buf == NULL )
                 {
                     FIO_CloseFile(f);
@@ -725,7 +762,7 @@ PTP_HANDLER( PTP_OC_CHDK, 0 )
                 left = s;
                 while ( left > 0 )
                 {
-                    int n = (left < BUF_SIZE) ? left : BUF_SIZE;
+                    int n = (left < (int) part) ? left : (int) part;
                     int r = read_ok ? FIO_ReadFile(f, buf, n) : 0;
                     if ( r <= 0 || r > n )
                     {

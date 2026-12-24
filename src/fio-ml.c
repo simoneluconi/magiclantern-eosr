@@ -743,9 +743,21 @@ int FIO_CopyFile(const char * src, const char * dst)
     FILE* g = FIO_CreateFile(dst);
     if (!g) { FIO_CloseFile(f); return -1; }
 
-    const int bufsize = MIN(FIO_GetFileSize_direct(src), 128*1024);
+    int bufsize = MIN(FIO_GetFileSize_direct(src), 128*1024);
     void* buf = fio_malloc(bufsize);
-    if (!buf) return -1;
+    /* the DMA pool may be fragmented (R6: many LCD <-> EVF switches) */
+    while (!buf && bufsize > 4096)
+    {
+        bufsize /= 2;
+        buf = fio_malloc(bufsize);
+    }
+    if (!buf)
+    {
+        FIO_CloseFile(f);
+        FIO_CloseFile(g);
+        FIO_RemoveFile(dst);
+        return -1;
+    }
 
     int err = 0;
     int r = 0;

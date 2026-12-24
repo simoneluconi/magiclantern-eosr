@@ -261,7 +261,15 @@ int take_screenshot( char* filename, uint32_t mode )
 
     /* output buffer: one strip of rows (DMA memory, for the card) */
     const uint32_t row_bytes = bmp_row_bytes(SHOT_W);
-    strip = fio_malloc(SHOT_STRIP_ROWS * row_bytes);
+    /* fewer rows if the DMA pool is fragmented (R6: 16 rows need 34 KB
+     * in one piece, more than is left after many LCD <-> EVF switches) */
+    int strip_rows = SHOT_STRIP_ROWS;
+    strip = fio_malloc(strip_rows * row_bytes);
+    while (!strip && strip_rows > 1)
+    {
+        strip_rows /= 2;
+        strip = fio_malloc(strip_rows * row_bytes);
+    }
     if (!strip)
         goto end;
 
@@ -292,9 +300,9 @@ int take_screenshot( char* filename, uint32_t mode )
     if (FIO_WriteFile(f, strip, 54) != 54)
         goto end;
 
-    for (int y0 = 0; y0 < SHOT_H; y0 += SHOT_STRIP_ROWS)
+    for (int y0 = 0; y0 < SHOT_H; y0 += strip_rows)
     {
-        int rows = MIN(SHOT_STRIP_ROWS, SHOT_H - y0);
+        int rows = MIN(strip_rows, SHOT_H - y0);
         for (int r = 0; r < rows; r++)
         {
             uint8_t * out = strip + r * row_bytes;
