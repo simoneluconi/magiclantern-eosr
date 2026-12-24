@@ -252,7 +252,7 @@ static void gl_reserve(int n)
         || FIO_WriteFile(gl_file, gl_text, gl_chunk) != gl_chunk)
     {
         gl_rsv_on = 0;
-        gl_log("reserve to %u failed: going on without it", end);
+        gl_log("reserve to %d failed: going on without it", (int) end);
     }
     else gl_reserved = end;
     if (FIO_SeekSkipFile(gl_file, gl_data, SEEK_SET) < 0) gl_write_err++;
@@ -640,9 +640,9 @@ static void gl_stop(void)
         if (FIO_RenameFile(gl_path, dst) == 0) where = dst;
     }
     gl_log("stop: %s, %d frames, %d samples (%d s), %d focal changes%s, gap max %d us, write errors %d, "
-           "data %u, reserved %u, reserve max %d ms, cut %d",
+           "data %d, reserved %d, reserve max %d ms, cut %d",
            where, gl_frame, gl_rows, gl_rows / GL_RATE, gl_n_focal, gl_focal_lost ? " (some dropped)" : "",
-           gl_gap_max, gl_write_err, gl_data, gl_reserved, gl_rsv_ms_max, chop);
+           gl_gap_max, gl_write_err, (int) gl_data, (int) gl_reserved, gl_rsv_ms_max, chop);
 }
 
 static void gl_task(void * unused)
