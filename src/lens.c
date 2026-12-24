@@ -1437,8 +1437,9 @@ PROP_HANDLER( PROP_LENS_STATIC_DATA )
 
     lens_info.IS               = _static->lens_is_funct_exists;
 
-     //not sure?
-    lens_info.lens_version      = 0;
+    lens_info.lens_version = (_static->lens_firm_ver[0] << 16) |
+                             (_static->lens_firm_ver[1] << 8)  |
+                              _static->lens_firm_ver[2];
     lens_info.lens_capabilities = _static->type; //Wrong, let's display type.
 
     uint32_t lens_serial_lo =
@@ -1565,8 +1566,13 @@ static void lensinfo_set_shutter(int raw)
     update_stuff();
 }
 
+/* before limiting it to what the lens can do */
+static int aperture_unlimited = 0;
+
 static void lensinfo_set_aperture(int raw)
 {
+    aperture_unlimited = raw;
+
     if (raw)
     {
         if (lens_info.raw_aperture_min && lens_info.raw_aperture_max)
@@ -2126,11 +2132,23 @@ PROP_HANDLER( PROP_LENS_DYNAMIC_DATA )
     //af_mode = (_dynamic->st2 & 0x80) ? AF_MODE_MANUAL_FOCUS : AF_MODE_ONE_SHOT; // true -> MF, false -> AF
 
 #ifdef CONFIG_EXPO_CODE768
-    // AVO / AVMAX are Code768 here (0xDF00: no value): ML's raw codes fit in lens_info
+    // AVO / AVMAX are Code768 here (0xDF00: no value): ML's raw codes fit in lens_info.
+    // No value: keep the limits we have.
+    int av_min = lens_info.raw_aperture_min, av_max = lens_info.raw_aperture_max;
     if (_dynamic->AVO != (int16_t)0xDF00 && _dynamic->AVMAX != (int16_t)0xDF00 && _dynamic->AVMAX >= _dynamic->AVO)
     {
-        lens_info.raw_aperture_min = COERCE(CODE768_TO_RAW_AV(_dynamic->AVO), 8, 255);
-        lens_info.raw_aperture_max = COERCE(CODE768_TO_RAW_AV(_dynamic->AVMAX), 8, 255);
+        av_min = COERCE(CODE768_TO_RAW_AV(_dynamic->AVO), 8, 255);
+        av_max = COERCE(CODE768_TO_RAW_AV(_dynamic->AVMAX), 8, 255);
+    }
+    // PROP_APERTURE is Canon's setting, which may come from another lens:
+    // limit it again when the limits change (lens change, zoom), starting
+    // from the setting, not from the last limited value.
+    if (av_min != lens_info.raw_aperture_min || av_max != lens_info.raw_aperture_max)
+    {
+        lens_info.raw_aperture_min = av_min;
+        lens_info.raw_aperture_max = av_max;
+        if (aperture_unlimited)
+            lensinfo_set_aperture(aperture_unlimited);
     }
 #endif
     /*
