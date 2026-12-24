@@ -260,7 +260,8 @@ static int f24_apply(void)
             np + 1, r, mem0, mem1, mem1 - mem0);
     if (r)
     {
-        f24_why = "Not enough memory for the patches";
+        /* -6: Canon's pool is fragmented (many LCD <-> EVF switches), a restart gives it back */
+        f24_why = r == -6 ? "Low memory: restart the camera" : "Not enough memory for the patches";
         return 0;
     }
     int e = apply_patches(p, np);               /* copies the arrays; all or nothing */

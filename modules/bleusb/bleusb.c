@@ -80,7 +80,8 @@ static void bu_apply(void)
     int r = mmu_reserve_pages_for_patches(&p, 1);
     if (r)
     {
-        bu_why = "Not enough memory for the patch";
+        /* -6: Canon's pool is fragmented (many LCD <-> EVF switches), a restart gives it back */
+        bu_why = r == -6 ? "Low memory: restart the camera" : "Not enough memory for the patch";
         bu_log("mmu_reserve_pages_for_patches = %d", r);
         return;
     }

@@ -251,7 +251,8 @@ static int ai_apply(void)
     if (r)
     {
         ai_log("mmu_reserve_pages_for_patches = %d", r);
-        ai_why = "Not enough memory for the patches";
+        /* -6: Canon's pool is fragmented (many LCD <-> EVF switches), a restart gives it back */
+        ai_why = r == -6 ? "Low memory: restart the camera" : "Not enough memory for the patches";
         return 0;
     }
     int e = apply_patches(p, COUNT(p));         /* copies the buffers; all or nothing */

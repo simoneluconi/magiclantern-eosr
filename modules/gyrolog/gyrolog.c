@@ -46,6 +46,8 @@ extern WEAK_FUNC(ret_0) int opengate_frame_size(int * w, int * h);
 #define GL_DIV      (GL_BASE_RATE / GL_RATE)
 #define GL_N        2048                        /* samples per block: about 2 s */
 #define GL_TEXT     (96 * 1024)                 /* text buffer, written out at 2/3 */
+#define GL_TEXT_MIN (8 * 1024)                  /* smallest one taken if memory is fragmented */
+#define GL_ALLOC_RETRY_MS 5000                  /* ON without buffers: try again this often */
 #define GL_FOCALS   512                         /* focal length changes kept per take */
 
 #define WR16(o, v)  (*(volatile uint16_t *)(GL_BASE + (o)) = (v))
@@ -75,7 +77,9 @@ static int gl_cur;                              /* the set the IS side fills now
 static int gl_active;                           /* a take is being logged */
 static FILE * gl_file;
 static char * gl_text;
+static int gl_text_size;                        /* GL_TEXT, or less if memory is fragmented */
 static int gl_text_len;
+static int gl_nomem_take;                       /* this take had no memory: not tried again */
 static uint64_t gl_t0;                          /* REC start */
 static int gl_t_end;                            /* us: no samples after this (REC stop + a frame) */
 static char gl_dir[32];                         /* DCIM folder at the REC start */
@@ -117,11 +121,17 @@ static void gl_log(const char * fmt, ...)
  * IS controller
  * ------------------------------------------------------------------------ */
 
+/* The two sample sets (80 KB each, DMA) are taken while the feature is ON and kept from one
+ * take to the next: after many LCD <-> EVF switches Canon's AllocateMemory pool has plenty
+ * free but no piece that big (R6, 2026-12-24: largest 33 KB), and a take asking for them then
+ * had no log. Taken at boot or when turned ON, given back when turned OFF. Sets already there
+ * are kept. */
 static int gl_alloc(void)
 {
     const int size = 9 * GL_N * 4 + 2 * GL_N * 2;
     for (int s = 0; s < 2; s++)
     {
+        if (gl_sets[s].mem) continue;
         uint8_t * p = __priv_alloc_dma_memory(size);
         if (!p) return 0;
         gl_sets[s].mem = p;
@@ -138,6 +148,26 @@ static void gl_free(void)
         if (gl_sets[s].mem) __priv_free_dma_memory(gl_sets[s].mem);
         gl_sets[s].mem = 0;
     }
+}
+
+/* between takes (task, IS side idle): sample sets taken while ON, given back when OFF */
+static void gl_keep_sets(void)
+{
+    static int last_try, failed;
+    if (!gl_ui)
+    {
+        if (gl_sets[0].mem || gl_sets[1].mem) gl_free();
+        failed = 0;
+        return;
+    }
+    if (gl_sets[0].mem && gl_sets[1].mem) return;
+    int now = get_ms_clock();
+    if (failed && now - last_try < GL_ALLOC_RETRY_MS) return;
+    last_try = now;
+    int ok = gl_alloc();
+    if (!ok && !failed) gl_log("sample sets: not enough memory yet, trying again");
+    if (ok && failed) gl_log("sample sets: taken");
+    failed = !ok;
 }
 
 /* the IS side samples at 8 kHz: a quarter of a millisecond is more than one of its ticks */
@@ -201,9 +231,9 @@ static void gl_put(const char * fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    gl_text_len += vsnprintf(gl_text + gl_text_len, GL_TEXT - gl_text_len, fmt, ap);
+    gl_text_len += vsnprintf(gl_text + gl_text_len, gl_text_size - gl_text_len, fmt, ap);
     va_end(ap);
-    if (gl_text_len > GL_TEXT * 2 / 3) gl_flush();
+    if (gl_text_len > gl_text_size * 2 / 3) gl_flush();
 }
 
 /* a value in thousandths as a JSON number (ML's snprintf has no %f) */
@@ -453,12 +483,19 @@ static void gl_start(void)
         return;
     }
     if (!gl_find_dir()) return;
-    gl_text = fio_malloc(GL_TEXT);
+    /* the text buffer only costs writes when smaller: halve it until it fits */
+    for (gl_text_size = GL_TEXT; !(gl_text = fio_malloc(gl_text_size)) && gl_text_size > GL_TEXT_MIN; )
+        gl_text_size /= 2;
     if (!gl_text || !gl_alloc())
     {
-        gl_log("no memory");
+        /* once per take: Canon's memory doesn't defragment while it records */
+        gl_nomem_take = 1;
+        gl_log("no memory (text %d bytes: %s, sample sets: %s)", gl_text_size,
+               gl_text ? "ok" : "failed", gl_sets[0].mem && gl_sets[1].mem ? "ok" : "failed");
+        NotifyBox(4000, "Gyro data: not enough memory,\nthis clip has none. Restart the camera.");
         goto fail;
     }
+    if (gl_text_size < GL_TEXT) gl_log("text buffer %d bytes (memory fragmented)", gl_text_size);
     /* the clip's name: at the REC start Canon's file number is already the new clip's
      * (camera 2026-12-13: 9141 at the start, clip 6L0A9141) */
     int n = get_shooting_card()->file_number;
@@ -481,7 +518,7 @@ static void gl_start(void)
     return;
 
 fail:
-    gl_free();
+    /* the sample sets stay (kept while ON); only the text buffer goes */
     if (gl_text) fio_free(gl_text);
     gl_text = 0;
 }
@@ -509,8 +546,13 @@ static void gl_stop(void)
     gl_flush();
     FIO_CloseFile(gl_file);
     gl_file = 0;
-    if (ok) gl_free();
-    else gl_log("IS side not done after the stop: buffers left allocated");
+    if (!ok)
+    {
+        /* the IS side may still write into them: never free or reuse them; the next take
+         * takes new ones */
+        gl_log("IS side not done after the stop: buffers left allocated");
+        gl_sets[0].mem = gl_sets[1].mem = 0;
+    }
     fio_free(gl_text);
     gl_text = 0;
 
@@ -549,7 +591,9 @@ static void gl_task(void * unused)
         {
             /* 10 ms: the REC start is the log's time zero */
             msleep(gl_ui ? 10 : 100);
-            if (gl_ui && RECORDING_H264_STARTED) gl_start();
+            if (!RECORDING_H264) gl_nomem_take = 0;
+            if (gl_ui && RECORDING_H264_STARTED && !gl_nomem_take) gl_start();
+            else if (!RECORDING_H264) gl_keep_sets();
         }
     }
 }

@@ -43,6 +43,9 @@
 /* src/patch_mmu.h (not included by patch.h for modules) */
 extern int mmu_reserve_pages_for_patches(const struct patch * patches, uint32_t count);
 #define OG_E_NO_PAGES 0x10000           /* not an E_PATCH_* code: the reservation failed */
+#define OG_E_LOW_MEM  0x20000           /* the same, because Canon's pool has no piece big
+                                         * enough (-6: fragmented, a restart gives it back) */
+#define OG_LOW_MEM_WHY "Low memory: restart the camera"
 /* Canon's AllocateMemory pool (src/mem.c): the runtime MMU pages come from it */
 extern int GetMemoryInformation(int * total, int * free);
 
@@ -691,7 +694,7 @@ static int og_apply_words(const struct og_word * words, int n, uint32_t * patch_
         /* free memory unchanged: no page added (all reused) */
         og_log("mmu_reserve_pages_for_patches(%d) = %d, AllocateMemory free %d -> %d (%d)",
                np, e, mem0, mem1, mem1 - mem0);
-        if (e) { err = OG_E_NO_PAGES; break; }
+        if (e) { err = e == -6 ? OG_E_LOW_MEM : OG_E_NO_PAGES; break; }
         err = apply_patches(p, np);         /* copies the arrays; all or nothing */
         if (!(err & E_PATCH_BAD_MMU_PAGE)) break;
         if (attempt == 0) err = 0;          /* retry */
@@ -1131,6 +1134,7 @@ static int og_commit(void)
     if (crmraw_busy()) { og_reason = "Stop the RAW take first"; return 0; }
     int e = og_apply_rom();
     if (e) { og_reason = e == E_PATCH_TOO_MANY_PATCHES ? "Too many ML patches active"
+                       : e == OG_E_LOW_MEM ? OG_LOW_MEM_WHY
                        : e == E_PATCH_CANNOT_MALLOC || e == OG_E_NO_PAGES ? "Not enough memory for the patches"
                        : "ROM patch refused"; return 0; }
     if (!og_check_ram())     /* re-check right before writing */
@@ -1447,6 +1451,7 @@ static int og_pb_apply(void)
     og_log("play: apply %d words: %x (K %x N %x W %x R %x D %x T %x F %x)", OG_PB_N, e,
            og_pb_fn[0], og_pb_fn[1], og_pb_fn[2], og_pb_fn[3], og_pb_fn[4], og_pb_fn[5], og_pb_fn[6]);
     if (e) og_pb_why = e == E_PATCH_TOO_MANY_PATCHES ? "Too many ML patches active"
+                     : e == OG_E_LOW_MEM ? OG_LOW_MEM_WHY
                      : e == E_PATCH_CANNOT_MALLOC || e == OG_E_NO_PAGES ? "Not enough memory for the patches"
                      : e == E_PATCH_OLD_VALUE_MISMATCH ? "ROM not stock"
                      : "ROM patch refused";
