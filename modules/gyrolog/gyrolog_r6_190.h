@@ -40,6 +40,11 @@
 /* accelerometer: centre 32768, about 16384 per g (16800 measured) */
 #define GL_ACC_CENTRE   32768
 
+/* Canon FIO "ChopT" (Storage::Storage.c), Thumb: int (const char * path, uint64_t file_size,
+ * uint64_t cut) truncates a CLOSED file to file_size - cut, 0 = ok. MovMp4Writer cuts its
+ * .DAT this way at the end of a clip (ChopFileTail E05EC6AC). */
+#define GL_FIO_CHOP_TAIL 0xE07B50E3
+
 /* Axes in the camera frame (x right, y up, z back, right-handed), from the tests:
  * Pitch channel + = lens up (rotation about +x); Yaw channel + = pan right (so -y);
  * Roll channel + = counterclockwise seen from behind (+z). Accelerometer at rest upright:

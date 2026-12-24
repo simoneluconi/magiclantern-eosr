@@ -131,6 +131,9 @@
 // instead: 0x80000000 | (caller - 0xE0000000), found above MapCpuBuffer's
 // {r4-r8, lr} on the stack (12-24: long 25p IPB takes with gyro data).
 #define CANON_MAPCPUBUF_ASSERT_LR 0xE07B92A7
+// Canon's eFAT file system code, to name its caller on that assert (flag 0x40000000)
+#define CANON_EFAT_CODE_START   0xE01E0000
+#define CANON_EFAT_CODE_END     0xE0240000
 
 // DispOperator_PropertyMasterSetDisplayTurnOffOn 0xE0751460 caches the requested
 // state here (1 = on). Not yet confirmed on the camera.

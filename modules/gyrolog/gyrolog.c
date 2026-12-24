@@ -82,7 +82,10 @@ static char * gl_text;
 static int gl_text_size;                        /* GL_TEXT, or less if memory is fragmented */
 static int gl_text_len;
 static int gl_chunk;                            /* write size: a power of 2, >= 512 */
-static uint32_t gl_file_bytes;                  /* written to gl_file since it was (re)opened */
+static uint32_t gl_data;                        /* log bytes written = file position */
+static uint32_t gl_reserved;                    /* file size the reserve has reached */
+static int gl_rsv_on;                           /* reserving (off after a failure) */
+static int gl_rsv_ms_max;                       /* longest reserve step, ms */
 static int gl_nomem_take;                       /* this take had no memory: not tried again */
 static uint64_t gl_t0;                          /* REC start */
 static int gl_t_end;                            /* us: no samples after this (REC stop + a frame) */
@@ -228,28 +231,44 @@ static int gl_wait_done(void)
  * output: Gyroflow Protobuf, JSON lines (docs.gyroflow.xyz, "Gyroflow Protobuf")
  * ------------------------------------------------------------------------ */
 
-/* While Canon records, the log is written in whole chunks (a power of 2, 64 KiB with the
- * full buffer): file offsets stay chunk aligned, no partial sectors, and every 16 MiB the
- * file is closed and opened again for append. Camera 12-24: long 4K 25p IPB takes with
- * the log ON sometimes ended at 3:21 in Canon's assert SystemIF::MapCpuBuffer.c:205
- * (a card DMA of 0 bytes), with the log at ~32.6 MB written in ~65.6 KB odd pieces. */
-#define GL_REOPEN_BYTES (16u * 1024 * 1024)
+/* Camera 12-24: long 4K 25p IPB takes with the log ON sometimes ended at 3:21 in
+ * Canon's assert SystemIF::MapCpuBuffer.c:205, a 0-sector SD write from Canon's file
+ * system (caller E01918B2), always when the log reached ~32.6-32.8 MB: just under
+ * one 32 MiB allocation unit of 128 KiB clusters, growing cluster by cluster next to
+ * the movie file. So while Canon records, the log takes its clusters 32 MiB at a time:
+ * when the next chunk would pass the reserved end, one chunk is written at the end of
+ * the next 32 MiB (the file system allocates them in one go) and the position goes back
+ * to the data. At the stop, the file is closed and cut to the data (Canon's ChopT, as
+ * the movie writer cuts its .DAT). The log is written in whole chunks (a power of 2,
+ * 64 KiB with the full buffer): file offsets stay aligned, no partial sectors. */
+#define GL_RESERVE (32u * 1024 * 1024)
 
-/* whole chunks only, unless all = 1 (end of the take) */
+static void gl_reserve(int n)
+{
+    if (!gl_rsv_on || gl_data + n <= gl_reserved) return;
+    uint32_t end = gl_reserved + GL_RESERVE;
+    int t = get_ms_clock();
+    if (FIO_SeekSkipFile(gl_file, end - gl_chunk, SEEK_SET) < 0
+        || FIO_WriteFile(gl_file, gl_text, gl_chunk) != gl_chunk)
+    {
+        gl_rsv_on = 0;
+        gl_log("reserve to %u failed: going on without it", end);
+    }
+    else gl_reserved = end;
+    if (FIO_SeekSkipFile(gl_file, gl_data, SEEK_SET) < 0) gl_write_err++;
+    t = get_ms_clock() - t;
+    if (t > gl_rsv_ms_max) gl_rsv_ms_max = t;
+}
+
+/* whole chunks only, unless all = 1 (end of the take: no reserve, the rest is cut) */
 static void gl_flush_part(int all)
 {
     int n = all ? gl_text_len : (gl_text_len & ~(gl_chunk - 1));
     if (n && gl_file)
     {
+        if (!all) gl_reserve(n);
         if (FIO_WriteFile(gl_file, gl_text, n) != n) gl_write_err++;
-        gl_file_bytes += n;
-        if (!all && gl_file_bytes >= GL_REOPEN_BYTES)
-        {
-            FIO_CloseFile(gl_file);
-            gl_file = FIO_CreateFileOrAppend(gl_path);
-            if (!gl_file) gl_write_err++;
-            gl_file_bytes = 0;
-        }
+        gl_data += n;
     }
     /* the tail (under one chunk, usually a few hundred bytes) to the front; forward copy,
      * the destination is before the source */
@@ -534,7 +553,9 @@ static void gl_start(void)
     if (gl_text_size < GL_TEXT) gl_log("text buffer %d bytes (memory fragmented)", gl_text_size);
     /* the largest power of 2 that the flush threshold (2/3 of the buffer) reaches */
     for (gl_chunk = 512; gl_chunk * 2 <= gl_text_size * 2 / 3; gl_chunk *= 2) { }
-    gl_file_bytes = 0;
+    gl_data = gl_reserved = 0;
+    gl_rsv_on = 1;
+    gl_rsv_ms_max = 0;
     /* the clip's name: at the REC start Canon's file number is already the new clip's
      * (camera 2026-12-13: 9141 at the start, clip 6L0A9141) */
     int n = get_shooting_card()->file_number;
@@ -585,6 +606,14 @@ static void gl_stop(void)
     gl_flush();
     FIO_CloseFile(gl_file);
     gl_file = 0;
+    /* the reserve past the data: cut before the rename (a rename may copy on the R6) */
+    int chop = 1;
+    uint32_t size = 0;
+    if (gl_reserved && FIO_GetFileSize(gl_path, &size) == 0 && size > gl_data)
+    {
+        int (*chop_tail)(const char *, uint64_t, uint64_t) = (void *) GL_FIO_CHOP_TAIL;
+        chop = chop_tail(gl_path, size, size - gl_data);
+    }
     if (!ok)
     {
         /* the IS side may still write into them: never free or reuse them; the next take
@@ -610,9 +639,10 @@ static void gl_stop(void)
         snprintf(dst, sizeof(dst), "%s/GYRO%04d.jsonl", gl_dir, get_shooting_card()->file_number % 10000);
         if (FIO_RenameFile(gl_path, dst) == 0) where = dst;
     }
-    gl_log("stop: %s, %d frames, %d samples (%d s), %d focal changes%s, gap max %d us, write errors %d",
+    gl_log("stop: %s, %d frames, %d samples (%d s), %d focal changes%s, gap max %d us, write errors %d, "
+           "data %u, reserved %u, reserve max %d ms, cut %d",
            where, gl_frame, gl_rows, gl_rows / GL_RATE, gl_n_focal, gl_focal_lost ? " (some dropped)" : "",
-           gl_gap_max, gl_write_err);
+           gl_gap_max, gl_write_err, gl_data, gl_reserved, gl_rsv_ms_max, chop);
 }
 
 static void gl_task(void * unused)

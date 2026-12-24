@@ -592,6 +592,19 @@ static int my_assert_handler(char* msg, char* file, int line, int arg4)
             if (sp[i] == CANON_MAPCPUBUF_ASSERT_LR)
             {
                 *(volatile uint32_t *) CANON_ERRHIST_WORD = 0x80000000 | ((sp[i + 6] - 0xE0000000) & 0x1FFFFFFF);
+#ifdef CANON_EFAT_CODE_START
+                // from the SD write path: the eFAT code that asked for it, if one
+                // of its return addresses is further up (flag 0x40000000)
+                for (int j = i + 7; j < i + 7 + 96; j++)
+                {
+                    uint32_t w = sp[j];
+                    if ((w & 1) && w >= CANON_EFAT_CODE_START && w < CANON_EFAT_CODE_END)
+                    {
+                        *(volatile uint32_t *) CANON_ERRHIST_WORD = 0xC0000000 | ((w - 0xE0000000) & 0x1FFFFFFF);
+                        break;
+                    }
+                }
+#endif
                 break;
             }
         }
