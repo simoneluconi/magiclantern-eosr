@@ -46,8 +46,23 @@ int apply_normal_patches(void);
 // Grows the pool of remappable pages by what these patches still need (ROM
 // pages not remapped yet, sections without an L2 table yet), for cams with
 // CONFIG_MMU_RUNTIME_PAGES_MAX (src/patch_mmu.c). Call before apply_patches();
-// task context only; allocates in small blocks; never freed.
+// task context only; allocates in small blocks, which go back to Canon once
+// their pages are free again (mmu_release_step).
 int mmu_reserve_pages_for_patches(const struct patch *patches, uint32_t count);
+
+// Gives back runtime pages nothing is patched in any more, then free blocks
+// (mmu_release_mode, patch_mmu.c). Call about once a second from a task on
+// cpu0, not while recording.
+void mmu_release_step(void);
+extern uint32_t mmu_release_mode;   // 0 keep, 1 pages back to ML, 2 blocks back to Canon
+struct mmu_release_stats
+{
+    uint32_t pages_released;
+    uint32_t blocks_freed;
+    uint32_t mismatches;    // RAM copy differed from ROM: page kept
+    uint32_t max_irqoff_us;
+};
+extern struct mmu_release_stats mmu_release_stats;
 
 // Remaps the ROM page of addr to RAM with its content unchanged, if not yet
 // done (apply_patches calls it for each patch before the batch).

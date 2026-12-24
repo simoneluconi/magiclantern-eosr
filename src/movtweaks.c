@@ -600,6 +600,12 @@ void movtweak_step()
     mov_time_limit_step();
     #endif
 
+    #if defined(CONFIG_MMU_REMAP) && defined(CONFIG_MMU_RUNTIME_PAGES_MAX)
+    // remapped ROM pages and memory blocks that features no longer use go back
+    if (!RECORDING)
+        mmu_release_step();
+    #endif
+
     #ifdef FEATURE_HDMI_DUAL_REC
     hdmi_dual_rec_update_patches();
     #endif

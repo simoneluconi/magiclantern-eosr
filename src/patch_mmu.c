@@ -117,10 +117,47 @@ extern int send_software_interrupt(uint32_t interrupt, uint32_t shifted_cpu_id);
 extern void *memcpy_dryos(void *dst, const void *src, uint32_t count);
 //extern void early_printf(char *fmt, ...);
 
-// This index is how far into our set of available 64k RAM pages
-// we are (boot pages first, then runtime pages).  When exhausted,
-// we have no more RAM to back ROM edits.
-static uint32_t backing_page_index = 0;
+// Boot pages are handed out in order and kept for the boot (the early and
+// permanent patches use them). Runtime pages (runtime_pages[k], NULL where no
+// page is backed) are taken lowest free first and come back when nothing is
+// patched in them any more (mmu_release_step), so the newest blocks empty
+// first and can go back to Canon.
+static uint32_t boot_pages_used = 0;
+#if MMU_RUNTIME_PAGES_MAX > 64
+#error "MMU_RUNTIME_PAGES_MAX: runtime page slots are tracked in a 64-bit mask"
+#endif
+#if MMU_RUNTIME_PAGES_MAX > 0
+static uint64_t runtime_used = 0;   // bit k: runtime_pages[k] backs a remapped page
+#endif
+
+// Free pages: boot pages not handed out yet, plus backed runtime pages not in use.
+static uint32_t free_backing_pages(void)
+{
+    uint32_t n = global_mmu_conf.max_64k_pages_remapped - boot_pages_used;
+#if MMU_RUNTIME_PAGES_MAX > 0
+    for (uint32_t k = 0; k < MMU_RUNTIME_PAGES_MAX; k++)
+        if (runtime_pages[k] && !(runtime_used & (1ULL << k)))
+            n++;
+#endif
+    return n;
+}
+
+static uint8_t *take_backing_page(void)
+{
+    if (boot_pages_used < global_mmu_conf.max_64k_pages_remapped)
+        return global_mmu_conf.phys_mem_pages + MMU_PAGE_SIZE * boot_pages_used++;
+#if MMU_RUNTIME_PAGES_MAX > 0
+    for (uint32_t k = 0; k < MMU_RUNTIME_PAGES_MAX; k++)
+    {
+        if (runtime_pages[k] && !(runtime_used & (1ULL << k)))
+        {
+            runtime_used |= 1ULL << k;
+            return runtime_pages[k];
+        }
+    }
+#endif
+    return NULL;
+}
 
 static int assign_64k_to_L2_table(struct patch *patch,
                                   struct mmu_L2_page_info *L2_page)
@@ -139,26 +176,13 @@ static int assign_64k_to_L2_table(struct patch *patch,
     uint8_t **pages = L2_page->phys_mem;
     if (pages[i] == NULL)
     {
-        uint32_t boot_pages = global_mmu_conf.max_64k_pages_remapped;
-        if (backing_page_index < boot_pages)
-        {
-            pages[i] = global_mmu_conf.phys_mem_pages + MMU_PAGE_SIZE * backing_page_index;
-        }
-#if MMU_RUNTIME_PAGES_MAX > 0
-        else if (backing_page_index - boot_pages < global_mmu_conf.runtime_64k_pages)
-        {
-            pages[i] = global_mmu_conf.runtime_pages[backing_page_index - boot_pages];
-        }
-#endif
-        else
-        {
+        pages[i] = take_backing_page();
+        if (pages[i] == NULL)
             return -1;
-        }
         qprintf("Rom->Ram copy: 0x%08x, 0x%08x\n", (uint32_t)patch->addr & 0xffff0000, pages[i]);
         memcpy_dryos(pages[i],
                      (uint8_t *)((uint32_t)patch->addr & 0xffff0000),
                      MMU_PAGE_SIZE);
-        backing_page_index++;
     }
     else
     { // We hit a page already allocated by a previous patch
@@ -251,16 +275,23 @@ static struct mmu_L2_page_info *find_L2_for_patch(struct patch *patch,
 //
 // You shouldn't call this directly, instead use apply_patch(),
 // which handles sleep/wake of cpu1, and ensuring it also takes the patch.
-static int apply_data_patch(struct mmu_config *mmu_conf,
-                            struct patch *patch)
+// L2 large page flags: flags_rom as Canon maps ROM, flags_new the same with
+// RAM's memory type (for a ROM page backed by a RAM copy).
+static void mmu_page_flags(uint32_t *flags_rom, uint32_t *flags_new)
 {
     uint32_t rom_base_addr = MAIN_FIRMWARE_ADDR & 0xff000000;
     // get original rom and ram memory flags
-    uint32_t flags_rom = get_l2_largepage_flags_from_l1_section(rom_base_addr, CANON_ORIG_MMU_TABLE_ADDR);
+    *flags_rom = get_l2_largepage_flags_from_l1_section(rom_base_addr, CANON_ORIG_MMU_TABLE_ADDR);
     uint32_t flags_ram = get_l2_largepage_flags_from_l1_section(0x10000000, CANON_ORIG_MMU_TABLE_ADDR);
     // determine flags for our L2 page to give it RAM cache attributes
-    uint32_t flags_new = flags_rom & ~L2_LARGEPAGE_MEMTYPE_MASK;
-    flags_new |= (flags_ram & L2_LARGEPAGE_MEMTYPE_MASK);
+    *flags_new = (*flags_rom & ~L2_LARGEPAGE_MEMTYPE_MASK) | (flags_ram & L2_LARGEPAGE_MEMTYPE_MASK);
+}
+
+static int apply_data_patch(struct mmu_config *mmu_conf,
+                            struct patch *patch)
+{
+    uint32_t flags_rom, flags_new;
+    mmu_page_flags(&flags_rom, &flags_new);
 
     qprintf("\npatch->addr: 0x%08x\n", (uint32_t)(patch->addr));
 
@@ -654,14 +685,48 @@ static uint32_t free_runtime_L2_tables(void)
     return n;
 }
 
+// AllocateMemory blocks of runtime pages: what AllocateMemory returned and
+// which runtime_pages[] slots the block backs. A block whose pages are all
+// free can go back to Canon (mmu_release_step), except the permanent one
+// taken at boot. L2 tables are allocated apart (1 kB each) and kept: a table
+// stays attached to its section once used (all its pages may point back to
+// ROM), so releasing never changes an L1 entry.
+struct mmu_runtime_block
+{
+    void *mem;
+    uint64_t slots;
+    uint32_t permanent;
+};
+static struct mmu_runtime_block runtime_blocks[MMU_RUNTIME_PAGES_MAX];
+
+// Last time a page was remapped, patched, unpatched or reserved: pages and
+// blocks are given back only after a quiet time (mmu_release_step), so a
+// feature that reserves and then applies never loses its pages in between.
+static volatile uint32_t mmu_activity_ms = 0;
+static void mmu_activity(void)
+{
+    mmu_activity_ms = get_ms_clock();
+}
+
+static uint32_t free_runtime_slots(void)
+{
+    uint32_t n = 0;
+    for (uint32_t k = 0; k < MMU_RUNTIME_PAGES_MAX; k++)
+        if (runtime_pages[k] == NULL)
+            n++;
+    return n;
+}
+
 // Adds n_pages 64kB pages and n_L2_tables L2 tables (one per 1 MB section
-// that holds remapped pages) for ROM patches, from Canon's AllocateMemory pool,
-// in one block: up to 64kB of it is lost to the page alignment.
+// that holds remapped pages) for ROM patches, from Canon's AllocateMemory
+// pool: the pages in one block (up to 64kB of it is lost to the page
+// alignment), the tables in another one, never freed. permanent: the pages
+// are never given back either.
 // Task context only: it allocates. It only grows the pool and doesn't touch
 // the MMU tables: apply_patch() maps pages from it as usual, and cpu1 takes
 // them through apply_patch()'s SGI sync. Either everything asked for is added
 // or nothing is. Returns 0, or a negative value if nothing was added.
-static int mmu_add_runtime_pages(uint32_t n_pages, uint32_t n_L2_tables)
+static int mmu_add_runtime_pages(uint32_t n_pages, uint32_t n_L2_tables, int permanent)
 {
     if (!mmu_globals_initialised)
         return -1;
@@ -672,29 +737,64 @@ static int mmu_add_runtime_pages(uint32_t n_pages, uint32_t n_L2_tables)
     if (n_L2_tables > MMU_RUNTIME_L2_TABLES)
         return -3;
 
-    // pages first, 64kB aligned; the L2 tables follow them (0x400 aligned)
-    uint32_t align = n_pages ? MMU_PAGE_SIZE : MMU_L2_TABLE_SIZE;
-    void *mem = _AllocateMemory(n_pages * MMU_PAGE_SIZE + n_L2_tables * MMU_L2_TABLE_SIZE + align);
-    if (mem == NULL)
-    {
-        qprintf("MMU runtime pages: AllocateMemory failed\n");
-        return -4;
-    }
     // the cached alias is the physical address the L1/L2 entries point to
-    uint32_t base = ROUND_UP((uint32_t)CACHEABLE(mem), align);
-    uint8_t *tables = (uint8_t *)(base + n_pages * MMU_PAGE_SIZE);
+    void *mem = NULL, *tmem = NULL;
+    uint32_t base = 0;
+    uint8_t *tables = NULL;
+    if (n_pages)
+    {
+        mem = _AllocateMemory(n_pages * MMU_PAGE_SIZE + MMU_PAGE_SIZE);
+        if (mem == NULL)
+        {
+            qprintf("MMU runtime pages: AllocateMemory failed\n");
+            return -4;
+        }
+        base = ROUND_UP((uint32_t)CACHEABLE(mem), MMU_PAGE_SIZE);
+    }
+    if (n_L2_tables)
+    {
+        tmem = _AllocateMemory(n_L2_tables * MMU_L2_TABLE_SIZE + MMU_L2_TABLE_SIZE);
+        if (tmem == NULL)
+        {
+            if (mem) _FreeMemory(mem);
+            qprintf("MMU runtime L2 tables: AllocateMemory failed\n");
+            return -4;
+        }
+        tables = (uint8_t *)ROUND_UP((uint32_t)CACHEABLE(tmem), MMU_L2_TABLE_SIZE);
+    }
 
     uint32_t old_int = cli();
-    if (global_mmu_conf.runtime_64k_pages + n_pages > MMU_RUNTIME_PAGES_MAX
+    if (free_runtime_slots() < n_pages
         || free_runtime_L2_tables() < n_L2_tables)
     {
         sei(old_int);
-        _FreeMemory(mem);
+        if (mem) _FreeMemory(mem);
+        if (tmem) _FreeMemory(tmem);
         return -5;
     }
     global_mmu_conf.runtime_pages = runtime_pages;
-    for (uint32_t k = 0; k < n_pages; k++)
-        runtime_pages[global_mmu_conf.runtime_64k_pages + k] = (uint8_t *)(base + k * MMU_PAGE_SIZE);
+    uint64_t slots = 0;
+    for (uint32_t k = 0, added = 0; k < MMU_RUNTIME_PAGES_MAX && added < n_pages; k++)
+    {
+        if (runtime_pages[k] == NULL)
+        {
+            runtime_pages[k] = (uint8_t *)(base + added++ * MMU_PAGE_SIZE);
+            slots |= 1ULL << k;
+        }
+    }
+    if (mem)
+    {
+        for (uint32_t b = 0; b < MMU_RUNTIME_PAGES_MAX; b++)
+        {
+            if (runtime_blocks[b].mem == NULL)
+            {
+                runtime_blocks[b].mem = mem;
+                runtime_blocks[b].slots = slots;
+                runtime_blocks[b].permanent = permanent;
+                break;
+            }
+        }
+    }
     uint32_t t = 0;
     for (uint32_t i = global_mmu_conf.max_64k_pages_remapped;
          i < global_mmu_conf.max_L2_tables && t < n_L2_tables; i++)
@@ -724,14 +824,16 @@ static struct mmu_L2_page_info *L2_for_section(uint32_t addr)
 
 // Makes sure the pool can remap what patches[0..count) touch: the 64kB ROM
 // pages not remapped yet, and the 1 MB sections without an L2 table yet.
-// Pages remapped earlier, by these patches or by any others, are reused
-// (unpatching keeps them mapped, with the ROM bytes back in the RAM copy),
-// and free boot or runtime pages and tables count, so a feature asks for its
-// own patches only, whatever else was enabled before in this boot. Adds only
-// what is missing (mmu_add_runtime_pages), in AllocateMemory blocks of at
-// most MMU_RUNTIME_PAGES_PER_BLOCK pages; the memory is never freed. Calling
-// it again for patches already applied once adds nothing, so a feature can
-// call it each time it is enabled, before apply_patches(). Task context only.
+// Pages still remapped, by these patches or by any others, are reused
+// (unpatching keeps them mapped, with the ROM bytes back in the RAM copy,
+// until mmu_release_step gives them back), and free boot or runtime pages
+// and tables count, so a feature asks for its own patches only, whatever
+// else was enabled before in this boot. Adds only what is missing
+// (mmu_add_runtime_pages), in AllocateMemory blocks of at most
+// MMU_RUNTIME_PAGES_PER_BLOCK pages; blocks whose pages are all free again
+// go back to Canon later. Calling it again for patches already applied adds
+// nothing, so a feature can call it each time it is enabled, before
+// apply_patches(). Task context only.
 // Returns 0, or a negative value if the pool still lacks pages: if one
 // allocation fails, the blocks added before it stay in the pool and the
 // next call counts them.
@@ -739,6 +841,7 @@ int mmu_reserve_pages_for_patches(const struct patch *patches, uint32_t count)
 {
     if (!mmu_globals_initialised)
         return -1;
+    mmu_activity();
 
     uint32_t new_pages = 0;
     uint32_t new_sections = 0;
@@ -770,8 +873,7 @@ int mmu_reserve_pages_for_patches(const struct patch *patches, uint32_t count)
     }
 
     uint32_t old_int = cli();
-    uint32_t free_pages = global_mmu_conf.max_64k_pages_remapped
-                          + global_mmu_conf.runtime_64k_pages - backing_page_index;
+    uint32_t free_pages = free_backing_pages();
     uint32_t free_tables = 0;
     for (uint32_t i = 0; i < global_mmu_conf.max_L2_tables; i++)
     {
@@ -786,7 +888,7 @@ int mmu_reserve_pages_for_patches(const struct patch *patches, uint32_t count)
 
     // refuse up front what can never fit, so that only an allocation can
     // fail below
-    if (global_mmu_conf.runtime_64k_pages + n_pages > MMU_RUNTIME_PAGES_MAX
+    if (free_runtime_slots() < n_pages
         || free_runtime_L2_tables() < n_L2)
         return -5;
 
@@ -816,13 +918,197 @@ int mmu_reserve_pages_for_patches(const struct patch *patches, uint32_t count)
             }
             n--;
         }
-        int err = mmu_add_runtime_pages(n, n_L2);
+        int err = mmu_add_runtime_pages(n, n_L2, 0);
         if (err)
             return err;
         n_pages -= n;
         n_L2 = 0;
     }
+    mmu_activity();
     return 0;
+}
+
+// Giving runtime pages back. mmu_release_mode: 0 keep them for the boot (as
+// before), 1 a page nothing is patched in any more maps ROM again and goes
+// back to ML's free pages, 2 also free blocks go back to Canon's pool.
+// Readable and writable over PTP (diagnostics, mmu_release_stats too).
+uint32_t mmu_release_mode = 2;
+struct mmu_release_stats mmu_release_stats;
+
+#define MMU_RELEASE_QUIET_MS        5000    // no MMU activity this long before a page goes
+#define MMU_RELEASE_BLOCK_QUIET_MS  30000   // and before a block goes back to Canon
+
+// Pages whose RAM copy differed from ROM when they were given back: they
+// stay remapped (bit j of the L2 table info index), never tried again.
+static uint16_t page_stuck[64];
+
+// ROM patches currently applied in the 64kB page at va.
+static int patches_in_page(uint32_t va)
+{
+    int n = 0;
+    for (int i = 0; i < num_patches; i++)
+    {
+        uint32_t a = (uint32_t)patches_global[i].addr;
+        if (IS_ROM_PTR(a) && (a & 0xffff0000) == va)
+            n++;
+    }
+    return n;
+}
+
+// The runtime_pages[] slot of a RAM page, or -1 (a boot page).
+static int runtime_slot(uint8_t *page)
+{
+    for (int k = 0; k < MMU_RUNTIME_PAGES_MAX; k++)
+        if (runtime_pages[k] == page)
+            return k;
+    return -1;
+}
+
+// Maps the ROM page va (in the L2 table t, page j) to ROM again, if nothing
+// is patched in it. Same window as a remap (patch_memory_rom): interrupts off
+// on cpu0, cpu1 parked in its RAM busy loop, then both take the tables
+// again. Code running in the page on either core sees the same bytes on both
+// mappings: no patch is left in it, and the RAM copy is compared with ROM
+// through the new mapping before the page is freed; if they differ, the RAM
+// mapping is put back and the page is kept. Returns 1 if the page was given back.
+static int mmu_release_page(struct mmu_L2_page_info *t, int ti, uint32_t j)
+{
+    uint32_t va = t->virt_page_mapped | (j << 16);
+    uint8_t *ram = t->phys_mem[j];
+    int slot = runtime_slot(ram);
+    if (slot < 0)
+        return 0;
+
+    uint32_t flags_rom, flags_new;
+    mmu_page_flags(&flags_rom, &flags_new);
+    uint32_t cpu_mmu_offset = MMU_L1_TABLE_SIZE - 0x100;    // cpu0
+
+    uint32_t old_int = cli();
+    uint64_t t_cli = get_us_clock();
+    if (patches_in_page(va) || t->phys_mem[j] != ram)
+    {
+        sei(old_int);
+        return 0;
+    }
+
+    struct busy_wait wait = { .waiting = 0, .wake = 0 };
+    uint32_t local_is_cpu1_ready = is_cpu1_ready;
+    if (local_is_cpu1_ready)
+        wait_for_cpu1_busy_wait_update_mmu(&wait);
+
+    replace_rom_page(va, va, (uint32_t)t->L2_table, flags_rom);
+    dcache_clean((uint32_t)t->L2_table, MMU_L2_TABLE_SIZE);
+    dcache_clean_multicore((uint32_t)t->L2_table, MMU_L2_TABLE_SIZE);
+    change_mmu_tables(global_mmu_conf.L1_table + cpu_mmu_offset, global_mmu_conf.L1_table, 0);
+
+    // va reads ROM now
+    int same = 1;
+    for (uint32_t o = 0; o < MMU_PAGE_SIZE; o += 4)
+    {
+        if (*(volatile uint32_t *)(va + o) != *(uint32_t *)(ram + o))
+        {
+            same = 0;
+            break;
+        }
+    }
+    if (!same)
+    {
+        replace_rom_page(va, (uint32_t)ram, (uint32_t)t->L2_table, flags_new);
+        dcache_clean((uint32_t)t->L2_table, MMU_L2_TABLE_SIZE);
+        dcache_clean_multicore((uint32_t)t->L2_table, MMU_L2_TABLE_SIZE);
+        change_mmu_tables(global_mmu_conf.L1_table + cpu_mmu_offset, global_mmu_conf.L1_table, 0);
+        if (ti < (int) COUNT(page_stuck))
+            page_stuck[ti] |= 1 << j;
+        mmu_release_stats.mismatches++;
+    }
+    else
+    {
+        t->phys_mem[j] = NULL;
+        runtime_used &= ~(1ULL << slot);
+        mmu_release_stats.pages_released++;
+    }
+
+    // cpu1 takes the tables (and flushes its TLB) before it runs again
+    if (local_is_cpu1_ready)
+        wake_cpu1_busy_wait(&wait);
+    uint32_t irqoff_us = (uint32_t)(get_us_clock() - t_cli);
+    if (irqoff_us > mmu_release_stats.max_irqoff_us)
+        mmu_release_stats.max_irqoff_us = irqoff_us;
+    sei(old_int);
+    _sync_caches();
+    return same;
+}
+
+// A block whose pages are all free goes back to Canon's AllocateMemory pool.
+static int mmu_release_block(void)
+{
+    for (int b = 0; b < MMU_RUNTIME_PAGES_MAX; b++)
+    {
+        struct mmu_runtime_block *blk = &runtime_blocks[b];
+        if (!blk->mem || blk->permanent || (blk->slots & runtime_used))
+            continue;
+        void *mem = blk->mem;
+        uint32_t old_int = cli();
+        if (blk->slots & runtime_used)
+        {
+            sei(old_int);
+            continue;
+        }
+        for (int k = 0; k < MMU_RUNTIME_PAGES_MAX; k++)
+        {
+            if (blk->slots & (1ULL << k))
+            {
+                runtime_pages[k] = NULL;
+                global_mmu_conf.runtime_64k_pages--;
+            }
+        }
+        blk->mem = NULL;
+        blk->slots = 0;
+        sei(old_int);
+        // no MMU change: none of these pages is mapped any more
+        _FreeMemory(mem);
+        mmu_release_stats.blocks_freed++;
+        return 1;
+    }
+    return 0;
+}
+
+// From a periodic task on cpu0, not while recording (tweak_task, through
+// movtweak_step): at most one page or one block per second, only after a
+// quiet time with no remap, patch, unpatch or reserve.
+void mmu_release_step(void)
+{
+    static uint32_t last_ms;
+    if (!mmu_release_mode || !mmu_globals_initialised || get_cpu_id() != 0)
+        return;
+    uint32_t now = get_ms_clock();
+    if (now - last_ms < 1000)
+        return;
+    last_ms = now;
+    uint32_t quiet = now - mmu_activity_ms;
+    if (quiet < MMU_RELEASE_QUIET_MS)
+        return;
+
+    for (uint32_t ti = 0; ti < global_mmu_conf.max_L2_tables; ti++)
+    {
+        struct mmu_L2_page_info *t = &global_mmu_conf.L2_tables[ti];
+        if (!t->in_use)
+            continue;
+        for (uint32_t j = 0; j < 16; j++)
+        {
+            if (!t->phys_mem[j] || runtime_slot(t->phys_mem[j]) < 0)
+                continue;
+            if (ti < COUNT(page_stuck) && (page_stuck[ti] & (1 << j)))
+                continue;
+            if (patches_in_page(t->virt_page_mapped | (j << 16)))
+                continue;
+            mmu_release_page(t, ti, j);
+            return;     // one page per step
+        }
+    }
+
+    if (mmu_release_mode >= 2 && quiet >= MMU_RELEASE_BLOCK_QUIET_MS)
+        mmu_release_block();
 }
 #endif
 
@@ -834,7 +1120,7 @@ int mmu_reserve_pages_for_patches(const struct patch *patches, uint32_t count)
 static void mmu_runtime_pages_init(void *unused)
 {
     uint32_t n_L2 = MMU_RUNTIME_PAGES < MMU_RUNTIME_L2_TABLES ? MMU_RUNTIME_PAGES : MMU_RUNTIME_L2_TABLES;
-    mmu_add_runtime_pages(MMU_RUNTIME_PAGES, n_L2);
+    mmu_add_runtime_pages(MMU_RUNTIME_PAGES, n_L2, 1);
 }
 INIT_FUNC("mmu_runtime_pages", mmu_runtime_pages_init);
 #endif
@@ -1109,6 +1395,9 @@ static int patch_memory_rom(struct patch *patch)
     if (patch->size < 4)
         return E_PATCH_TOO_SMALL;
 
+#if MMU_RUNTIME_PAGES_MAX > 0
+    mmu_activity();
+#endif
     uint32_t old_int = cli();
     uint64_t t_cli = get_us_clock();
 
@@ -1304,13 +1593,17 @@ int mmu_remap_rom_page(uint32_t addr)
 }
 
 // Undo the patching done by one of the above calls.
-// Notably, for this MMU implementation, we never unmap
-// ROM pages that we've mapped to RAM.  All the unpatch
-// does is copy the old ROM bytes over the RAM version.
+// The unpatch only copies the old ROM bytes over the RAM version; the page
+// stays remapped (an unpatch is often followed by a new patch in the same
+// page). Once no patch is left in it, mmu_release_step() maps the page to
+// ROM again, after a quiet time.
 int _unpatch_memory(uint32_t _addr)
 {
     uint8_t *addr = (uint8_t *)_addr;
     int err = E_UNPATCH_OK;
+#if MMU_RUNTIME_PAGES_MAX > 0
+    mmu_activity();
+#endif
     uint32_t old_int = cli();
 
     dbg_printf("unpatch_memory(%x)\n", addr);
