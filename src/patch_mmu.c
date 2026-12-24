@@ -294,11 +294,18 @@ static int apply_data_patch(struct mmu_config *mmu_conf,
     split_l1_supersection((uint32_t)patch->addr, (uint32_t)mmu_conf->L1_table);
     if (target_page->in_use == 0)
     { // this wipes the L2 table so we must only do it the first time
-      // we map a page in this section
+      // we map a page in this section.
+      // The pages of the section that still point to ROM keep ROM's memory
+      // type (outer write-back). With RAM's type (outer non-cacheable) they
+      // lose the L2 cache for the rest of the boot: on the R6 the time limit
+      // remaps a page in 0xE07 (DryOS kernel: semaphores, scheduler, memory),
+      // the whole kernel slowed down, and quick REC stops at 50/59.94p with
+      // Canon's "Standby: Low res." froze the camera (issues #14 / #16).
+      // Only the page remapped to RAM below gets RAM's type.
         replace_section_with_l2_table((uint32_t)patch->addr,
                                       (uint32_t)mmu_conf->L1_table,
                                       (uint32_t)target_page->L2_table,
-                                      flags_new);
+                                      flags_rom);
         target_page->in_use = 1;
     }
 
