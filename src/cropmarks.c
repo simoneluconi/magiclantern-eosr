@@ -759,6 +759,15 @@ void rec_frame_draw()
         crop_guide_bars(&t1, &t2, &b1, &b2);
         if (t1 < r.y1 + size && t2 > r.y1) r.y1 = t2;
         if (b1 < r.y2 && b2 > r.y2 - size) r.y2 = b1;
+        if (rec_frame_over_canon_info())
+        {
+            /* Canon's icons and text lie over the image's edges (the REC time, ISO):
+             * the frame goes to the edge of the screen, where there are none */
+            r.x1 = MAX(os.x0, BMP_W_MINUS);
+            r.y1 = MAX(os.y0, BMP_H_MINUS);
+            r.x2 = MIN(os.x_max, BMP_W_PLUS);
+            r.y2 = MIN(os.y_max, BMP_H_PLUS);
+        }
         if (r.y2 - r.y1 >= 4 * size) r.t = size;
     }
 

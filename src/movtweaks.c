@@ -909,15 +909,16 @@ void rec_notify_trigger(int rec)
 
 
 #ifdef FEATURE_TALLY_LIGHT
-/* Movie Tweaks > Tally light: the lamp on the front of the camera, steady while recording
+/* Movie > Tally light: the lamp on the front of the camera, steady while recording
  * and / or blinking as a warning. As Canon does on the cameras that have it (R5 II, R1):
  * slow blink with 6 minutes of recording or less left on the card, fast blink with a low
  * battery or (almost) no space. The lamp keeps the rhythm by itself: one message per change. */
 #define TALLY_REC  1        /* bits of the setting: the menu's choices are 0..3 */
 #define TALLY_WARN 2
 static CONFIG_INT("tally.light", tally_light, 0);
+static CONFIG_INT("tally.low", tally_low, 0);     /* the lamp of REC; the warnings are always full */
 
-enum tally_state { TALLY_LAMP_OFF, TALLY_LAMP_ON, TALLY_LAMP_SLOW, TALLY_LAMP_FAST };
+enum tally_state { TALLY_LAMP_OFF, TALLY_LAMP_ON, TALLY_LAMP_SLOW, TALLY_LAMP_FAST, TALLY_LAMP_LOW };
 
 #define TALLY_CARD_SLOW 360 /* seconds left on the card */
 #define TALLY_CARD_FAST 60
@@ -926,8 +927,11 @@ extern void front_lamp_set(int on, int on_ms, int off_ms);     /* platform code;
 
 static void tally_lamp_set(enum tally_state state)
 {
-    int ms = state == TALLY_LAMP_SLOW ? 500 : state == TALLY_LAMP_FAST ? 125 : 0;
-    front_lamp_set(state != TALLY_LAMP_OFF, ms, ms);
+    /* low: the lamp has one brightness, but 1 ms on (its shortest) and 29 off look like a steady
+     * light with 3% of it (tested on camera). With a longer pause it's seen to blink. */
+    static const uint16_t on_off_ms[][2] = {
+        [TALLY_LAMP_SLOW] = {500, 500}, [TALLY_LAMP_FAST] = {125, 125}, [TALLY_LAMP_LOW] = {1, 29} };
+    front_lamp_set(state != TALLY_LAMP_OFF, on_off_ms[state][0], on_off_ms[state][1]);
 }
 
 static enum tally_state tally_warning_now()
@@ -971,7 +975,8 @@ void tally_light_step()
     if (tally_light && lv && is_movie_mode() && !ml_shutdown_requested)
     {
         if (tally_light & TALLY_WARN) want = tally_warning();
-        if (want == TALLY_LAMP_OFF && (tally_light & TALLY_REC) && RECORDING) want = TALLY_LAMP_ON;
+        if (want == TALLY_LAMP_OFF && (tally_light & TALLY_REC) && RECORDING)
+            want = tally_low ? TALLY_LAMP_LOW : TALLY_LAMP_ON;
     }
     if (want == now) return;
     now = want;
@@ -1934,6 +1939,39 @@ static struct menu_entry mov_menus[] = {
         },
     },
     #endif
+    #ifdef FEATURE_TALLY_LIGHT
+    {
+        .name = "Tally light",
+        .priv = &tally_light,
+        .max = 3,       /* TALLY_REC | TALLY_WARN */
+        .choices = CHOICES("OFF", "REC", "Warnings", "REC + warnings"),
+        .icon_type = IT_DICE_OFF,
+        .help = "The front lamp is on while recording and / or blinks as a warning:",
+        .help2 = "slow: 6 min or less left on the card. Fast: battery low, card full.",
+        .depends_on = DEP_MOVIE_MODE,
+        .children = (struct menu_entry[]) {
+            {
+                .name = "Lamp used for",
+                .priv = &tally_light,
+                .max = 3,
+                .choices = CHOICES("OFF", "REC", "Warnings", "REC + warnings"),
+                .icon_type = IT_DICE_OFF,
+                .help = "REC: steady while recording. Warnings: blinks as a warning,",
+                .help2 = "slow: 6 min or less left on the card. Fast: battery low, card full.",
+            },
+            {
+                .name = "REC brightness",
+                .priv = &tally_low,
+                .max = 1,
+                .choices = CHOICES("Full", "Low"),
+                .icon_type = IT_DICE,
+                .help = "Low: a faint light, for dark scenes and close subjects.",
+                .help2 = "The warnings always blink at full brightness.",
+            },
+            MENU_EOL,
+        },
+    },
+    #endif
     #ifdef FEATURE_GRADUAL_EXPOSURE
     {
         .name = "Gradual Exposure",
@@ -2030,18 +2068,6 @@ static struct menu_entry movie_tweaks_menus[] = {
                     #endif
                 },
                 #endif
-                #endif
-                #ifdef FEATURE_TALLY_LIGHT
-                {
-                    .name = "Tally light",
-                    .priv = &tally_light,
-                    .max = 3,       /* TALLY_REC | TALLY_WARN */
-                    .choices = CHOICES("OFF", "REC", "Warnings", "REC + warnings"),
-                    .icon_type = IT_DICE_OFF,
-                    .help = "The front lamp is on while recording and / or blinks as a warning:",
-                    .help2 = "slow: 6 min or less left on the card. Fast: battery low, card full.",
-                    .depends_on = DEP_MOVIE_MODE,
-                },
                 #endif
                 #ifdef FEATURE_FORCE_LIVEVIEW
                 {

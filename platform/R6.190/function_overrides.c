@@ -35,7 +35,8 @@ extern unsigned int task_max;
 /* The AF-assist lamp on the front, with the message Canon's LED driver sends to the MPU
  * (0xE01F759C on, 0xE01F7622 off, 0xE01F7694 blink): LED number, mode, repeat count (0 = no
  * end), on and off time in ms (high byte first), duty, 0. The MPU keeps the blink going by
- * itself. The lamp has one brightness: the MPU ignores the duty (tested on camera). */
+ * itself. The MPU ignores the duty, but times down to 1 ms work: a fast blink dims the lamp
+ * (tested on camera). */
 extern int SpecificToPartner(int class, int sub, int len, const uint8_t * buf);
 
 void front_lamp_set(int on, int on_ms, int off_ms)
