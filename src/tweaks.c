@@ -3742,14 +3742,21 @@ static void lv_win_update(void)
  * MENU mode (its menu shows for a moment) until every request is done (or its time is up),
  * then back to the LiveView. Requests made close together share one stop.
  * Only made when needed: nothing happens with nothing pending.
+ *
+ * Never while Canon is still switching: a stop 0.1 s after the dial went from photo to movie
+ * (open gate on) froze the R6, with Canon's assert in its exposure driver (ExpDrv.c:390, a
+ * message it could not queue). So the LiveView and the shooting mode must have been the same
+ * for LV_STOP_SETTLE_MS, and a request that is no longer needed by then is dropped.
  * ------------------------------------------------------------------------ */
+#define LV_STOP_SETTLE_MS 1500
 #define LV_STOP_MAX 4
 static struct { const char * what; int (*done)(void); int max_ms; } lv_stop_reqs[LV_STOP_MAX];
 static int lv_stop_n;
 static int lv_stop_first;                       /* ms of the oldest pending request */
 
-/* modules: ask for a stop; done() (may be 0) says when the work is finished, polled while the
- * LV is stopped; max_ms caps the stop. 1 = queued (or already queued) */
+/* modules: ask for a stop; done() (may be 0) says when the work is finished or not needed any
+ * more, polled before the stop and while the LV is stopped; max_ms caps the stop. 1 = queued
+ * (or already queued) */
 int lv_stop_request(const char * what, int (*done)(void), int max_ms)
 {
     uint32_t old = cli();
@@ -3778,15 +3785,31 @@ static int lv_stop_all_done(int since)
     return 1;
 }
 
+/* every request done or not needed any more, without a stop */
+static int lv_stop_not_needed(void)
+{
+    for (int i = 0; i < lv_stop_n; i++)
+        if (!lv_stop_reqs[i].done || !lv_stop_reqs[i].done())
+            return 0;
+    return 1;
+}
+
 static void lv_stop_step(void)
 {
-    if (!lv_stop_n) return;
-    /* nothing to stop: done on its own (the LV stopped anyway, or the work is not needed) */
-    if (!lv)
+    /* since when Canon's LiveView and shooting mode are the same (also with no request) */
+    static int last_lv = -1, last_mode, last_custom, same_since;
+    if (lv != last_lv || shooting_mode != last_mode || shooting_mode_custom != last_custom)
     {
-        if (lv_stop_all_done(0)) lv_stop_n = 0;
-        return;
+        last_lv = lv;
+        last_mode = shooting_mode;
+        last_custom = shooting_mode_custom;
+        same_since = get_ms_clock();
     }
+
+    if (!lv_stop_n) return;
+    if (lv_stop_not_needed()) { lv_stop_n = 0; return; }
+    if (!lv) return;
+    if (get_ms_clock() - same_since < LV_STOP_SETTLE_MS) return;
     if (get_ms_clock() - lv_stop_first < 300) return;   /* requests close together: one stop */
     if (RECORDING || sensor_cleaning || CURRENT_GUI_MODE || gui_state != GUISTATE_IDLE
         || !DISPLAY_IS_ON || gui_menu_shown())

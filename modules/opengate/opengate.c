@@ -2452,10 +2452,11 @@ static void og_decide_posting(void)
  * core: then the user is told to open the menu once */
 extern WEAK_FUNC(ret_0) int lv_stop_request(const char * what, int (*done)(void), int max_ms);
 
-/* the stop asked for the apply can end: applied, refused or turned off */
+/* the stop asked for the apply can end, or is not needed any more: applied, refused or turned
+ * off; the dial left movie mode, or the setting became an unsupported one */
 static int og_stop_done(void)
 {
-    return og_state != OG_ARMED;
+    return og_state != OG_ARMED || !is_movie_mode() || !og_setting_col;
 }
 
 /* for other modules (gyrolog): the recorded frame size while the open gate is live, else 0 */
@@ -2578,9 +2579,10 @@ static void og_step(void)
                 }
                 /* in the movie LV with a known, supported setting only a safe point is missing
                  * (a menu that stops the LV, or photo mode): say so, once each time this is
-                 * reached */
+                 * reached. Not when the dial has just left movie mode: Canon's path is still the
+                 * movie one for a moment */
                 static int hint_shown;
-                int need_stop = r && lv && og_path() == OG_PATH_MOVIE && !RECORDING
+                int need_stop = r && lv && is_movie_mode() && og_path() == OG_PATH_MOVIE && !RECORDING
                     && (wait == 0 || !strcmp(wait, "not a safe point") || !strcmp(wait, "deferred restore"))
                     && og_setting_seq == og_setting_changes && og_prop_ok(col)
                     && !og_pend_since && !crmraw_busy();
