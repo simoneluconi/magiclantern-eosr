@@ -4303,6 +4303,8 @@ livev_hipriority_task( void* unused )
                     #if defined(FEATURE_REC_NOTIFY) && defined(FEATURE_CROPMARKS)
                     /* the red REC frame also shows with Canon's icons */
                     extern void rec_frame_draw();
+                    if (rec_frame_over_canon_info())
+                        get_yuv422_vram();  /* follows an LCD <-> EVF switch */
                     BMP_LOCK( rec_frame_draw(); )
                     #endif
                     msleep(100);

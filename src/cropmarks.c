@@ -750,7 +750,12 @@ static int rec_frame_area(int size, int * x1, int * y1, int * x2, int * y2)
     int t1, t2, b1, b2;
     crop_guide_bars(&t1, &t2, &b1, &b2);
     if (t1 < *y1 + size && t2 > *y1) *y1 = t2;
-    if (b1 < *y2 && b2 > *y2 - size) *y2 = b1;
+    int below = size;
+    #ifdef EVF_BOTTOMBAR_LIFT
+    /* Canon's REC time is between ML's bar and the image's edge */
+    if (EVF_DISPLAY_ACTIVE) below += EVF_BOTTOMBAR_LIFT;
+    #endif
+    if (b1 < *y2 && b2 > *y2 - below) *y2 = b1;
     return 1;
 }
 

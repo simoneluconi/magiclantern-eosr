@@ -494,7 +494,7 @@ void lvinfo_align_and_display(struct lvinfo_item * items[], int count, int bar_x
     /* choose a default font */
     /* try to borrow the color from the cropmarks; if it's fully transparent, use transparent gray */
     int bg = (items == top_items) ? TOPBAR_BGCOLOR : BOTTOMBAR_BGCOLOR;
-    if (bg == 0) bg = COLOR_BG_DARK;
+    if (bg == 0 || bg == COLOR_RED) bg = COLOR_BG_DARK;     /* red: the REC frame is in the corner */
     default_font = FONT(default_font, COLOR_WHITE, bg);
     small_font = FONT(small_font, COLOR_WHITE, bg);
     
