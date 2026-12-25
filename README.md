@@ -31,8 +31,8 @@ fork brings it to the R6, with extra video features.
 | 🗑️ | **Erase&nbsp;on&nbsp;both&nbsp;cards** | Recording to both cards? Erase a clip in playback and its copy on the other card goes too. |
 | 🎯 | **Face-only&nbsp;AF** | In video, the focus stays put while nobody is in the frame, and follows again as soon as someone is back. |
 | 🔁 | **Movie&nbsp;Restart** | At the time limit the camera saves the clip and starts the next one by itself. |
-| 🔴 | **Red&nbsp;REC&nbsp;frame** | A red frame around the image while you record, as thick as you like. |
-| 💡 | **Tally&nbsp;light** | The front lamp shows that you're recording, and can blink when the card or the battery is running out. |
+| 🔴 | **Red&nbsp;REC&nbsp;frame** | A red frame around the image while you record, on every INFO screen and as thick as you like. |
+| 💡 | **Tally&nbsp;light** | The front lamp shows that you're recording, bright or faint, and can blink when the card or the battery is running out. |
 | 🖼️ | **Cropmarks** | Framing guides on the LiveView, including your own bitmaps. |
 
 The modules sit in the **Modules** tab and turn on from the ML menu. RAW video and open gate work
