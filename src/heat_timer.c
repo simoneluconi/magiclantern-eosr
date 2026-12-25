@@ -13,6 +13,9 @@
  * the temperature status are not touched: the camera still warns, stops
  * and shuts down on real temperatures. "Canon" restores the original
  * table.
+ *
+ * "Reset heat timer" fills the budget again, as Canon does by itself after
+ * 2 hours with the camera off. The sensors are not touched by it either.
  */
 
 #include "dryos.h"
@@ -21,6 +24,7 @@
 #include "property.h"
 #include "tasks.h"
 #include "patch.h"
+#include "debug.h"
 
 #ifdef FEATURE_MOVIE_HEAT_TIMER
 
@@ -217,6 +221,41 @@ static MENU_UPDATE_FUNC(heat_timer_update)
         MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Patch error 0x%x, see Debug > Memory patches.", heat_timer_error);
 }
 
+#ifdef HEAT_MODEL_PTR
+static MENU_SELECT_FUNC(heat_reset_select)
+{
+    // allocated by Canon at startup
+    uint32_t model = *(volatile uint32_t *)HEAT_MODEL_PTR;
+    if (!model || (model & 3) || model >= 0x40000000)
+        return;
+
+    volatile uint32_t *budget = (volatile uint32_t *)(model + HEAT_MODEL_BUDGET);
+
+    // Canon's task updates the budget once per second (read, subtract,
+    // store). If this ran in the middle, the old value would come back:
+    // do it twice.
+    for (int i = 0; i < 2; i++)
+    {
+        *budget = HEAT_MODEL_BUDGET_FULL;
+        msleep(100);
+    }
+
+    // the menu shows the new time once Canon has published it, within 1 s
+    NotifyBox(2000, "Heat timer: full again");
+}
+
+static MENU_UPDATE_FUNC(heat_reset_update)
+{
+    int remain = get_heat_remain_seconds();
+
+    if (remain < 0 || remain == HEAT_REMAIN_NO_LIMIT)
+        MENU_SET_VALUE("no limit now");
+    else
+        MENU_SET_VALUE("%d min left", remain / 60);
+    MENU_SET_ENABLED(0);
+}
+#endif
+
 static struct menu_entry heat_timer_menu[] =
 {
     {
@@ -231,6 +270,16 @@ static struct menu_entry heat_timer_menu[] =
         .help       = "Slow down Canon's time-based movie overheat timer.",
         .help2      = "Temp sensors still warn, stop and shut down the camera.",
     },
+#ifdef HEAT_MODEL_PTR
+    {
+        .name       = "Reset heat timer",
+        .select     = heat_reset_select,
+        .update     = heat_reset_update,
+        .icon_type  = IT_ACTION,
+        .help       = "Press SET to give the heat timer its full time again.",
+        .help2      = "Temp sensors still warn, stop and shut down the camera.",
+    },
+#endif
 };
 
 static void heat_timer_task()

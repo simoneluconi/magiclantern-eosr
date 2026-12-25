@@ -125,6 +125,16 @@
 // Rows already above it (33000 s) are left as they are.
 #define HEAT_TABLE_SECONDS_MAX  0x7FFF
 
+// The budget the timer counts down, for "Reset heat timer". Canon's own debug
+// command 0xE04E9458 sets it the same way, with a plain store. The sensor
+// thresholds (+0x50..+0x82 of the model) are not touched. When the budget is
+// empty in a mode that must stop, 0xE04E902A latches a stop (+0x118 = 1,
+// +0x8C = 3): Canon shows its overheat warning over any menu and switches the
+// camera off about 6 s later, so there is nothing to reset in that state.
+#define HEAT_MODEL_PTR          (0x6EE4 + 0x10)
+#define HEAT_MODEL_BUDGET       0x9C
+#define HEAT_MODEL_BUDGET_FULL  0xFFFF
+
 // Canon's error history (flash, read in RAM at *(0x45B4 + 0x6C)) keeps this word in
 // each new record at +4 (E010AA3A: ldr r0,[0x45B4+0x74]; str r0,[rec+4]). Canon
 // copies a lens word there on lens events (E010ACA2). ML's assert handler writes

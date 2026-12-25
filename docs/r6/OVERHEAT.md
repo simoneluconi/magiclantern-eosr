@@ -20,7 +20,7 @@ The R6 has two independent overheat mechanisms. Either one can stop recording.
 This is where Canon's published limits come from: **about 30 minutes in 4K 50/60p and 40 minutes in 4K up to 30p**.
 
 - The camera keeps a budget that starts full. Every second it drains at a rate set by the movie mode and by whether you are **recording** or in **standby** (LiveView on, not recording).
-- When the budget runs out in a **4K** mode, recording stops and the block stays until the camera is restarted. **Full HD never stops on the timer.** It is still protected by the sensors (A).
+- When the budget runs out in a **4K** mode, recording stops, and the camera shows its overheat warning and switches itself off a few seconds later. **Full HD never stops on the timer.** It is still protected by the sensors (A).
 - Only **one sensor** corrects the timer: the warmer it is, the less budget the camera gives back, and some budget returns when it cools clearly below its peak. *(confirmed in code)* Below about 46 °C on that sensor the budget can't run out completely, which is why a camera cooled by a fan never stopped on the timer.
 - While **any menu is open**, the camera uses a separate, very slow row of the table (33000 s), so the budget hardly drains in the menus. *(confirmed in code)*
 - Measured on camera in 4K 25p: the budget (0..65535) dropped about 1640 units per minute, as the 2400 s of the table predict.
@@ -57,11 +57,12 @@ Behind it the MP4 writer has its own limits: fixed tables of 108000 entries per 
 
 - **Movie > MOV/MP4 time limit** replaces the 29:59 constant with one limit per frame rate, and above 29:59 also doubles the writer's tables and its index buffer (8 MB), and gives the audio its own, larger tables. The maximum is 1:59:59 up to 30p and 59:59 at 50/60p. Above 29:59, HFR also goes up to 29:59 (Canon's 7:29 there is the player's 30-minute frame check on the slow-motion clip); with 29:59 or less, HFR keeps 7:29. It also raises the player's 30-minute frame-count check, so the clips play back on the camera. A 60-minute clip was recorded, checked on a PC and played on the camera.
 - **Movie > Heat timer** multiplies the seconds of every row of the heat table (B) by 2, 3 or 4, so the budget drains more slowly. The stop flags, the temperature correction and the sensors (A) are unchanged. On camera, 2x halved the drain in 4K 25p.
-- Both work by replacing a few words of the firmware **in RAM** while ML runs (the MMU remaps those ROM pages). Nothing is written to the camera's firmware. With "Canon" selected, or without ML, the camera behaves as stock.
+- **Movie > Reset heat timer** fills the budget (B) again, as the camera does by itself after 2 hours off. The temperature correction still applies, and the sensors (A) are unchanged.
+- The time limit and the heat timer work by replacing a few words of the firmware **in RAM** while ML runs (the MMU remaps those ROM pages). Nothing is written to the camera's firmware. With "Canon" selected, or without ML, the camera behaves as stock.
 
 ## Safety note
 
-The sensor-based protection (A) protects the camera's electronics and prevents surface temperatures that can burn skin. ML leaves it completely untouched. The timer (B) probably also exists because some parts, such as the image sensor and stabiliser, are not monitored by this temperature service. A longer timer means the camera relies on the sensors alone for longer, so watch the temperatures (Debug > Internal Temp, or the LiveView top bar) and don't leave a hot camera recording unattended.
+The sensor-based protection (A) protects the camera's electronics and prevents surface temperatures that can burn skin. ML leaves it completely untouched. The timer (B) probably also exists because some parts, such as the image sensor and stabiliser, are not monitored by this temperature service. A longer timer, or one you reset, means the camera relies on the sensors alone for longer, so watch the temperatures (Debug > Internal Temp, or the LiveView top bar) and don't leave a hot camera recording unattended.
 
 ## Technical notes
 

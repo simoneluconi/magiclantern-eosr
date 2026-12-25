@@ -44,6 +44,12 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - The real temperature sensors are not touched: the camera still warns, stops and shuts down on temperature. See [OVERHEAT.md](OVERHEAT.md).
 - Can't be changed while recording.
 
+### Movie > Reset heat timer
+
+- Press **SET** to give the heat timer its full time again, also while recording, or when it is at 0 and the camera refuses to record. The entry shows the minutes left.
+- If the timer runs out during a clip, Canon shows its overheat warning and switches the camera off. Turn it on again, then reset.
+- For when the camera has had time to cool down, or has a fan. The temperature sensors are not reset: if the camera is really hot, it still warns, stops and shuts down.
+
 ### Movie > REC with HDMI + screen
 
 - With Canon's HDMI display set to **camera + external monitor**, the image is on both screens. Turn this on to record to the card that way too, 4K 50p included.

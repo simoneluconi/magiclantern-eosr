@@ -28,7 +28,7 @@ fork brings it to the R6, with extra video features.
 | 🎬 | **True&nbsp;24.00p** | Cinema 24.00 fps in 4K UHD, with Canon's own 24.00p setting. *Module, experimental.* |
 | ✂️ | **ALL-I** | Canon's own **For editing (ALL-I)**, hidden on the R6: 4K UHD and FHD up to 30p, also in Canon Log. |
 | ⏱️ | **Clips&nbsp;up&nbsp;to&nbsp;1:59:59** | **Two hours** in one clip up to 30p, and play it back on the camera. |
-| 🌡️ | **Heat&nbsp;timer** | **2x, 3x or 4x**: slows Canon's time-based 4K limit. The real temperature sensors still protect the camera. |
+| 🌡️ | **Heat&nbsp;timer** | **2x, 3x or 4x**: slows Canon's time-based 4K limit, and a **reset** gives you the full time again. The real temperature sensors still protect the camera. |
 | 🖥️ | **REC&nbsp;with&nbsp;HDMI&nbsp;+&nbsp;screen** | Record to the card with the image on the camera screen and an HDMI monitor at once. |
 | 📋 | **Info&nbsp;screen&nbsp;with&nbsp;HDMI** | Clean picture on the HDMI monitor, your settings in big text on the camera screen. |
 | 🔢 | **Info&nbsp;on&nbsp;Canon&nbsp;screens** | Temperature, live focal length and exact battery % on Canon's own INFO screens, each with its ON/OFF. |

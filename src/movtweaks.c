@@ -1935,6 +1935,7 @@ static struct menu_entry mov_menus[] = {
     },
     #endif
     MENU_PLACEHOLDER("Heat timer"),
+    MENU_PLACEHOLDER("Reset heat timer"),
     #ifdef FEATURE_HDMI_DUAL_REC
     {
         .name = "REC with HDMI + screen",

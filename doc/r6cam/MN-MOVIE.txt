@@ -9,7 +9,7 @@ Up to **1:59:59** up to 30p, 59:59 at 50/60p, 29:59 at 100/120p.
 Heat timer
 ``````````
 
-**2x / 3x / 4x** slow down Canon's 4K heat timer; the sensors still protect.
+**2x / 3x / 4x** slow down Canon's 4K heat timer. **Reset heat timer** gives the full time again. The sensors still protect.
 
 REC with HDMI + screen
 ``````````````````````
