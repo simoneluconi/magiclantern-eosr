@@ -1073,12 +1073,34 @@ static int mmu_release_block(void)
     return 0;
 }
 
-// From a periodic task on cpu0, not while recording (tweak_task, through
-// movtweak_step): at most one page or one block per second, only after a
-// quiet time with no remap, patch, unpatch or reserve.
-void mmu_release_step(void)
+// ROM patches and their pages in one line, for ML's logs.
+void mmu_state_line(char *line, int size)
+{
+    int used = 0;
+    for (int k = 0; k < MMU_RUNTIME_PAGES_MAX; k++)
+        if (runtime_used & (1ULL << k))
+            used++;
+    snprintf(line, size, "ROM patches: %d, boot pages %d/%d, runtime pages %d/%d, release mode %d, "
+             "released %d pages %d blocks (%d kept, irq off %d us)",
+             num_patches, boot_pages_used, global_mmu_conf.max_64k_pages_remapped,
+             used, global_mmu_conf.runtime_64k_pages, mmu_release_mode,
+             mmu_release_stats.pages_released, mmu_release_stats.blocks_freed,
+             mmu_release_stats.mismatches, mmu_release_stats.max_irqoff_us);
+}
+
+// From a periodic task on cpu0 (tweak_task, through movtweak_step): at most
+// one page or one block per second, only after a quiet time with no remap,
+// patch, unpatch or reserve, and no recording (busy): Canon still closes the
+// file and restarts its LiveView for a while after a REC stop, and quick
+// record / stop cycles put a release right there each time.
+void mmu_release_step(int busy)
 {
     static uint32_t last_ms;
+    if (busy)
+    {
+        mmu_activity();
+        return;
+    }
     if (!mmu_release_mode || !mmu_globals_initialised || get_cpu_id() != 0)
         return;
     uint32_t now = get_ms_clock();

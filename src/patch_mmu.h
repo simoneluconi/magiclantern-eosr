@@ -52,8 +52,9 @@ int mmu_reserve_pages_for_patches(const struct patch *patches, uint32_t count);
 
 // Gives back runtime pages nothing is patched in any more, then free blocks
 // (mmu_release_mode, patch_mmu.c). Call about once a second from a task on
-// cpu0, not while recording.
-void mmu_release_step(void);
+// cpu0; busy = recording: nothing is given back until a quiet time after it.
+void mmu_release_step(int busy);
+void mmu_state_line(char *line, int size);  // for the logs
 extern uint32_t mmu_release_mode;   // 0 keep, 1 pages back to ML, 2 blocks back to Canon
 struct mmu_release_stats
 {
