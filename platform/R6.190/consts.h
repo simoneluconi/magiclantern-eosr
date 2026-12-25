@@ -78,8 +78,11 @@
 // While recording, Canon does not switch to its MENU (seen on camera:
 // the GUI mode stayed 0 and the ML menu closed after ~0.5 s), so, as on
 // 5D3 / 50D / 60D..., ML asks for no Canon dialog then and draws its
-// menu over LiveView.
-#define GUIMODE_ML_MENU (RECORDING ? 0 : GUIMODE_MENU)
+// menu over LiveView. The same during a RAW video take (module crmraw),
+// which Canon does not count as recording: its MENU stops LiveView, and
+// that broke the take.
+extern int raw_take_running(void);      /* function_overrides.c */
+#define GUIMODE_ML_MENU (RECORDING || raw_take_running() ? 0 : GUIMODE_MENU)
 
 #define CANON_SHUTTER_RATING 300000 // Canon's official rating for R6
 

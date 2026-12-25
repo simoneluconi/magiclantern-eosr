@@ -29,8 +29,13 @@
 #include <lens.h>
 #include <edmac.h>
 #include <tasks.h>
+#include <module.h>
 
 extern unsigned int task_max;
+
+/* 1 from the start of a RAW video take until it is saved (0 without the module) */
+static int (*crmraw_busy)() = MODULE_FUNCTION(crmraw_busy);
+int raw_take_running(void) { return crmraw_busy(); }
 
 /* The AF-assist lamp on the front, with the message Canon's LED driver sends to the MPU
  * (0xE01F759C on, 0xE01F7622 off, 0xE01F7694 blink): LED number, mode, repeat count (0 = no
