@@ -83,6 +83,10 @@
 // IMGPLAY_ZOOM_LEVEL_ADDR, still unknown on R6 (consts.h).
 #define FEATURE_CROPMARKS
 
+// Movie > Movie Tweaks > REC/STBY notify: among others, a red frame around the LV
+// image while recording (cropmarks.c), on Canon's clean INFO screen. OFF by default.
+#define FEATURE_REC_NOTIFY
+
 // Display > Anamorphic: Canon's display resizer desqueezes the LV image
 // (CONFIG_LV_DISPLAY_WINDOW in internals.h); ML's overlays follow it.
 #define FEATURE_ANAMORPHIC_PREVIEW

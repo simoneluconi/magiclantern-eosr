@@ -28,6 +28,9 @@ static const char * crop_guide_names[] = { "OFF", "16:9", "4:3", "1.85:1", "2:1"
 static const uint16_t crop_guide_ratio[][2] = { { 0, 0 }, { 16, 9 }, { 4, 3 }, { 185, 100 }, { 2, 1 }, { 239, 100 }, { 1, 1 }, { 4, 5 }, { 9, 16 } };
 static void crop_guide_to_mirror();
 static int crop_guide_rect_sig();
+#ifdef FEATURE_REC_NOTIFY
+void rec_frame_draw();
+#endif
 
 static int cropmark_cache_dirty = 1;
 static int crop_dirty = 0; // redraw cropmarks after some time (unit: 0.1s)
@@ -414,6 +417,9 @@ end:
         /* bitmap cropmarks and overriden default cropmarks? show a simple rectangle */
         cropmarks_draw_frame();
     }
+    #ifdef FEATURE_REC_NOTIFY
+    rec_frame_draw();   /* back in the same step, so it doesn't blink */
+    #endif
     cropmarks_frame_save();
     cropmark_cache_dirty = 0;
     zoom_overlay_dirty = 1;
@@ -700,6 +706,71 @@ static void crop_guide_to_mirror()
         }
     }
 }
+
+#ifdef FEATURE_REC_NOTIFY
+/* REC/STBY notify > Red frame: a red frame on the edge of the LV image while recording
+ * (movtweaks.c). Its pixels are marked in bvram_mirror (0x80) like the cropmarks, so the
+ * other overlays leave them alone. Call it with the BMP lock held, also right after the
+ * screen was cleared: drawn again before the next refresh, the frame doesn't blink */
+struct rec_frame_rect { int x1, y1, x2, y2, t; };
+
+static void rec_frame_paint(const struct rec_frame_rect * r, int color)
+{
+    uint8_t * const b = bmp_vram();
+    uint8_t * const m = get_bvram_mirror();
+    if (!b || !m) return;
+    int changed = 0;
+    for (int y = r->y1; y < r->y2; y++)
+    {
+        int side = y >= r->y1 + r->t && y < r->y2 - r->t;
+        for (int x = r->x1; x < r->x2; x++)
+        {
+            if (side && x == r->x1 + r->t) x = r->x2 - r->t;
+            int i = BM(x, y);
+            if (color)
+            {
+                if (b[i] != color) { b[i] = color; changed = 1; }
+                m[i] = color | 0x80;
+            }
+            else if (m[i] == (COLOR_RED | 0x80))
+            {
+                m[i] = 0;
+                if (b[i] == COLOR_RED) { b[i] = 0; changed = 1; }
+            }
+        }
+    }
+    if (changed) ml_refresh_display_needed = 1;
+}
+
+void rec_frame_draw()
+{
+    extern int rec_notify_frame_size();
+    static struct rec_frame_rect old;       /* what is drawn; t = 0: nothing */
+    struct rec_frame_rect r = { 0, 0, 0, 0, 0 };
+
+    int size = rec_notify_frame_size();
+    if (size && RECORDING && lv && is_movie_mode() && hdmi_code < 5 && !gui_menu_shown()
+        && !digic_zoom_overlay_enabled() && zebra_should_run()
+        && crop_guide_image(&r.x1, &r.y1, &r.x2, &r.y2))
+    {
+        /* ML's bars may lie over the image's edges (open gate 3:2): stay inside them */
+        int t1, t2, b1, b2;
+        crop_guide_bars(&t1, &t2, &b1, &b2);
+        if (t1 < r.y1 + size && t2 > r.y1) r.y1 = t2;
+        if (b1 < r.y2 && b2 > r.y2 - size) r.y2 = b1;
+        if (r.y2 - r.y1 >= 4 * size) r.t = size;
+    }
+
+    if (old.t && (old.t != r.t || old.x1 != r.x1 || old.y1 != r.y1 || old.x2 != r.x2 || old.y2 != r.y2))
+    {
+        rec_frame_paint(&old, 0);
+        /* a cropmark or a frame guide may be under it */
+        if (crop_guide || crop_enabled) { cropmark_cache_dirty = 1; crop_dirty = 1; }
+    }
+    if (r.t) rec_frame_paint(&r, COLOR_RED);
+    old = r;
+}
+#endif
 
 void set_movie_cropmarks(int x, int y, int w, int h)
 {

@@ -4092,6 +4092,9 @@ BMP_LOCK (
      * own pixels and show the result; Canon repaints its own GUI elements
      * when they change. With a dedicated layer they aren't touched at all. */
     clrscr();
+    #if defined(FEATURE_REC_NOTIFY) && defined(FEATURE_CROPMARKS)
+    rec_frame_draw();   /* the red REC frame, before the cleared screen is shown */
+    #endif
     ml_refresh_display_needed = 1;
 #else
     extern struct dialog* LiveViewApp_dialog;
@@ -4396,7 +4399,12 @@ livev_hipriority_task( void* unused )
         #ifdef FEATURE_REC_NOTIFY
         /* to refactor with CBR */
         extern void rec_notify_continuous(int called_from_menu);
-        if (k % 8 == 7) rec_notify_continuous(0);
+        static int rec_notify_state = 0;
+        if (k % 8 == 7 || rec_notify_state != RECORDING_STATE)  /* at once when REC starts or stops */
+        {
+            rec_notify_state = RECORDING_STATE;
+            rec_notify_continuous(0);
+        }
         #endif
         
         #ifdef FEATURE_MAGIC_ZOOM

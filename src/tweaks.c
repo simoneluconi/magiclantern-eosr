@@ -4575,7 +4575,7 @@ static void hdmi_info_draw(int full)
 
     /* three columns of 240 on ML's 720x480; rows spread over the whole height. Values in
      * the large font at 2x (64 px), smaller only if one does not fit its column. Row 1
-     * stays clear of the 12 px REC frame (drawn last, see the end) */
+     * stays clear of the REC frame, up to 16 px (drawn last, see the end) */
     const int L = 120, M = 360, R = 600, CW = 236;
     const int Y1 = 22, Y2 = 86, Y3 = 221, Y4 = 356, VH = 72, LY = 74;
 
@@ -4687,13 +4687,18 @@ static void hdmi_info_draw(int full)
     hdmi_info_cell_draw(10, R, Y4, CW, VH, FONT_LARGE, 2, s, fg, bg);
     hdmi_info_label(19, R, Y4 + LY, s[0] ? "HEAT BUDGET" : "");
 
-    /* a 12 px red frame around the screen while recording; last, so a cell cleared for its
+    /* a red frame around the screen while recording (Movie Tweaks > Red frame size); last, so a cell cleared for its
      * new text (the REC time, every second) never cuts it. Black again once, at the stop */
     static int frame_on = 0;
     if (RECORDING || frame_on)
     {
         int c = RECORDING ? COLOR_RED : COLOR_BLACK;
+        #if defined(FEATURE_REC_NOTIFY) && defined(FEATURE_CROPMARKS)
+        extern int get_rec_frame_size();
+        const int F = get_rec_frame_size();
+        #else
         const int F = 12;
+        #endif
         bmp_fill(c, 0, 0, 720, F);
         bmp_fill(c, 0, 480 - F, 720, F);
         bmp_fill(c, 0, F, F, 480 - 2 * F);

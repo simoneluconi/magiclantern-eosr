@@ -23,20 +23,36 @@
 
 #ifdef FEATURE_REC_NOTIFY
 
+/* REC/STBY notify, in the order of the menu's choices */
+enum
+{
+    RECNOTIFY_OFF,
+    RECNOTIFY_CROSSOUT,
+    RECNOTIFY_TEXT,
+    #ifdef CONFIG_BLUE_LED
+    RECNOTIFY_BLUE_LED,
+    #endif
+    #ifdef FEATURE_REC_NOTIFY_BEEP
+    RECNOTIFY_BEEPS,
+    #endif
+    #ifdef FEATURE_CROPMARKS    /* drawn in cropmarks.c */
+    RECNOTIFY_FRAME,
+    #endif
+    RECNOTIFY_COUNT
+};
+
 #ifdef CONFIG_BLUE_LED
-#define RECNOTIFY_LED (rec_notify == 3)
-#define RECNOTIFY_BEEP (rec_notify == 4)
+#define RECNOTIFY_LED (rec_notify == RECNOTIFY_BLUE_LED)
 #else
 #define RECNOTIFY_LED 0
-#define RECNOTIFY_BEEP (rec_notify == 3)
 #endif
 
 #ifdef FEATURE_REC_NOTIFY_BEEP
     #ifndef CONFIG_BEEP
     #error This requires CONFIG_BEEP
     #endif
+    #define RECNOTIFY_BEEP (rec_notify == RECNOTIFY_BEEPS)
 #else
-    #undef RECNOTIFY_BEEP
     #define RECNOTIFY_BEEP 0
 #endif
 
@@ -746,6 +762,23 @@ CONFIG_INT("rec.notify", rec_notify, 0);
 
 #ifdef FEATURE_REC_NOTIFY
 
+#ifdef FEATURE_CROPMARKS
+/* thickness of the red REC frame, here and on the info screen with HDMI (tweaks.c) */
+CONFIG_INT("rec.frame.size", rec_frame_size, 8);
+#define REC_FRAME_SIZE_MAX 16
+
+int get_rec_frame_size()
+{
+    return COERCE(rec_frame_size, 1, REC_FRAME_SIZE_MAX);
+}
+
+/* for rec_frame_draw (cropmarks.c): 0 = no frame */
+int rec_notify_frame_size()
+{
+    return rec_notify == RECNOTIFY_FRAME ? get_rec_frame_size() : 0;
+}
+#endif
+
 void rec_notify_continuous(int called_from_menu)
 {
     if (!is_movie_mode()) return;
@@ -766,8 +799,19 @@ void rec_notify_continuous(int called_from_menu)
     get_yuv422_vram();
 
     static int prev = 0;
-    
-    if (rec_notify == 1)
+
+    #ifdef FEATURE_CROPMARKS
+    /* the red frame removes itself: no full redraw at REC start / stop */
+    extern void rec_frame_draw();
+    BMP_LOCK( rec_frame_draw(); )
+    #endif
+    if (rec_notify != RECNOTIFY_CROSSOUT && rec_notify != RECNOTIFY_TEXT)
+    {
+        prev = RECORDING_STATE;
+        return;
+    }
+
+    if (rec_notify == RECNOTIFY_CROSSOUT)
     {
         if (NOT_RECORDING)
         {
@@ -786,7 +830,7 @@ void rec_notify_continuous(int called_from_menu)
             draw_line(xc + rx, yc - ry + 1, xc - rx, yc + ry + 1, COLOR_WHITE);
         }
     }
-    else if (rec_notify == 2)
+    else if (rec_notify == RECNOTIFY_TEXT)
     {
             int screen_layout_menu_index = *get_screen_layout_ptr();
             int rec_indic_x = os.x_max;
@@ -1765,25 +1809,35 @@ static struct menu_entry movie_tweaks_menus[] = {
                 {
                     .name = "REC/STBY notify", 
                     .priv = &rec_notify, 
-                    #if defined(CONFIG_BLUE_LED) && defined(FEATURE_REC_NOTIFY_BEEP)
-                    .max = 4,
-                    #elif defined(CONFIG_BLUE_LED) && !defined(FEATURE_REC_NOTIFY_BEEP)
-                    .max = 3,
-                    #elif !defined(CONFIG_BLUE_LED) && defined(FEATURE_REC_NOTIFY_BEEP)
-                    .max = 3,
-                    #else
-                    .max = 2,
-                    #endif
+                    .max = RECNOTIFY_COUNT - 1,
                     .choices = (const char *[]) {"OFF", "Red Crossout", "REC/STBY",
                             #ifdef CONFIG_BLUE_LED
                             "Blue LED",
                             #endif
-                            "Beep, start/stop"
+                            #ifdef FEATURE_REC_NOTIFY_BEEP
+                            "Beep, start/stop",
+                            #endif
+                            #ifdef FEATURE_CROPMARKS
+                            "Red frame",
+                            #endif
                         },
                     .icon_type = IT_DICE_OFF,
                     .help = "Custom REC/STANDBY notifications, visual or audible",
                     .depends_on = DEP_MOVIE_MODE,
                 },
+                #ifdef FEATURE_CROPMARKS
+                {
+                    .name = "Red frame size",
+                    .priv = &rec_frame_size,
+                    .min = 1,
+                    .max = REC_FRAME_SIZE_MAX,
+                    .icon_type = IT_PERCENT,
+                    .help = "Thickness of the red frame shown while recording.",
+                    #ifdef FEATURE_HDMI_INFO_SCREEN
+                    .help2 = "Also for the frame of Display > Info screen with HDMI.",
+                    #endif
+                },
+                #endif
                 #endif
                 #ifdef FEATURE_FORCE_LIVEVIEW
                 {
