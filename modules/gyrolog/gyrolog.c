@@ -83,7 +83,7 @@ static int gl_text_size;                        /* GL_TEXT, or less if memory is
 static int gl_text_len;
 static int gl_chunk;                            /* write size: a power of 2, >= 512 */
 static uint32_t gl_data;                        /* log bytes written = file position */
-static uint32_t gl_reserved;                    /* file size the reserve has reached */
+static uint32_t gl_reserved;                    /* file size the reserve has reached, 0 none yet */
 static int gl_rsv_on;                           /* reserving (off after a failure) */
 static int gl_rsv_ms_max;                       /* longest reserve step, ms */
 static int gl_nomem_take;                       /* this take had no memory: not tried again */
@@ -235,18 +235,27 @@ static int gl_wait_done(void)
  * Canon's assert SystemIF::MapCpuBuffer.c:205, a 0-sector SD write from Canon's file
  * system (caller E01918B2), always when the log reached ~32.6-32.8 MB: just under
  * one 32 MiB allocation unit of 128 KiB clusters, growing cluster by cluster next to
- * the movie file. So while Canon records, the log takes its clusters 32 MiB at a time:
- * when the next chunk would pass the reserved end, one chunk is written at the end of
- * the next 32 MiB (the file system allocates them in one go) and the position goes back
+ * the movie file. So the log's clusters are taken ahead of the data: one chunk is written
+ * further on (the file system allocates and clears up to there) and the position goes back
  * to the data. At the stop, the file is closed and cut to the data (Canon's ChopT, as
  * the movie writer cuts its .DAT). The log is written in whole chunks (a power of 2,
- * 64 KiB with the full buffer): file offsets stay aligned, no partial sectors. */
-#define GL_RESERVE (32u * 1024 * 1024)
+ * 64 KiB with the full buffer): file offsets stay aligned, no partial sectors.
+ * The clearing is card time taken from Canon's movie. v0.5.5 took 32 MiB in one go at the
+ * start of every clip, also for a log under 1 MB: 0.5 to 1.8 s on the camera (12-25). Now
+ * nothing until the log is GL_RSV_FROM long (about 1:40), then GL_RSV_STEP with each chunk
+ * until at least GL_RSV_AHEAD past the data, up to the end of an allocation unit. */
+#define GL_RSV_AU       (32u * 1024 * 1024)
+#define GL_RSV_FROM     (16u * 1024 * 1024)
+#define GL_RSV_AHEAD    (16u * 1024 * 1024)
+#define GL_RSV_STEP     (1u * 1024 * 1024)
 
 static void gl_reserve(int n)
 {
-    if (!gl_rsv_on || gl_data + n <= gl_reserved) return;
-    uint32_t end = gl_reserved + GL_RESERVE;
+    uint32_t data = gl_data + n;
+    if (!gl_rsv_on || data <= GL_RSV_FROM) return;
+    if (gl_reserved < data) gl_reserved = (data + GL_RSV_STEP - 1) & ~(GL_RSV_STEP - 1);
+    if (gl_reserved >= ((data + GL_RSV_AHEAD + GL_RSV_AU - 1) & ~(GL_RSV_AU - 1))) return;
+    uint32_t end = gl_reserved + GL_RSV_STEP;
     int t = get_ms_clock();
     if (FIO_SeekSkipFile(gl_file, end - gl_chunk, SEEK_SET) < 0
         || FIO_WriteFile(gl_file, gl_text, gl_chunk) != gl_chunk)
