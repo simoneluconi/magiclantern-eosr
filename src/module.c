@@ -2216,7 +2216,14 @@ static void module_unload_offline_strings(int mod_number)
     }
 }
 
-static void module_load_task(void* unused) 
+/* 0 while the modules load, else what happened, for the logs */
+static const char * volatile module_load_result = 0;
+const char * module_get_load_result(void)
+{
+    return module_load_result;
+}
+
+static void module_load_task(void* unused)
 {
     char *lockstr = "If you can read this, ML crashed last time. To save from faulty modules, autoload gets disabled.";
 
@@ -2226,6 +2233,7 @@ static void module_load_task(void* unused)
         if(!module_ignore_crashes && FIO_GetFileSize( module_lockfile, &size ) == 0 )
         {
             /* uh, it seems the camera didnt shut down cleanly, skip module loading this time */
+            module_load_result = "not loaded, the camera was not shut down cleanly";
             msleep(1000);
             NotifyBox(10000, "Camera was not shut down cleanly.\r\nSkipping module loading." );
         }
@@ -2240,6 +2248,7 @@ static void module_load_task(void* unused)
             
             /* now load modules */
             _module_load_all(0);
+            module_load_result = "loaded";
             module_menu_update();
         }
     }
@@ -2247,6 +2256,7 @@ static void module_load_task(void* unused)
     {
         /* only list modules */
         _module_load_all(1);
+        module_load_result = "not loaded, autoload is off";
         module_menu_update();
     }
 

@@ -551,6 +551,7 @@ extern int GetFreeMemForAllocateMemory();
  * ------------------------------------------------------------------------ */
 #include "log.h"
 #include "propvalues.h"
+#include "patch.h"
 
 static CONFIG_INT("debug.logs", debug_logs, 0);
 #define DEBUG_LOG_FILE  "ML/LOGS/DEBUG.LOG"
@@ -677,7 +678,8 @@ static void log_state(log_out_func out)
     char line[256];
 
 #ifdef CONFIG_MODULES
-    snprintf(line, sizeof(line), "modules:");
+    const char * result = module_get_load_result();
+    snprintf(line, sizeof(line), "modules %s:", result ? result : "still loading");
     for (int m = module_get_next_loaded(-1); m >= 0; m = module_get_next_loaded(m))
     {
         int n = strlen(line);
@@ -710,6 +712,14 @@ static void log_state(log_out_func out)
         int n = strlen(line);
         snprintf(line + n, sizeof(line) - n, "%s%02x", i % 4 ? "" : " ", movie_control_param[i]);
     }
+    out(line);
+#endif
+
+    snprintf(line, sizeof(line), "free memory: malloc %d K, AllocateMemory %d K",
+        GetFreeMemForMalloc() / 1024, GetFreeMemForAllocateMemory() / 1024);
+    out(line);
+#ifdef CONFIG_MMU_RUNTIME_PAGES_MAX
+    mmu_state_line(line, sizeof(line));
     out(line);
 #endif
 
@@ -758,6 +768,15 @@ static void log_changes_step(void)
 
     static int ticks;
     if (ticks++ % 5) return;
+#ifdef CONFIG_MMU_RUNTIME_PAGES_MAX
+    static char last_mmu[200];
+    mmu_state_line(line, sizeof(last_mmu));
+    if (!streq(line, last_mmu))
+    {
+        debug_log_line("ML", line);
+        snprintf(last_mmu, sizeof(last_mmu), "%s", line);
+    }
+#endif
     int n = 0;
     log_each_setting(log_count, &n);
     struct log_watch w = { 0, 1 };
@@ -776,7 +795,16 @@ static void log_changes_step(void)
 static void debug_log_step(void)
 {
     if (debug_log_state > 0 && debug_logs)
+    {
+        /* the report waits for the modules (they load in their own task), 10 s at most */
+        static int reported;
+#ifdef CONFIG_MODULES
+        if (!reported && !module_get_load_result() && get_ms_clock() < 10000) return;
+#endif
+        if (!reported) log_state(log_state_debug);
+        reported = 1;
         log_changes_step();
+    }
     if (!config_loaded() || debug_log_state)
         return;
     if (!debug_logs)
@@ -810,7 +838,6 @@ static void debug_log_step(void)
         send_log_data((uint8_t *) debug_log_early, debug_log_early_n);
         debug_log_early_n = 0;
     }
-    log_state(log_state_debug);
 }
 #else
 int debug_log_enabled(void) { return 0; }
