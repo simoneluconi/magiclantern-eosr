@@ -742,6 +742,18 @@ static void rec_frame_paint(const struct rec_frame_rect * r, int color)
     if (changed) ml_refresh_display_needed = 1;
 }
 
+/* the image's area, where the frame goes; 0: not known */
+static int rec_frame_area(int size, int * x1, int * y1, int * x2, int * y2)
+{
+    if (!crop_guide_image(x1, y1, x2, y2)) return 0;
+    /* ML's bars may lie over the image's edges (open gate 3:2): stay inside them */
+    int t1, t2, b1, b2;
+    crop_guide_bars(&t1, &t2, &b1, &b2);
+    if (t1 < *y1 + size && t2 > *y1) *y1 = t2;
+    if (b1 < *y2 && b2 > *y2 - size) *y2 = b1;
+    return 1;
+}
+
 void rec_frame_draw()
 {
     extern int rec_frame_size_now();
@@ -752,13 +764,8 @@ void rec_frame_draw()
     int size = rec_frame_size_now();
     if (size && RECORDING && lv && is_movie_mode() && hdmi_code < 5 && !gui_menu_shown()
         && !digic_zoom_overlay_enabled() && (zebra_should_run() || rec_frame_over_canon_info())
-        && crop_guide_image(&r.x1, &r.y1, &r.x2, &r.y2))
+        && rec_frame_area(size, &r.x1, &r.y1, &r.x2, &r.y2))
     {
-        /* ML's bars may lie over the image's edges (open gate 3:2): stay inside them */
-        int t1, t2, b1, b2;
-        crop_guide_bars(&t1, &t2, &b1, &b2);
-        if (t1 < r.y1 + size && t2 > r.y1) r.y1 = t2;
-        if (b1 < r.y2 && b2 > r.y2 - size) r.y2 = b1;
         if (rec_frame_over_canon_info())
         {
             /* Canon's icons and text lie over the image's edges (the REC time, ISO):
@@ -787,7 +794,7 @@ void rec_frame_inside(int * right, int * top)
 {
     extern int rec_frame_size_now();
     int x1, y1, x2, y2, size = rec_frame_size_now();
-    if (!size || !crop_guide_image(&x1, &y1, &x2, &y2)) return;
+    if (!size || !rec_frame_area(size, &x1, &y1, &x2, &y2)) return;
     *right = MIN(*right, x2 - size - 2);
     *top = MAX(*top, y1 + size + 2);
 }
