@@ -7,7 +7,7 @@ Magic Lantern (ML) runs next to Canon's firmware, straight from the memory card.
 fork brings it to the R6, with extra video features.
 
 > **Experimental and unofficial.** It is not an official Magic Lantern release and not endorsed by
-> the ML team, so please report problems here, not to them. The R6 code was written with the help
+> the ML team, so please report problems [here](https://github.com/simoneluconi/magiclantern-eosr/issues), not to them. The R6 code was written with the help
 > of AI (it started from andrewpoison's LLM-assisted port and was extended with Claude), and every
 > such commit says so. It has been tested on one camera, comes with no warranty (GPL, see
 > [`COPYING`](COPYING)), and is not for work that matters yet.

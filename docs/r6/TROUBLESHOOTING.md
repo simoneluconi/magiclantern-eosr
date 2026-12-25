@@ -4,6 +4,8 @@ Back to [README](../../README.md).
 
 **First rule:** if the camera does not respond, **remove the battery**. Wait a few seconds and put it back. Then fix the card on a PC, or start with a different card.
 
+**Still stuck?** [Open an issue](https://github.com/simoneluconi/magiclantern-eosr/issues) with the ML version, the movie mode, what you did before it happened, and the files in `ML/LOGS`. Please don't ask the Magic Lantern team: this is an unofficial build, and they can't help with it.
+
 ## The camera hangs at power-on (black screen, does not respond)
 
 Most likely cause: the boot flag is on, and the card has `BOOTDISK` but no readable `autoexec.bin`. Typical reasons:
