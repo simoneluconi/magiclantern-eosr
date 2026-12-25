@@ -298,6 +298,8 @@ int module_get_next_loaded(int mod_number);
 const char* module_get_string(int mod_number, const char* name);
 int module_get_number(const char *name);
 const char* module_get_name(int mod_number);
+module_config_t * module_get_config(int mod_number);
+const char * module_get_load_error(int mod_number);
 
 /* execute all callback routines of given type. maybe it will get extended to support varargs */
 int module_exec_cbr(unsigned int type);

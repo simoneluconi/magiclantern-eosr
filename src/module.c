@@ -1732,6 +1732,25 @@ const char* module_get_name(int mod_number)
     return module_list[mod_number].name;
 }
 
+/* the module's settings (list ends with name 0), or NULL: not loaded, or none */
+module_config_t * module_get_config(int mod_number)
+{
+    if (mod_number < 0 || mod_number >= MODULE_COUNT_MAX || !module_list[mod_number].valid)
+        return NULL;
+    return module_list[mod_number].config;
+}
+
+/* why a module that is turned on is not running, or NULL: it runs, is off, or no such module */
+const char * module_get_load_error(int mod_number)
+{
+    if (mod_number < 0 || mod_number >= MODULE_COUNT_MAX)
+        return NULL;
+    module_entry_t * m = &module_list[mod_number];
+    if (!m->name[0] || !m->enabled || (m->valid && !m->error))
+        return NULL;
+    return m->long_status;
+}
+
 /*  returns the next loaded module id, or -1 when the end was reached.
     if passing -1 as the mod_number, it will return the first loaded module number.
 */

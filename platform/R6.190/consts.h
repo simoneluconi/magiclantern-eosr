@@ -35,6 +35,12 @@
  * by the opengate and fps24 modules since 2026-11; src/debug.c dm_ring_dump) */
 #define DM_RING_PTR                 0x52A8
 
+/* camera state for ML's logs (src/debug.c, log_state), read only; the same addresses as in the
+ * crmraw and opengate modules */
+#define LV_FRAME_DIVIDER            (*(volatile uint8_t *)0x11E28)  /* 1 full LV rate, 2 half, 4 quarter */
+#define LV_LOW_RES_SETTING          (*(volatile uint8_t *)0x132A60) /* Canon's Standby: Low res. */
+#define DISPLAY_DEVICE_PTR          (*(volatile uint32_t *)0xEA40)  /* +0x18: outputs, 1 LCD, 0x10 EVF */
+
 /* For CONFIG_SGI_HANDLERS (not enabled yet). The IRQ dispatcher (0xE022E0CE)
  * calls entry [GIC id] of the table that 0x4008 points to; entries are
  * {func, arg}, an empty one gives "Illegal GIC inter...". Same as 850D.

@@ -601,10 +601,182 @@ void debug_log(const char * who, const char * fmt, ...)
     debug_log_line(who, text);
 }
 
+/* ------------------------------------------------------------------------
+ * What was on: the modules, the camera's state and every ML setting that is
+ * not at its default. In the debug log at its start, then a line at each
+ * change; in the crash and freeze logs too, so that a report says it by
+ * itself. Only reads RAM; no names or serial numbers.
+ * ------------------------------------------------------------------------ */
+typedef void (*log_out_func)(const char * line);
+
+/* one line with what matters when something goes wrong */
+static void log_camera_line(char * line, int size)
+{
+    int fps = video_mode_fps * 100, low_res = -1, divider = -1, outputs = -1;
+#ifdef CONFIG_PROP_MOVIE_CONTROL_PARAM
+    fps = video_mode_fps_x100;
+#endif
+#ifdef LV_LOW_RES_SETTING
+    low_res = LV_LOW_RES_SETTING;
+#endif
+#ifdef LV_FRAME_DIVIDER
+    divider = LV_FRAME_DIVIDER;
+#endif
+#ifdef DISPLAY_DEVICE_PTR
+    uint32_t dev = DISPLAY_DEVICE_PTR;
+    if (dev >= 0x1000 && dev < 0x40000000 && !(dev & 3)) outputs = *(volatile uint32_t *)(dev + 0x18);
+#endif
+    snprintf(line, size,
+        "camera: %s, mode %s (%x/%x), %d.%02d fps, LV %d, REC %d, card %s:, HDMI %d, outputs %x, "
+        "low res %d, LV divider %d, GUI %d/%x, ML menu %d",
+        is_movie_mode() ? "movie" : "photo", get_shootmode_name(shooting_mode), shooting_mode,
+        shooting_mode_custom, fps / 100, fps % 100, lv, RECORDING,
+        get_shooting_card()->drive_letter, ext_monitor_hdmi, outputs, low_res, divider,
+        gui_state, CURRENT_GUI_MODE, gui_menu_shown());
+}
+
+/* f() for every ML setting: the core's (who = "ML"), then the loaded modules' */
+static void log_each_setting(void (*f)(const char * who, const struct config_var * var, void * arg), void * arg)
+{
+    for (struct config_var * var = get_config_vars_start(); var < get_config_vars_end(); var++)
+        f("ML", var, arg);
+#ifdef CONFIG_MODULES
+    for (int m = module_get_next_loaded(-1); m >= 0; m = module_get_next_loaded(m))
+        for (module_config_t * c = module_get_config(m); c && c->name; c++)
+            f(module_get_name(m), c->ref, arg);
+#endif
+}
+
+struct log_settings
+{
+    log_out_func out;
+    const char * who;
+    char line[230];
+};
+
+static void log_setting(const char * who, const struct config_var * var, void * arg)
+{
+    struct log_settings * s = arg;
+    int n = strlen(s->line);
+    if (*var->value == var->default_value)
+        return;
+    if (n && (who != s->who || n + strlen(var->name) + 16 > sizeof(s->line)))
+    {
+        s->out(s->line);
+        n = 0;
+    }
+    s->who = who;
+    if (!n)
+        snprintf(s->line, sizeof(s->line), "%s settings: %s=%d", who, var->name, *var->value);
+    else
+        snprintf(s->line + n, sizeof(s->line) - n, ", %s=%d", var->name, *var->value);
+}
+
+static void log_state(log_out_func out)
+{
+    char line[256];
+
+#ifdef CONFIG_MODULES
+    snprintf(line, sizeof(line), "modules:");
+    for (int m = module_get_next_loaded(-1); m >= 0; m = module_get_next_loaded(m))
+    {
+        int n = strlen(line);
+        if (!module_get_load_error(m) && n < (int) sizeof(line) - 20)
+            snprintf(line + n, sizeof(line) - n, " %s", module_get_name(m));
+    }
+    out(line);
+    for (int m = 0; m < MODULE_COUNT_MAX; m++)
+    {
+        const char * why = module_get_load_error(m);
+        if (!why) continue;
+        snprintf(line, sizeof(line), "module not running: %s: %s", module_get_name(m), why);
+        out(line);
+    }
+#endif
+
+    log_camera_line(line, sizeof(line));
+    out(line);
+
+    /* raw units (1/8 EV): 0 = automatic */
+    snprintf(line, sizeof(line), "exposure: shutter %d, aperture %d, ISO %d; lens: %s, %d mm",
+        lens_info.raw_shutter, lens_info.raw_aperture, lens_info.raw_iso, lens_info.name, lens_info.focal_len);
+    out(line);
+
+#ifdef CONFIG_PROP_MOVIE_CONTROL_PARAM
+    /* Canon's recording setup: size, rate, codec, bit depth, Canon Log... */
+    snprintf(line, sizeof(line), "movie setting:");
+    for (int i = 0; i < PROP_MOVIE_CONTROL_PARAM_LEN; i++)
+    {
+        int n = strlen(line);
+        snprintf(line + n, sizeof(line) - n, "%s%02x", i % 4 ? "" : " ", movie_control_param[i]);
+    }
+    out(line);
+#endif
+
+    struct log_settings s = { .out = out, .who = 0, .line = "" };
+    log_each_setting(log_setting, &s);
+    if (s.line[0]) out(s.line);
+}
+
+static void log_state_debug(const char * line)
+{
+    debug_log_line("ML", line);
+}
+
+/* the settings' values at the last look, in log_each_setting()'s order */
+static int * log_values;
+static int log_values_n;
+
+struct log_watch { int i, report; };
+
+static void log_count(const char * who, const struct config_var * var, void * arg)
+{
+    (*(int *) arg)++;
+}
+
+static void log_watch_setting(const char * who, const struct config_var * var, void * arg)
+{
+    struct log_watch * w = arg;
+    int i = w->i++, v = *var->value;
+    if (i >= log_values_n) return;
+    if (w->report && log_values[i] != v)
+        debug_log("ML", "setting: %s %s=%d (was %d)", who, var->name, v, log_values[i]);
+    log_values[i] = v;
+}
+
+/* debug_loop_task, every 200 ms with the debug log on: what changed since the last look */
+static void log_changes_step(void)
+{
+    static char last[256];
+    char line[256];
+    log_camera_line(line, sizeof(line));
+    if (!streq(line, last))
+    {
+        debug_log_line("ML", line);
+        snprintf(last, sizeof(last), "%s", line);
+    }
+
+    static int ticks;
+    if (ticks++ % 5) return;
+    int n = 0;
+    log_each_setting(log_count, &n);
+    struct log_watch w = { 0, 1 };
+    if (n != log_values_n)      /* the first time (or modules loaded since): only store them */
+    {
+        if (log_values) free(log_values);
+        log_values = malloc(n * sizeof(int));
+        log_values_n = log_values ? n : 0;
+        w.report = 0;
+    }
+    if (log_values) log_each_setting(log_watch_setting, &w);
+}
+
 /* debug_loop_task: the log task starts once the entry is on (file access, so not from
  * debug_log(), which may run in a handler) */
 static void debug_log_step(void)
 {
+    if (debug_log_state > 0 && debug_logs)
+        log_changes_step();
     if (!config_loaded() || debug_log_state)
         return;
     if (!debug_logs)
@@ -638,6 +810,7 @@ static void debug_log_step(void)
         send_log_data((uint8_t *) debug_log_early, debug_log_early_n);
         debug_log_early_n = 0;
     }
+    log_state(log_state_debug);
 }
 #else
 int debug_log_enabled(void) { return 0; }
@@ -712,6 +885,14 @@ int dm_ring_dump(const char * name)
 #endif
 
 #ifdef CONFIG_CRASH_LOG
+#ifdef FEATURE_DEBUG_LOGS
+static FILE * log_file;
+static void log_state_file(const char * line)
+{
+    my_fprintf(log_file, "%s\n", line);
+}
+#endif
+
 static void save_crash_log()
 {
     static char log_filename[100];
@@ -744,6 +925,12 @@ static void save_crash_log()
             "Free Memory  : %dK + %dK\n",
             m/1024, M/1024
         );
+#ifdef FEATURE_DEBUG_LOGS
+        my_fprintf(f, "\nWhat was on, %d ms after power-on (read after the crash):\n", get_ms_clock());
+        log_file = f;
+        log_state(log_state_file);
+        log_file = 0;
+#endif
 
         FIO_CloseFile(f);
     }
@@ -920,6 +1107,13 @@ static void frz_tasks(void)
     }
 }
 
+#ifdef FEATURE_DEBUG_LOGS
+static void frz_line(const char * line)
+{
+    frz_printf("%s\n", line);
+}
+#endif
+
 /* 0 = not saved, else the log number + 1 */
 static int freeze_log_save(int ctrl, int gmt, uint32_t now)
 {
@@ -953,6 +1147,10 @@ static int freeze_log_save(int ctrl, int gmt, uint32_t now)
     /* DryOS handles, as in the tasks' wait_obj */
     frz_printf("bmp_lock %08x, winsys_sem %08x\n", (uint32_t) bmp_lock, (uint32_t) winsys_sem);
     frz_words("gui_main_struct", (uint32_t) &gui_main_struct, 16);
+#ifdef FEATURE_DEBUG_LOGS
+    frz_printf("\nWhat was on:\n");
+    log_state(frz_line);
+#endif
     frz_tasks();
     frz_flush();
     FIO_CloseFile(frz_file);

@@ -255,6 +255,7 @@ PROP_HANDLER(PROP_VIDEO_MODE)
 volatile int video_mode_size_code = -1;     /* Canon's movie size: 0 FHD, 5 UHD / 4K */
 volatile int video_mode_movie_crop = 0;     /* Canon's movie crop on */
 volatile int video_mode_fps_x100 = 0;       /* exact frame rate x 100 (2398, 2500, 2997...) */
+uint8_t movie_control_param[PROP_MOVIE_CONTROL_PARAM_LEN];  /* the last one, whole (for the logs) */
 
 PROP_HANDLER(PROP_MOVIE_CONTROL_PARAM)
 {
@@ -263,6 +264,7 @@ PROP_HANDLER(PROP_MOVIE_CONTROL_PARAM)
     video_mode_resolution = 0;
     video_mode_fps_x100 = buf[1];
     video_mode_fps = (buf[1] + 50) / 100;   /* as for PROP_VIDEO_MODE: 29.97 -> 30 */
+    memcpy(movie_control_param, buf, PROP_MOVIE_CONTROL_PARAM_LEN);
 }
 
 PROP_HANDLER(PROP_MOVIE_CROP_MODE)

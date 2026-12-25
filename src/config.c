@@ -46,6 +46,9 @@ static int config_file_pos = 0;
 
 extern struct config_var _config_vars_start[];
 extern struct config_var _config_vars_end[];
+
+struct config_var* get_config_vars_start() { return _config_vars_start; }
+struct config_var* get_config_vars_end() { return _config_vars_end; }
 static struct semaphore *config_save_sem = 0;
 
 
