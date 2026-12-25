@@ -12,6 +12,10 @@ fork brings it to the R6, with extra video features.
 > such commit says so. It has been tested on one camera, comes with no warranty (GPL, see
 > [`COPYING`](COPYING)), and is not for work that matters yet.
 
+<p align="center"><img src="docs/r6/img/cover.png" alt="Magic Lantern on the EOS R6: 5.5K RAW, open gate 4K, clips up to 1:59:59, 24.00p, gyro data, anamorphic desqueeze, next to the camera's recording screen" width="100%"></p>
+
+<p align="center"><img src="docs/r6/img/screens.png" alt="Four screens of the R6 with Magic Lantern: temperature, focal length and battery % on Canon's recording screen with the red frame; ML's bars while recording; the Movie menu; the info page used with an HDMI monitor" width="100%"></p>
+
 ## What's new on the R6
 
 | | Feature | What you get |
@@ -45,25 +49,6 @@ The whole sensor height in one frame: frame it once, then crop the same clip for
 square and vertical. With an anamorphic lens, choose 4:3: 3840x2880 from the full sensor height,
 ready to desqueeze in post. **Display > Anamorphic** shows it desqueezed while you shoot, and
 the clips play back on the camera with the whole picture. At 25p, 29.97p, 23.98p and true 24.00p.
-
-<p align="center"><img src="docs/r6/img/open-gate-frame.jpg" alt="An open gate 4K frame from the R6, 4096x2736, with 16:9, 1:1 and 9:16 framings inside it" width="800"><br>
-<em>One open gate frame from the R6: 4096x2736, with room for 16:9, 1:1 and 9:16.</em></p>
-
-### On the camera
-
-<p align="center"><img src="docs/r6/img/info-screen.png" alt="Info screen with HDMI on the R6 camera screen while recording: REC 0:07, card space, shutter angle 180°, ISO, white balance, 4K 25p, battery, temperature, open gate off, heat budget, red frame" width="720"><br>
-<em>The info screen while recording: the camera screen shows your settings, the HDMI monitor the clean picture.</em></p>
-
-<table>
-<tr>
-<td width="50%"><img src="docs/r6/img/movie-menu.png" alt="ML Movie menu on the R6: time limit 59:59, REC with HDMI + screen, shutter angle, heat timer, ALL-I, RAW video (CRM) ON, 24.00p, open gate 4K"></td>
-<td width="50%"><img src="docs/r6/img/internal-temp.png" alt="Debug > Internal Temp: the R6's temperature sensors, heat timer and heat budget"></td>
-</tr>
-<tr>
-<td align="center"><em>The Movie menu: clip length, HDMI + screen, shutter angle, heat timer, ALL-I, RAW video, 24.00p and open gate.</em></td>
-<td align="center"><em>Internal Temp: every sensor, the heat timer and the heat budget, live.</em></td>
-</tr>
-</table>
 
 ## Also included
 
