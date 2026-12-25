@@ -3861,7 +3861,7 @@ static struct lvinfo_item info_items[] = {
         .which_bar = LV_TOP_BAR_ONLY,
         .update = clock_update,
         .preferred_position = -50,
-        .priority = -1,
+        .priority = -3,     /* the first to go in a full bar */
     },
     {
         .name = "Disp preset",
@@ -3904,7 +3904,7 @@ static struct lvinfo_item info_items[] = {
         .name = "MVI number",
         .which_bar = LV_TOP_BAR_ONLY,
         .update = mvi_number_update,
-        .priority = -2,     /* the first to go in a full bar */
+        .priority = -2,     /* in a full bar it goes right after the clock */
     },
     {
         .name = "FPS",
@@ -3931,7 +3931,7 @@ static struct lvinfo_item info_items[] = {
         .which_bar = LV_TOP_BAR_ONLY,
         .update = rec_indicator_space_update,
         .preferred_position = 127,
-        /* in a full bar, hide other items first (the file name goes first) */
+        /* in a full bar, hide other items first (the clock goes first) */
         .priority = 2,
     },
     #endif
@@ -4006,7 +4006,7 @@ static struct lvinfo_item info_items[] = {
 #ifdef FEATURE_INFO_ON_CANON_SCREENS
 /* Display > Info on Canon screens: some items of ML's bars, on Canon's INFO screens with
  * icons too, where ML draws no bars. In ML's own layer, on a line that Canon leaves free
- * (CANON_INFO_X: its centre, CANON_INFO_Y: its top). */
+ * (CANON_INFO_X: its centre, CANON_INFO_Y: its top); the battery next to Canon's (CANON_BATT_*). */
 #ifndef CONFIG_COMPOSITOR_DEDICATED_LAYER
 #error FEATURE_INFO_ON_CANON_SCREENS needs CONFIG_COMPOSITOR_DEDICATED_LAYER
 #endif
@@ -4020,81 +4020,81 @@ int canon_info_enabled()
     return canon_info_temp || canon_info_focal || canon_info_batt;
 }
 
-/* called every 100 ms from the LiveView task while ML's bars are off */
-void canon_info_draw()
+/* texts side by side, with their own colors (-1: white, no background) */
+struct canon_info_line
 {
-    static int x1 = 0, x2 = 0;              /* what is drawn; x2 = 0: nothing */
-    static char old[40] = "";
-    static int last = 0;
+    int x, y, w;            /* where it is drawn; w = 0: nothing */
+    char drawn[40];
+};
 
-    char text[3][12];
-    int fg[3], bg[3], n = 0, width = 0;
-    const int font = FONT_MED_LARGE, gap = 16;
-    extern int canon_info_screen_shown();
+static void canon_info_line_clear(struct canon_info_line * l)
+{
+    if (l->w) bmp_fill(COLOR_EMPTY, l->x - 4, l->y - 2, l->w + 8, 32);
+    l->w = 0;
+}
 
-    if (gui_menu_shown())
-    {
-        x2 = 0;     /* the menu cleared it, and clears its own screen when it closes */
-        return;
-    }
-    int show = canon_info_enabled() && canon_info_screen_shown();
-    if (!show && !x2) return;
-    if (show && x2 && !should_run_polling_action(500, &last)) return;
-
-    if (show)
-    {
-        if (canon_info_temp && lvinfo_get_value("Temperature", text[n], sizeof(text[n]), &fg[n], &bg[n])) n++;
-        if (canon_info_focal && lvinfo_get_value("Focal len", text[n], sizeof(text[n]), &fg[n], &bg[n])) n++;
-    }
-
-    #ifdef CONFIG_BATTERY_INFO
-    /* the battery draws itself (icon and percent), as in the bottom bar */
-    struct lvinfo_item batt = { .color_bg = COLOR_EMPTY };
-    int batt_i = -1;
-    if (show && canon_info_batt)
-    {
-        batt_update(&batt, 0);
-        snprintf(text[n], sizeof(text[n]), "%d%%", GetBatteryLevel());
-        fg[n] = bg[n] = -1;
-        batt_i = n++;
-        width += batt.width - bmp_string_width(font, text[batt_i]);
-    }
-    #endif
-
+/* cx: centre, y: top */
+static void canon_info_line_draw(struct canon_info_line * l, int cx, int y, int font,
+                                 int n, char text[][12], const int * fg, const int * bg)
+{
+    const int gap = 16;
     char now[40] = "";
+    int w = 0;
     for (int i = 0; i < n; i++)
     {
-        width += bmp_string_width(font, text[i]) + (i ? gap : 0);
+        w += bmp_string_width(font, text[i]) + (i ? gap : 0);
         STR_APPEND(now, "%s %d|", text[i], bg[i]);
     }
 
     /* the same text is drawn over itself: no flicker, and it's back if the screen was cleared */
-    int x = CANON_INFO_X - width / 2;
-    if (x2 && (strcmp(now, old) || x - 4 != x1))
-    {
-        bmp_fill(COLOR_EMPTY, x1, CANON_INFO_Y - 4, x2 - x1, 38);
-        x2 = 0;
-    }
-    snprintf(old, sizeof(old), "%s", now);
-    if (!n) return;
+    int x = cx - w / 2;
+    if (strcmp(now, l->drawn) || x != l->x || y != l->y || w != l->w)
+        canon_info_line_clear(l);
+    snprintf(l->drawn, sizeof(l->drawn), "%s", now);
+    l->x = x; l->y = y; l->w = w;
 
-    x1 = x - 4;
-    x2 = x + width + 4;
     for (int i = 0; i < n; i++)
     {
-        #ifdef CONFIG_BATTERY_INFO
-        if (i == batt_i)
-        {
-            batt.x = x + batt.width / 2;
-            batt.y = CANON_INFO_Y - 1;
-            batt_update(&batt, 1);
-            continue;       /* always the last one */
-        }
-        #endif
         int f = FONT(font, fg[i] < 0 ? COLOR_WHITE : fg[i], bg[i] < 0 ? COLOR_EMPTY : bg[i]);
-        bmp_printf(bg[i] < 0 ? SHADOW_FONT(f) : f, x, CANON_INFO_Y, "%s", text[i]);
+        bmp_printf(bg[i] < 0 ? SHADOW_FONT(f) : f, x, y, "%s", text[i]);
         x += bmp_string_width(font, text[i]) + gap;
     }
+}
+
+/* called every 100 ms from the LiveView task while ML's bars are off */
+void canon_info_draw()
+{
+    static struct canon_info_line line, batt;
+    static int last = 0;
+    extern int canon_info_screen_shown();
+
+    if (gui_menu_shown())
+    {
+        line.w = batt.w = 0;    /* the menu cleared them, and clears its own screen when it closes */
+        return;
+    }
+    int drawn = line.w || batt.w;
+    int show = canon_info_enabled() && canon_info_screen_shown();
+    if (!show && !drawn) return;
+    if (show && drawn && !should_run_polling_action(500, &last)) return;
+
+    char text[2][12];
+    int fg[2], bg[2], n = 0;
+    if (show && canon_info_temp && lvinfo_get_value("Temperature", text[n], sizeof(text[n]), &fg[n], &bg[n])) n++;
+    if (show && canon_info_focal && lvinfo_get_value("Focal len", text[n], sizeof(text[n]), &fg[n], &bg[n])) n++;
+    if (n) canon_info_line_draw(&line, CANON_INFO_X, CANON_INFO_Y, FONT_MED_LARGE, n, text, fg, bg);
+    else canon_info_line_clear(&line);
+
+    #ifdef CONFIG_BATTERY_INFO
+    if (show && canon_info_batt)
+    {
+        /* next to Canon's own battery icon */
+        snprintf(text[0], sizeof(text[0]), "%d%%", GetBatteryLevel());
+        fg[0] = bg[0] = -1;
+        canon_info_line_draw(&batt, CANON_BATT_X, CANON_BATT_Y, CANON_BATT_FONT, 1, text, fg, bg);
+    }
+    else canon_info_line_clear(&batt);
+    #endif
 }
 
 static struct menu_entry canon_info_menus[] = {
@@ -4120,7 +4120,7 @@ static struct menu_entry canon_info_menus[] = {
                 .name = "Battery level",
                 .priv = &canon_info_batt,
                 .max = 1,
-                .help = "Exact battery level, in percent.",
+                .help = "Exact battery level, next to Canon's battery icon.",
             },
             #endif
             MENU_EOL

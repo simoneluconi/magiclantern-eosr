@@ -162,7 +162,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 ### Temperatures and the LiveView top bar
 
 - **Debug > Internal Temp** lists the temperature sensors, Canon's overheat status, the movie heat timer (minutes left) and the heat budget.
-- With **Overlay > Global Draw** on and Canon's **clean INFO screen**, ML's top bar shows the temperature, and in movie mode the heat timer and budget. These are hidden in Full HD, where Canon has no heat timer. In movie mode the right end of the top bar is always left free for Canon's REC indicator. If the bar is full, the file name is hidden first.
+- With **Overlay > Global Draw** on and Canon's **clean INFO screen**, ML's top bar shows the temperature, and in movie mode the heat timer and budget. These are hidden in Full HD, where Canon has no heat timer. In movie mode the right end of the top bar is always left free for Canon's REC indicator. If the bar is full, the clock is hidden first, then the file name.
 - While recording, the top bar shows the length of the clip next to Canon's REC indicator. In the viewfinder Canon shows it.
 - The battery icon at the right of the bottom bar shows the exact charge in %, as in Canon's Battery info menu, updated every 10 seconds. Its colour follows Canon's levels: full and 3 bars in white, half and a quarter in yellow, low and empty in red. **Debug > Battery level** also estimates the time left; the estimate is reliable once the charge has dropped by a couple of percent.
 - After a mode change (photo/movie, mode dial), ML waits 3 seconds while Canon shows its own info.
@@ -193,7 +193,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 ### Display > Info on Canon screens
 
 - Keep Canon's INFO screens with their icons, and add what they don't show: **Temperature** (°C or °F, orange from 50 °C and red from 60 °C), **Focal length**, live while you zoom, and **Battery level** in %. Each has its own ON/OFF.
-- They sit together on one line in the lower part of the image, clear of Canon's icons, histogram and level. In photo and movie mode, on the screen and in the viewfinder, also while recording.
+- The battery % is next to Canon's battery icon; the others are on one line in the lower part of the image, clear of Canon's icons, histogram and level. In photo and movie mode, on the screen and in the viewfinder, also while recording.
 - They need **Overlay > Global Draw**. On Canon's clean INFO screen ML's bars show the same info.
 
 ### Display > Info screen with HDMI

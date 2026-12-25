@@ -206,10 +206,16 @@
 extern int lv_display_is_evf(void);     /* faceyuv.c: the EVF alone is on */
 #define LV_OVERLAYS_MODE_CLEAN (lv_display_is_evf() ? 0 : 3)
 #define LV_OVERLAYS_MODE_NO_IMAGE 6
-/* FEATURE_INFO_ON_CANON_SCREENS: a line (centre, top) that Canon leaves free on every INFO screen,
- * photo and movie, LCD and EVF, also with the histogram and the level (seen on camera) */
+/* FEATURE_INFO_ON_CANON_SCREENS: one place (centre, top) for all modes, free on every INFO screen:
+ * photo and movie, LCD and EVF, also with the histogram and the level (seen on camera). Between
+ * aperture and ISO there is room only in movie mode M without auto ISO */
 #define CANON_INFO_X 330
 #define CANON_INFO_Y 342
+/* the battery %, next to Canon's battery icon: on its right on the LCD in movie mode, under it in photo
+ * mode (the IS icon is on its right), over it in the EVF (it is in the bottom right corner) */
+#define CANON_BATT_X    (lv_display_is_evf() ? 693 : is_movie_mode() ? 300 : 388)
+#define CANON_BATT_Y    (lv_display_is_evf() ? 452 : is_movie_mode() ? 18 : 46)
+#define CANON_BATT_FONT (!lv_display_is_evf() && is_movie_mode() ? FONT_MED_LARGE : FONT_MED)
 
 /* In the EVF's clean screen Canon draws the movie REC timer in the bottom
  * right corner of the image (EVF rows 817..860 of 960, ML y ~430..453),
