@@ -51,6 +51,15 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - Unplugging HDMI stops the clip, which is saved normally.
 - In this mode Canon's REC indicator reads **HDMI**, also without the cable: the clip still goes to the card. With this option off, Canon's camera + external monitor setting does not record to the card even with the cable out: set HDMI display back to monitor only.
 
+### Movie > Tally light
+
+- The AF lamp on the front of the camera tells whoever is in front of it what the camera is doing:
+  - **REC**: on for as long as the camera is recording, steady.
+  - **Warnings**: off, and it blinks only when something needs you, also before you press REC.
+  - **REC + warnings**: both.
+- **Slow blink**: 6 minutes of recording or less left on the card. **Fast blink**: the battery is low, or the card has less than a minute left (or can't record).
+- **REC brightness** (in the submenu, Q): **Full**, or **Low** for a faint light that doesn't disturb in dark scenes or with a subject close to the lens. The warnings always blink at full brightness.
+
 ### Movie > Shutter angle
 
 - Set the shutter as an angle of the frame, as on cinema cameras. Turn it **ON** in the menu (180° at first) and pick the angle in its submenu (**Q**) or with the **main dial** in LiveView: **360°, 270°, 180°, 172.8°, 144°, 90°, 45°**. It works while recording too, with a clean change from one frame to the next.
@@ -147,16 +156,8 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - The frame follows the image the camera shows: 16:9, open gate 3:2 and 4:3, and the Display > Anamorphic preview.
 - **Red Crossout**: a crossed red box with "NOT RECORDING" over the image until you press REC. Nothing on the image while recording.
 - **REC/STBY**: a small label at the top right, white on red "REC" while recording, "STBY" when not.
-- All three need Global Draw and Canon's clean INFO screen. Only the display has them, not the clip.
-
-### Movie > Movie Tweaks > Tally light
-
-- The AF lamp on the front of the camera tells whoever is in front of it what the camera is doing:
-  - **REC**: on for as long as the camera is recording, steady.
-  - **Warnings**: off, and it blinks only when something needs you, also before you press REC.
-  - **REC + warnings**: both.
-- **Slow blink**: 6 minutes of recording or less left on the card. **Fast blink**: the battery is low, or the card has less than a minute left (or can't record).
-- The lamp has one brightness. It can light up a subject very close to the lens.
+- **Frame + REC/STBY**: the red frame and the label together.
+- All of them need Global Draw. The red frame shows with every Canon INFO screen: with Canon's icons on it goes to the edge of the screen, so it doesn't cover them. The others need Canon's clean INFO screen. Only the display has them, not the clip.
 
 ### Temperatures and the LiveView top bar
 

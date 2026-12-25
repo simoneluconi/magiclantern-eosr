@@ -12,9 +12,9 @@ written for ML developers working on this port or on another DIGIC X camera.
   AllocateMemory pool after boot, in small blocks, and the big sets only when a feature is turned on.
 - **A GUI handler cannot swallow a dial on the R6.** The CameraConductor (CC) changes Tv / Av / ISO / exposure
   compensation itself before the GUI event reaches ML. The fix is an 8-byte hook on CC's "dial judge" (0xE02EBBA6).
-- **ML draws into Canon's GUI layer**, and Canon paints that layer from its own task (CtrlSrv) with no lock. Anything
-  that asks Canon to repaint must run in CtrlSrv. While recording no Canon dialog is under the ML menu, which is the
-  cause of both the dial problem and the missing "REC" after the menu closes.
+- **ML draws into a compositor layer of its own**, above Canon's GUI layer (§3.1). Canon paints its layer from its own
+  task (CtrlSrv) with no lock: anything that asks Canon to repaint must run in CtrlSrv. While recording no Canon
+  dialog is under the ML menu, which is the cause of both the dial problem and the missing "REC" after the menu closes.
 - **The R6 LCD cuts menu text earlier than ML thinks:** keep help and warning lines at or below ~660 px.
 
 All addresses are for R6 firmware 1.9.0 (ROM0 at E0000000, ROM1 at F0000000, 32 MiB). Labels: **[code]** read in
@@ -183,7 +183,8 @@ When it returns 1 the hook answers 3 (callers that get 3 don't read `func`).
 
 ### 3.1 Who paints
 
-- ML has no layer of its own on the R6 (`CONFIG_COMPOSITOR_XCM`): it draws into **Canon's GUI layer**.
+- ML has a **layer of its own** (`CONFIG_COMPOSITOR_DEDICATED_LAYER`), above Canon's GUI layer: Canon's redraws don't
+  erase ML's pixels, and ML's don't erase Canon's. This is why the red REC frame can stay over Canon's INFO screens.
 - Canon's GUI runs in task **CtrlSrv**: GuiMainTask only forwards events to it. Painting is synchronous, in the task
   that asks for it, and **takes no lock**; only the final VRAM transfer takes `winsys_sem`, which stays taken until
   the display has really been updated [code].
@@ -265,7 +266,7 @@ When it returns 1 the hook answers 3 (callers that get 3 don't read `func`).
 | Debug logs and crash log | `FEATURE_DEBUG_LOGS` (`src/debug.c`): `debug_log(who, fmt, ...)` / `debug_log_line()` copy a line to ML's disk log (`src/log.c`), here in its append mode (`init_log_append`: the file is opened, written and closed every 0.5 s, so a hang keeps what was flushed). Safe from handlers (memory copy only). Lines before ML's config is read wait in a 4 KB buffer. Modules look the functions up weakly. `CONFIG_CRASH_LOG` was off on the R6; on now: ML's assert hook at `DRYOS_ASSERT_HANDLER` writes `ML/LOGS/CRASHnn.LOG` (`CONFIG_CRASH_LOG_DIR`) and `dm_ring_dump()` Canon's DryosDebugMsg rings (`DM_RING_PTR` 0x52A8) to `CRASHnn.BIN` (decode with tools/ring/dmx.py). Canon's `dumpf` is not called (`CONFIG_CRASH_LOG_NO_DUMPF`). Camera: ML assert → ASSERT00.LOG + 4-block BIN + DEBUG.LOG line; 62 s open gate clip with the log on, no frame lost [code + cam] |
 | LiveView stop on request | `lv_stop_request()` (`src/tweaks.c`) stops the LiveView for a moment through Canon's MENU mode, so that open gate and the anamorphic preview take effect without the user opening a menu. Never while Canon is still switching mode: a stop about 0.1 s after the dial went from photo to movie left Canon's exposure task stuck, and its full message queue asserted 3-4 s later (freeze or restart). The LiveView and the shooting mode must have been the same for 1.5 s, and a request no longer needed is dropped. Camera: frozen at the first or second switch before, 66 switches without a freeze after [cam] |
 | Movie Restart | `FEATURE_MOVIE_RESTART` with `MVR_TIME_LIMIT_STOP_CALLER` (`src/movtweaks.c`): ML's own option, here only after a stop at the time limit; `movie_start()` / `movie_end()` press the R6's REC button (`BGMT_PRESS_REC`) |
-| Tally light | `FEATURE_TALLY_LIGHT` (`src/movtweaks.c`): the AF-assist lamp through `front_lamp_set()` (`platform/R6.190/function_overrides.c`), one message per change; the lamp keeps the blink rhythm by itself. One brightness only. The warnings use the battery level of ML's icon and Canon's own recording time left on the card [cam] |
+| Tally light | `FEATURE_TALLY_LIGHT` (`src/movtweaks.c`): the AF-assist lamp through `front_lamp_set()` (`platform/R6.190/function_overrides.c`), one message per change; the lamp keeps the blink rhythm by itself. The MPU ignores the duty byte, but it keeps times down to 1 ms: 1 ms on and 29 off (33 Hz) look like a steady light with about 3% of the brightness, the "Low" level; at 24 Hz and below it's seen to flicker. The warnings use the battery level of ML's icon and Canon's own recording time left on the card [cam] |
 | Task stacks | Canon's `task_create()` takes the stack from DryOS system memory (904.5 KiB, nearly full in LV), and asserts (Err 70, `SystemIF::KerTask.c:209`) when no block fits. ML's tasks and the modules' took ~200 KB there: with them Canon's own network start (Wi-Fi scan, `FTP_Initialize`, task NwMgr) failed. `task_create_with_stack()` (`src/tasks.c`) starts a task on a stack the caller owns (R6 stubs create_task_internal / start_task_internal); the R6 `task_create()` (`platform/R6.190/function_overrides.c`) now runs every ML task on a stack from ML's memory (Canon's AllocateMemory pool), freed once the task has ended, so ~234 KB stay free for Canon. Cost: ~200 KB less in AllocateMemory [code + cam] |
 
 ### 4.1 From the first R6 fork to standard ML
