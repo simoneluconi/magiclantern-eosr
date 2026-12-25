@@ -3393,15 +3393,17 @@ static LVINFO_UPDATE_FUNC(heat_budget_update)
 }
 #endif
 
+#ifndef CARD_REC_TIME_LEFT      /* the bar's space is for the recording time there */
 static LVINFO_UPDATE_FUNC(mvi_number_update)
 {
     LVINFO_BUFFER(12);
-    
+
     if (is_movie_mode() && !raw_lv_is_enabled())
     {
         snprintf(buffer, sizeof(buffer), "MVI_%04d", get_shooting_card()->file_number);
     }
 }
+#endif
 
 static LVINFO_UPDATE_FUNC(fps_update)
 {
@@ -3466,15 +3468,41 @@ int movie_rec_seconds()
     return clock_ms < 1500 ? -1 : clock_ms / 1000;
 }
 
-/* next to Canon's REC indicator, which has no time in the clean INFO screen */
+#ifdef CARD_REC_TIME_LEFT
+static int (*crm_raw_active)() = MODULE_FUNCTION(crm_raw_active);    /* crmraw: REC takes a .CRM */
+
+/* recording time left on the card in standby, in seconds; -1 = nothing to show */
+static int movie_standby_seconds()
+{
+    static int left = -1, aux = INT_MIN;
+
+    /* Canon's estimate is for its own clips */
+    if (!is_movie_mode() || RECORDING || crm_raw_active())
+        return -1;
+    if (should_run_polling_action(1000, &aux))
+        left = CARD_REC_TIME_LEFT();
+    return left;
+}
+#endif
+
+/* next to Canon's REC indicator, which has no time in the clean INFO screen; as Canon's own
+ * time: what is left on the card in standby, the length of the clip while recording */
 static LVINFO_UPDATE_FUNC(rec_time_update)
 {
     LVINFO_BUFFER(12);
     int s = movie_rec_seconds();
-    if (s < 0) return;
     #ifdef EVF_DISPLAY_ACTIVE
     if (EVF_DISPLAY_ACTIVE) return;     /* Canon shows it there */
     #endif
+    #ifdef CARD_REC_TIME_LEFT
+    int left = movie_standby_seconds();
+    if (left >= 0)
+    {
+        snprintf(buffer, sizeof(buffer), "%dh%02d", left / 3600, left / 60 % 60);
+        return;
+    }
+    #endif
+    if (s < 0) return;
     if (s >= 3600) snprintf(buffer, sizeof(buffer), "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
     else snprintf(buffer, sizeof(buffer), "%02d:%02d", s / 60, s % 60);
 }
@@ -3900,12 +3928,14 @@ static struct lvinfo_item info_items[] = {
         .priority = -1,
     },
     #endif
+    #ifndef CARD_REC_TIME_LEFT
     {
         .name = "MVI number",
         .which_bar = LV_TOP_BAR_ONLY,
         .update = mvi_number_update,
         .priority = -2,     /* in a full bar it goes right after the clock */
     },
+    #endif
     {
         .name = "FPS",
         .which_bar = LV_TOP_BAR_ONLY,

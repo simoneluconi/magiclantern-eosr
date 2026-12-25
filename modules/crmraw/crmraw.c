@@ -193,6 +193,8 @@ static int movie_standby(void) { return lv_movie_select == 2 && shooting_type ==
  * them on, REC (key and remote) is Canon's own recording again, as the menu says ("turn it off
  * for RAW"); before, the press only showed a notice and nothing recorded */
 static int raw_owns_rec(void) { return crm_on && movie_standby() && !other_modules_on(); }
+/* for the core's info bar (lens.c): REC makes a take of this module, not Canon's clip */
+int crm_raw_active(void) { return crm_on && !other_modules_on(); }
 
 /* A refusal before the take task, as the task's own: the notice, Last take in the menu and the
  * debug log. Called from the key handler: NotifyBox and crm_note only copy text (no file, no
