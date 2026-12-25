@@ -110,17 +110,28 @@ static int exists(const char *path, void *ctx)
     return !FIO_GetFileSize(path, &size);
 }
 
-/* numbers of the files in X:/DCIM/100CANON */
+/* X:/DCIM/100CANON, on a card where Canon has not made it yet (formatted, or emptied on a
+ * computer). Harmless if it is there: Canon's CreateDirectory then only returns an error. */
+static void dcim_create(char drive)
+{
+    char dcim[] = "A:/DCIM", dir[] = "A:/" CRM_DCIM_DIR;
+    dcim[0] = dir[0] = drive;
+    FIO_CreateDirectory(dcim);
+    int err = FIO_CreateDirectory(dir);
+    crm_note("no files in %s, create: %x", dir, err);
+}
+
+/* numbers of the files in X:/DCIM/100CANON. FindFirst fails for a missing folder and may for
+ * an empty one: both are "no files" (crm_take_names checks the chosen name anyway). */
 static int dcim_scan(char drive, uint8_t used[CRM_USED_BYTES])
 {
     char dir[] = "A:/" CRM_DCIM_DIR "/";
     dir[0] = drive;
     memset(used, 0, CRM_USED_BYTES);
-    if (!is_dir(dir)) return 0;
     struct fio_file *file = alloc_fio_file();
     if (!file) return 0;
     struct fio_dirent *d = FIO_FindFirstEx(dir, file);
-    if (IS_ERROR(d)) { free(file); return 0; }
+    if (IS_ERROR(d)) { free(file); dcim_create(drive); return 1; }
     do
     {
         struct file_info info = convert_fio_file_info(file);
