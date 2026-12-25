@@ -757,12 +757,12 @@ static void log_watch_setting(const char * who, const struct config_var * var, v
 /* debug_loop_task, every 200 ms with the debug log on: what changed since the last look */
 static void log_changes_step(void)
 {
-    static char last[256];
+    static char last[256];      /* empty: the first look, just after the report, only stores */
     char line[256];
     log_camera_line(line, sizeof(line));
     if (!streq(line, last))
     {
-        debug_log_line("ML", line);
+        if (last[0]) debug_log_line("ML", line);
         snprintf(last, sizeof(last), "%s", line);
     }
 
@@ -773,7 +773,7 @@ static void log_changes_step(void)
     mmu_state_line(line, sizeof(last_mmu));
     if (!streq(line, last_mmu))
     {
-        debug_log_line("ML", line);
+        if (last_mmu[0]) debug_log_line("ML", line);
         snprintf(last_mmu, sizeof(last_mmu), "%s", line);
     }
 #endif

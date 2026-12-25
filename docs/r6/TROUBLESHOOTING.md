@@ -42,7 +42,8 @@ Use **slot 2**, an **SDHC card of 32 GB or less, FAT32**, with the `SCRIPT` flag
 Remove the battery. Then report what you did before it happened: menu item, mode, card, and any USB activity, with the files in `ML/LOGS`:
 
 - `CRASHnn.LOG` and `CRASHnn.BIN`: saved by themselves at an Err 70, with Canon's own log before it.
-- `DEBUG.LOG`: turn on **Debug > Debug logs** and do it again. ML and every module write what they do there.
+- `FREEZEnn.LOG` and `FREEZEnn.BIN`: saved by themselves when the menus and buttons stop responding for 8 seconds.
+- `DEBUG.LOG`: if there is no crash or freeze file, turn on **Debug > Debug logs** and do it again. It says which modules and settings were on, and what happened up to the freeze.
 
 If you were using USB/PTP, check that your `ptpcam` is the fixed version (see [USB-PTP.md](USB-PTP.md)).
 

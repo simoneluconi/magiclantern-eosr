@@ -194,9 +194,10 @@ Only features the R6 does not have already are enabled. Every new option starts 
 
 ### Debug > Debug logs
 
-- ON: ML and every module (open gate, 24.00p, ALL-I, RAW video, gyro data) write what they do to one file, `ML/LOGS/DEBUG.LOG`, one line each with the time since power-on and the module's name. A new power-on starts with a line with the date and the ML version. OFF by default.
+- ON: ML and every module (open gate, 24.00p, ALL-I, RAW video, gyro data) write what they do to one file, `ML/LOGS/DEBUG.LOG`, one line each with the time since power-on and the module's name. A new power-on starts with the date, the ML version and what was on: modules, movie mode, lens, and every ML setting you changed. Then each change gets its own line. OFF by default.
 - After an Err 70, ML saves `ML/LOGS/CRASHnn.LOG` with Canon's error and `CRASHnn.BIN` with Canon's own log before it, also with Debug logs OFF.
 - If the menus and buttons stop responding for 8 seconds while the image keeps running, ML saves `ML/LOGS/FREEZEnn.LOG` and `FREEZEnn.BIN`, also with Debug logs OFF.
+- The crash and freeze logs also say what was on.
 - Attach these files when you report a problem.
 
 ### Debug > Screenshot
