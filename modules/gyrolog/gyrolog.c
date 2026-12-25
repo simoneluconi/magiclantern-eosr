@@ -91,7 +91,9 @@ static uint32_t gl_reserved;                    /* file size the reserve has rea
 static int gl_rsv_on;                           /* reserving (off after a failure) */
 static int gl_rsv_ms_max;                       /* longest reserve step, ms */
 static int gl_nomem_take;                       /* this take had no memory: not tried again */
-static uint64_t gl_t0;                          /* REC start */
+static uint64_t gl_t0;                          /* REC start, plus gl_t_base */
+static int gl_t_base;                           /* 10^9 us (1000 s) steps taken off all times: an int of
+                                                 * microseconds ends at 35:47, a clip can last 2 hours */
 static volatile uint64_t gl_rec_on_us, gl_rec_off_us;   /* get_us_clock() at Canon's last REC start / stop */
 static volatile int gl_rec, gl_recs;            /* recording now; REC starts so far */
 static int gl_take;                             /* the one this take belongs to */
@@ -315,6 +317,16 @@ static const char * gl_milli(char * buf, int v)
     return buf;
 }
 
+/* microseconds from the REC start as a number: gl_t_base * 10^9 + us */
+#define GL_BASE_US  1000000000
+static const char * gl_us(char * buf, int us)
+{
+    int g = gl_t_base + us / GL_BASE_US;
+    if (g) snprintf(buf, 16, "%d%09d", g, us % GL_BASE_US);
+    else snprintf(buf, 16, "%d", us);
+    return buf;
+}
+
 /* raw * 1000 / scale without 64-bit math (raw up to a few million) */
 static int gl_mdps(int raw, int scale)
 {
@@ -350,8 +362,9 @@ static void gl_focal_step(void)
 static void gl_frame_open(int first)
 {
     int mm = gl_focal_at(gl_f_t);
-    gl_put("{\"frame\":{\"startTimestampUs\":%d,\"endTimestampUs\":%d,\"frameNumber\":%d,",
-           gl_f_t, gl_f_t + (gl_readout_us ? gl_readout_us : gl_per_us), gl_frame);
+    char a[16], b[16];
+    gl_put("{\"frame\":{\"startTimestampUs\":%s,\"endTimestampUs\":%s,\"frameNumber\":%d,",
+           gl_us(a, gl_f_t), gl_us(b, gl_f_t + (gl_readout_us ? gl_readout_us : gl_per_us)), gl_frame);
     if (mm > 0) gl_put("\"lens\":[{\"focalLengthMm\":%d}],", mm);
     gl_put("\"imu\":[");
     gl_f_samples = 0;
@@ -376,6 +389,15 @@ static void gl_frame_next(void)
 static void gl_emit(int s)
 {
     struct gl_set * g = &gl_sets[s];
+    /* 1000 s off all times, once the frame in progress is well past them */
+    if (gl_f_t > GL_BASE_US + 10000000)
+    {
+        gl_t0 += GL_BASE_US;
+        gl_t_base++;
+        gl_f_t -= GL_BASE_US;
+        if (gl_t_end) gl_t_end -= GL_BASE_US;
+        for (int i = 0; i < gl_n_focal; i++) gl_focal[i].t -= GL_BASE_US;
+    }
     int t = (int)(g->t_arm - gl_t0);
     char b[7][16];
     for (int i = 0; i < GL_N; i++, t += 1000000 / GL_RATE)
@@ -390,9 +412,9 @@ static void gl_emit(int s)
         int ax = -(g->ch[CH_AX][i] - GL_ACC_CENTRE) * 9807 / 16384;
         int ay = -(g->ch[CH_AY][i] - GL_ACC_CENTRE) * 9807 / 16384;
         int az =  (g->ch[CH_AZ][i] - GL_ACC_CENTRE) * 9807 / 16384;
-        gl_put("%s{\"sampleTimestampUs\":%d,\"gyroscopeX\":%s,\"gyroscopeY\":%s,\"gyroscopeZ\":%s,"
+        gl_put("%s{\"sampleTimestampUs\":%s,\"gyroscopeX\":%s,\"gyroscopeY\":%s,\"gyroscopeZ\":%s,"
                "\"accelerometerX\":%s,\"accelerometerY\":%s,\"accelerometerZ\":%s}",
-               gl_f_samples ? "," : "", t, gl_milli(b[0], gx), gl_milli(b[1], gy), gl_milli(b[2], gz),
+               gl_f_samples ? "," : "", gl_us(b[6], t), gl_milli(b[0], gx), gl_milli(b[1], gy), gl_milli(b[2], gz),
                gl_milli(b[3], ax), gl_milli(b[4], ay), gl_milli(b[5], az));
         gl_f_samples++;
         gl_rows++;
@@ -562,6 +584,7 @@ static void gl_start(int block)
     gl_blocks = gl_rows = gl_write_err = gl_gap_max = 0;
     gl_n_focal = gl_focal_lost = 0;
     gl_t_end = 0;
+    gl_t_base = 0;
     gl_text = 0;
     if (block < 0 && RD16(GL_MODE))
     {
@@ -617,8 +640,8 @@ fail:
     gl_text = 0;
     if (block >= 0)
     {
-        if (gl_wait_done()) gl_idle();
-        else gl_sets[0].mem = gl_sets[1].mem = 0;   /* as in gl_stop */
+        if (!gl_wait_done()) gl_sets[0].mem = gl_sets[1].mem = 0;   /* as in gl_stop */
+        gl_idle();
     }
 }
 
@@ -640,10 +663,11 @@ static void gl_stop(void)
     gl_t_end = (int)(gl_rec_off_us - gl_t0) + gl_per_us;
     int ok = gl_wait_done();                    /* never cut a block: see the file comment */
     int last = gl_cur;
-    int next = ok && gl_ui && gl_recs != gl_take && gl_rec;     /* the next clip is running */
-    if (next) gl_arm(last ^ 1);
+    /* go on with one more block: the next clip can start while this log is closed */
+    int more = ok && gl_ui;
+    if (more) gl_arm(last ^ 1);
     if (ok) gl_emit(last);
-    if (!next) gl_idle();
+    if (!more) gl_idle();
     gl_frame_close();
     gl_flush();
     FIO_CloseFile(gl_file);
@@ -685,7 +709,22 @@ static void gl_stop(void)
            "data %d, reserved %d, reserve max %d ms, cut %d",
            where, gl_frame, gl_rows, gl_rows / GL_RATE, gl_n_focal, gl_focal_lost ? " (some dropped)" : "",
            gl_gap_max, gl_write_err, (int) gl_data, (int) gl_reserved, gl_rsv_ms_max, chop);
-    if (next) gl_start(last);
+    if (!more) return;
+
+    /* until that block is over */
+    int limit = get_ms_clock() + GL_N * 1500 / GL_RATE;
+    while (1)
+    {
+        if (gl_rec && gl_recs != gl_take) { gl_start(last); return; }
+        if (RD16(GL_DONE)) break;
+        if (get_ms_clock() > limit)
+        {
+            gl_sets[0].mem = gl_sets[1].mem = 0;    /* still in use, as above */
+            break;
+        }
+        msleep(5);
+    }
+    gl_idle();
 }
 
 static void gl_task(void * unused)

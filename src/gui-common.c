@@ -466,6 +466,14 @@ int handle_common_events_by_feature(struct event * event)
     /* a module that owns a button sees it before ML's own handlers can use or eat it */
     if (handle_module_keys_first(event) == 0) return 0;
 
+#ifdef MVR_TIME_LIMIT_STOP_CALLER
+    if (event->param == BGMT_PRESS_REC)
+    {
+        extern void mov_time_limit_rec_key(void);
+        mov_time_limit_rec_key();
+    }
+#endif
+
 #ifdef FEATURE_POWERSAVE_LIVEVIEW
     // these are required for correct shutdown from "LV paused" state
     if (event->param == GMT_GUICMD_START_AS_CHECK || 

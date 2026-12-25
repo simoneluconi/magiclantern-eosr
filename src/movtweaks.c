@@ -612,6 +612,7 @@ void tally_light_step();
 
 #ifdef MVR_TIME_LIMIT_STOP_CALLER
 void mov_time_limit_stop_step();
+void press_rec_button();
 #endif
 
 void movtweak_step()
@@ -1303,21 +1304,60 @@ static uint32_t mov_limit_high_fps_ms;  // 50p / 59.94p
 static uint32_t mov_limit_hfr_ms;       // High Frame Rate
 
 #ifdef MVR_TIME_LIMIT_STOP_CALLER
-// the hook ended the clip; back to 0 when the file is closed
+// 1: the hook ended the clip; 2: the user pressed REC since then, no restart;
+// 0 again when the next clip runs, or there is none
 static volatile int mov_limit_stop;
+
+// From the GUI task: the REC key. Canon ignores it while it closes the file,
+// but the user wants to stop.
+void mov_time_limit_rec_key(void)
+{
+    if (mov_limit_stop && MVR_REC_STATE == 5)
+        mov_limit_stop = 2;
+}
 
 // From movtweak_step, after a clip that ended at the limit: the next one
 // (Movie Restart), or a message, as Canon's own notice does not appear.
+// One REC press per call and no waits: other features need this task.
 void mov_time_limit_stop_step(void)
 {
-    // Canon is still closing the file: longer clips take longer
-    if (!mov_limit_stop || MVR_REC_STATE)
+    static int closed_ms, press_ms, tries;
+    int state = MVR_REC_STATE;
+    if (!mov_limit_stop)
         return;
-    mov_limit_stop = 0;
-    if (movie_restart && lv && is_movie_mode())
-        movie_start();
-    else
+    int now = get_ms_clock();
+    if (state)
+    {
+        // 5: Canon is still closing the file (longer clips take longer);
+        // else the next clip is running, started here or by the user
+        if (state != 5) mov_limit_stop = 0;
+        closed_ms = now;
+        tries = 0;
+        return;
+    }
+    if (!movie_restart || mov_limit_stop == 2 || !is_movie_mode())
+    {
+        mov_limit_stop = 0;
         NotifyBox(5000, "Time limit reached: clip saved");
+        return;
+    }
+    if (now - closed_ms > 8000)
+    {
+        mov_limit_stop = 0;
+        NotifyBox(10000, "Movie Restart: recording did not start");
+        beep();
+        return;
+    }
+    // Canon takes keys again a moment after the file is closed
+    if (!lv || gui_menu_shown() || (icu_uilock & 0xFFFF & ~UILOCK_SHUTTER))
+        return;
+    // the state changes about 20 ms after the key: a second key later than
+    // that can't stop the new clip, this function has already seen it
+    if (tries && now - press_ms < 2000)
+        return;
+    tries++;
+    press_ms = now;
+    press_rec_button();
 }
 #endif
 
@@ -1348,11 +1388,9 @@ static uint32_t __attribute__((used, noinline)) mov_time_limit_hook(void)
     // clip here, as the REC key does, and never let Canon's check match
     if ((caller & ~1) == MVR_TIME_LIMIT_STOP_CALLER && MVR_REC_TIME_MS >= ms)
     {
-        if (MVR_REC_STATE == 3)
-        {
+        // refused (0): asked again in a second
+        if (MVR_REC_STATE == 3 && MVR_END_RECORDING())
             mov_limit_stop = 1;
-            MVR_END_RECORDING();
-        }
         return 0;
     }
 #endif
@@ -1713,6 +1751,9 @@ static void change_mov_time_limit(void* priv, int delta)
     if (err)
     {
         mov_time_limit = 30 * 60;
+        #if defined(FEATURE_MOVIE_RESTART) && defined(MVR_TIME_LIMIT_STOP_CALLER)
+        movie_restart = 0; // it needs the hook
+        #endif
         NotifyBox(5000, "Time limit patch failed (0x%x), Canon limit kept", err);
     }
 }
@@ -1910,7 +1951,9 @@ static MENU_SELECT_FUNC(movie_restart_toggle)
 {
     if (RECORDING) return;
     movie_restart = !movie_restart;
-    change_mov_time_limit(NULL, 0); // at Canon's limit, the hook only when ON
+    // at Canon's limit the hook is there only with this ON
+    if (mov_time_limit == 30 * 60)
+        change_mov_time_limit(NULL, 0);
 }
 #endif
 

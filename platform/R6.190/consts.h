@@ -433,7 +433,7 @@ extern int winsys_bmp_dirty_bit_neg;
 #define MVR_TIME_LIMIT_STOP_CALLER 0xE0BD265E
 #define MVR_REC_STATE   MEM(0x1654C)
 #define MVR_REC_TIME_MS MEM(0x8E90)     /* set just before the check */
-#define MVR_END_RECORDING() (((void (*)(void)) 0xE0BD1E4D)()) /* Thumb */
+#define MVR_END_RECORDING() (((int (*)(void)) 0xE0BD1E4D)()) /* Thumb; 0 = refused, the clip goes on */
 
 // The MP4 writer limits the clip length too. mp4wInitializeMmlibParam
 // (0xE05F07CA, run at each recording start) sizes the per-file sample

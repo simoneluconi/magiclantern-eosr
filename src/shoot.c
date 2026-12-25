@@ -4871,7 +4871,7 @@ end:
 }
 #endif
 
-static void press_rec_button()
+void press_rec_button()
 {
 #if defined(CONFIG_50D) || defined(CONFIG_5D2)
     fake_simple_button(BGMT_PRESS_SET);
