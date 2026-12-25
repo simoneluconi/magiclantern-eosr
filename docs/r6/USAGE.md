@@ -134,7 +134,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 ### Movie > Movie Tweaks > Movie Restart
 
 - When a clip reaches the **MOV/MP4 time limit**, the camera saves it and starts the next one by itself, until you press REC or the card is full.
-- About 0.3 s are missing between two clips, sometimes 1.5 s: now and then Canon starts a recording a second late.
+- About 0.3 s are missing between two clips, sometimes up to 2 s: now and then Canon starts a recording late.
 - The next clip starts only when the previous file is closed, however long that takes.
 - It restarts only after the time limit: not after the REC button, a full card, a slow card or an error.
 - It works with every limit, also 29:59 (Canon).

@@ -163,7 +163,7 @@ Encoder rows (H.264 E1F1CAFC, HEVC E1F1D84C) [data]. The IPB rates match the R6 
   calls) and returns a value that never matches. Canon's own stop first sets a warning that opens the "Movie recording
   stopped" guide, and DlgLiveView drops every key until a real button closes it. **Movie Restart** then presses REC
   as soon as Canon's recording state (0x1654C) is back to 0, i.e. the file is closed: 0.4 s after the stop with 10 s
-  clips, about 0.3 s missing between the files. [cam]
+  clips, about 0.3 s missing between the files, sometimes up to 2 s. [cam]
 - Maximums: 1:59:59 up to 30p, 59:59 at 50/59.94p, 29:59 with HFR. Canon's 29:59 patches nothing; shorter limits use
   only the hook; above 29:59 the writer, player and display patches below go in too, all or none.
 
