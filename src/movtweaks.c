@@ -37,9 +37,17 @@ enum
     #endif
     #ifdef FEATURE_CROPMARKS    /* drawn in cropmarks.c */
     RECNOTIFY_FRAME,
+    RECNOTIFY_FRAME_TEXT,
     #endif
     RECNOTIFY_COUNT
 };
+
+/* the choices with the REC / STBY label */
+#ifdef FEATURE_CROPMARKS
+#define RECNOTIFY_HAS_TEXT (rec_notify == RECNOTIFY_TEXT || rec_notify == RECNOTIFY_FRAME_TEXT)
+#else
+#define RECNOTIFY_HAS_TEXT (rec_notify == RECNOTIFY_TEXT)
+#endif
 
 #ifdef CONFIG_BLUE_LED
 #define RECNOTIFY_LED (rec_notify == RECNOTIFY_BLUE_LED)
@@ -788,9 +796,9 @@ int get_rec_frame_size()
 }
 
 /* for rec_frame_draw (cropmarks.c): 0 = no frame */
-int rec_notify_frame_size()
+int rec_frame_size_now()
 {
-    return rec_notify == RECNOTIFY_FRAME ? get_rec_frame_size() : 0;
+    return rec_notify == RECNOTIFY_FRAME || rec_notify == RECNOTIFY_FRAME_TEXT ? get_rec_frame_size() : 0;
 }
 #endif
 
@@ -820,7 +828,7 @@ void rec_notify_continuous(int called_from_menu)
     extern void rec_frame_draw();
     BMP_LOCK( rec_frame_draw(); )
     #endif
-    if (rec_notify != RECNOTIFY_CROSSOUT && rec_notify != RECNOTIFY_TEXT)
+    if (rec_notify != RECNOTIFY_CROSSOUT && !RECNOTIFY_HAS_TEXT)
     {
         prev = RECORDING_STATE;
         return;
@@ -845,12 +853,17 @@ void rec_notify_continuous(int called_from_menu)
             draw_line(xc + rx, yc - ry + 1, xc - rx, yc + ry + 1, COLOR_WHITE);
         }
     }
-    else if (rec_notify == RECNOTIFY_TEXT)
+    else if (RECNOTIFY_HAS_TEXT)
     {
             int screen_layout_menu_index = *get_screen_layout_ptr();
             int rec_indic_x = os.x_max;
             int rec_indic_y = get_ml_topbar_pos() + 32;
             if (screen_layout_menu_index > 2) rec_indic_y = rec_indic_y - 60; // bottom modes need shifting up
+            #ifdef FEATURE_CROPMARKS
+            /* inside the red frame, or the two would draw over each other */
+            extern void rec_frame_inside(int * right, int * top);
+            rec_frame_inside(&rec_indic_x, &rec_indic_y);
+            #endif
             if (RECORDING)
             {
                 bmp_printf(
@@ -1997,7 +2010,7 @@ static struct menu_entry movie_tweaks_menus[] = {
                             "Beep, start/stop",
                             #endif
                             #ifdef FEATURE_CROPMARKS
-                            "Red frame",
+                            "Red frame", "Frame + REC/STBY",
                             #endif
                         },
                     .icon_type = IT_DICE_OFF,

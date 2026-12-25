@@ -441,7 +441,8 @@ static int lv_mode_changed_recently(void)
 }
 #endif
 
-int get_global_draw() // menu setting, or off if
+/* any_info_screen: also in Canon's INFO screens with icons (LiveView) */
+static int global_draw_now(int any_info_screen)
 {
 #ifdef FEATURE_GLOBAL_DRAW
     
@@ -487,7 +488,7 @@ int get_global_draw() // menu setting, or off if
         int mode_changed = lv_mode_changed_recently();
         #endif
         return
-            lv_disp_mode == 0 &&
+            (lv_disp_mode == 0 || any_info_screen) &&
             !idle_globaldraw_disable &&
             #ifdef CONFIG_LV_INFO_AFTER_MODE_CHANGE_MS
             !mode_changed &&
@@ -513,10 +514,33 @@ int get_global_draw() // menu setting, or off if
     return 0;
 }
 
+int get_global_draw() // menu setting, or off if
+{
+    return global_draw_now(0);
+}
+
 int get_global_draw_setting() // whatever is set in menu
 {
     return global_draw;
 }
+
+#if defined(FEATURE_REC_NOTIFY) && defined(FEATURE_CROPMARKS)
+/* The red REC frame in Canon's INFO screens with icons, where ML draws
+ * nothing else. Only where ML has a layer of its own: in Canon's layer the
+ * frame would erase parts of the icons. */
+int rec_frame_over_canon_info()
+{
+    #ifdef CONFIG_COMPOSITOR_DEDICATED_LAYER
+    extern int rec_frame_size_now();
+    /* global_draw_now() also updates lv_disp_mode */
+    return rec_frame_size_now() && RECORDING && lv &&
+        global_draw_now(1) && lv_disp_mode != 0 &&
+        liveview_display_idle() && !is_zoom_mode_so_no_zebras();
+    #else
+    return 0;
+    #endif
+}
+#endif
 
 /** Store the waveform data for each of the WAVEFORM_WIDTH bins with
  * 128 levels
@@ -4274,8 +4298,13 @@ livev_hipriority_task( void* unused )
                 #ifdef CONFIG_RAW_LIVEVIEW
                 if (raw_flag) { raw_lv_release(); raw_flag = 0; }
                 #endif
-                while (!zebra_should_run()) 
+                while (!zebra_should_run())
                 {
+                    #if defined(FEATURE_REC_NOTIFY) && defined(FEATURE_CROPMARKS)
+                    /* the red REC frame also shows with Canon's icons */
+                    extern void rec_frame_draw();
+                    BMP_LOCK( rec_frame_draw(); )
+                    #endif
                     msleep(100);
                 }
                 vram_params_set_dirty();

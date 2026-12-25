@@ -744,13 +744,14 @@ static void rec_frame_paint(const struct rec_frame_rect * r, int color)
 
 void rec_frame_draw()
 {
-    extern int rec_notify_frame_size();
+    extern int rec_frame_size_now();
+    extern int rec_frame_over_canon_info();
     static struct rec_frame_rect old;       /* what is drawn; t = 0: nothing */
     struct rec_frame_rect r = { 0, 0, 0, 0, 0 };
 
-    int size = rec_notify_frame_size();
+    int size = rec_frame_size_now();
     if (size && RECORDING && lv && is_movie_mode() && hdmi_code < 5 && !gui_menu_shown()
-        && !digic_zoom_overlay_enabled() && zebra_should_run()
+        && !digic_zoom_overlay_enabled() && (zebra_should_run() || rec_frame_over_canon_info())
         && crop_guide_image(&r.x1, &r.y1, &r.x2, &r.y2))
     {
         /* ML's bars may lie over the image's edges (open gate 3:2): stay inside them */
@@ -769,6 +770,17 @@ void rec_frame_draw()
     }
     if (r.t) rec_frame_paint(&r, COLOR_RED);
     old = r;
+}
+
+/* keep a label at the top right (right edge, top row) inside the red frame; also in
+ * standby, so that it doesn't move at REC */
+void rec_frame_inside(int * right, int * top)
+{
+    extern int rec_frame_size_now();
+    int x1, y1, x2, y2, size = rec_frame_size_now();
+    if (!size || !crop_guide_image(&x1, &y1, &x2, &y2)) return;
+    *right = MIN(*right, x2 - size - 2);
+    *top = MAX(*top, y1 + size + 2);
 }
 #endif
 

@@ -584,6 +584,14 @@ static void clear_on_screen_change(void)
     }
 
     int screen = zebra_should_run() ? 1 : PLAY_OR_QR_MODE ? 2 : 0;
+    #if defined(FEATURE_REC_NOTIFY) && defined(FEATURE_CROPMARKS)
+    /* only the red REC frame, over Canon's icons; it starts on an empty screen */
+    extern int rec_frame_over_canon_info();
+    if (screen == 0 && rec_frame_over_canon_info())
+        screen = 3;
+    if (screen == 3 && last_screen == 0)
+        last_screen = 3;
+    #endif
     if (screen != last_screen)
     {
         last_screen = screen;
