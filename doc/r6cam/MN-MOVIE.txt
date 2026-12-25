@@ -21,6 +21,24 @@ Shutter angle
 
 A cinema angle, kept across frame rates: **180°** is 1/50 at 25p. **360° to 45°** in the submenu or with the **main dial**, also in REC; **Main dial: Canon** frees it. Movie mode M.
 
+Movie: REC signals
+~~~~~~~~~~~~~~~~~~
+
+REC/STBY notify
+```````````````
+
+**Red frame**: a red frame around the image while recording, not in the clip. Needs Global Draw and Canon's clean INFO screen. In **Movie Tweaks**.
+
+Red frame size
+``````````````
+
+How thick the frame is, 1 to 16; also on the info screen with HDMI.
+
+Tally light
+```````````
+
+The front lamp. **REC**: on while recording. **Warnings**: blinks slowly with 6 minutes or less left on the card, fast with a low battery or a full card. **REC + warnings**: both.
+
 Movie: modules
 ~~~~~~~~~~~~~~
 
