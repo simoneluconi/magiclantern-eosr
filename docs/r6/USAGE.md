@@ -105,7 +105,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 
 - From the module **crmraw**: Canon RAW movies (.CRM, Canon's lossy CRX), made by Canon's own RAW encoder. Premiere Pro opens them like Canon's Cinema RAW Light files.
 - Put a fast card in the slot without ML: the takes go there. ML stays on its own card.
-- Turn it ON, then in movie mode (23.98p, 25p, 50p or 59.94p) **REC** starts and stops a take. The screen shows the take's time while it records (and the buffer in %, once it fills), then "Saving" while the rest goes to the card.
+- Turn it ON, then in movie mode (23.98p, 25p, 50p or 59.94p) **REC** starts and stops a take. The screen shows the take's time while it records (and the buffer in %, once it fills), then "Saving" while the rest goes to the card. ML's menu can be opened during a take; Canon's MENU, playback and Q buttons do nothing until it is saved.
 - **Format** (in the submenu, **Q**). A new format takes effect after a restart.
 
   | Format | Size | Frame | Rates |

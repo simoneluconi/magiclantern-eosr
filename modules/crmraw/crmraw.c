@@ -26,7 +26,12 @@ static CONFIG_INT("crmraw.sound", crm_sound_cfg, 1);
 #define KEY_REC_PRESS       0x2D    /* record button */
 #define KEY_REC_RELEASE     0x2E
 #define KEY_LENS_REC        0xD9    /* lens or assigned movie button: press only */
+#define KEY_MENU            0x0C
+#define KEY_MENU_RELEASE    0x0D
+#define KEY_PLAY            0x12
+#define KEY_PLAY_RELEASE    0x13
 #define KEY_Q               0x2B
+#define KEY_Q_RELEASE       0x2C
 #define KEY_AFON_PRESS      0x46
 #define KEY_AFON_RELEASE    0x47
 #define Q_GUARD_MS          1500u   /* a start just after Q is refused (Q opened the Quick menu) */
@@ -261,8 +266,13 @@ static unsigned int crm_key(unsigned int ctx)
         case KEY_REC_PRESS:  return rec_event(0);
         case KEY_LENS_REC:   return rec_event(0);
         case KEY_REC_RELEASE: return rec_event(1);
-        case KEY_Q:
-            q_ms = crm_ms() | 1u;
+        /* Canon's MENU, playback and Quick menu stop LiveView, which broke the take: ignored while
+         * it runs, as Canon ignores them during its own recordings. ML's menu still gets them. */
+        case KEY_MENU: case KEY_MENU_RELEASE:
+        case KEY_PLAY: case KEY_PLAY_RELEASE:
+        case KEY_Q: case KEY_Q_RELEASE:
+            if (__atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE) && !gui_menu_shown()) return 0;
+            if (e->param == KEY_Q) q_ms = crm_ms() | 1u;
             return 1;
         /* Canon's AF-ON switch event was seen arriving unpressed and starting Canon's own movie
          * recording; with RAW ON in movie standby, and during takes, it is kept from Canon */
