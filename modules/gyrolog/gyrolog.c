@@ -18,6 +18,8 @@
  * at the moment its block was armed plus 1 ms per sample. Gyroflow aligns the log to the
  * video itself (sync); measured on one clip: the gyro about 28 ms early.
  * A block is never stopped half way: the IS side might go on writing into freed memory.
+ * A clip started before the last block of the previous one is over (Movie Restart: about
+ * 0.4 s after the stop) takes its first samples from that block, so none is missing.
  * Log (Debug > Debug logs, ML/LOGS/DEBUG.LOG): a line at the start and one at the stop of
  * each take.
  */
@@ -51,6 +53,8 @@ extern WEAK_FUNC(ret_0) int opengate_frame_size(int * w, int * h);
 #define GL_TEXT_MIN (8 * 1024)                  /* smallest one taken if memory is fragmented */
 #define GL_ALLOC_RETRY_MS 5000                  /* ON without buffers: try again this often */
 #define GL_FOCALS   512                         /* focal length changes kept per take */
+#define GL_T0_US    90000                       /* time zero of the log after Canon's REC start: where it
+                                                 * was when the task took it itself (file created) */
 
 #define WR16(o, v)  (*(volatile uint16_t *)(GL_BASE + (o)) = (v))
 #define WR32(o, v)  (*(volatile uint32_t *)(GL_BASE + (o)) = (uint32_t)(v))
@@ -88,6 +92,9 @@ static int gl_rsv_on;                           /* reserving (off after a failur
 static int gl_rsv_ms_max;                       /* longest reserve step, ms */
 static int gl_nomem_take;                       /* this take had no memory: not tried again */
 static uint64_t gl_t0;                          /* REC start */
+static volatile uint64_t gl_rec_on_us, gl_rec_off_us;   /* get_us_clock() at Canon's last REC start / stop */
+static volatile int gl_rec, gl_recs;            /* recording now; REC starts so far */
+static int gl_take;                             /* the one this take belongs to */
 static int gl_t_end;                            /* us: no samples after this (REC stop + a frame) */
 static char gl_dir[32];                         /* DCIM folder at the REC start */
 static char gl_path[64];                        /* the log, named after the expected clip */
@@ -536,17 +543,32 @@ static int gl_clip_base(char * out, int size)
  * take
  * ------------------------------------------------------------------------ */
 
-static void gl_start(void)
+/* Canon's REC start / stop, as the core's RECORDING (4 = recording). The task can be busy
+ * closing a log when the next clip starts. */
+PROP_HANDLER(PROP_SHOOTING_TYPE)
 {
+    int now = buf[0] == 4;
+    if (now == gl_rec) return;
+    if (now) { gl_rec_on_us = get_us_clock(); gl_recs++; }
+    else gl_rec_off_us = get_us_clock();
+    gl_rec = now;                               /* last: the task reads the times after it */
+}
+
+/* block: -1, or the set with the last block of the previous take, whose end belongs to this
+ * one; the other set is already running */
+static void gl_start(int block)
+{
+    gl_take = gl_recs;
     gl_blocks = gl_rows = gl_write_err = gl_gap_max = 0;
     gl_n_focal = gl_focal_lost = 0;
     gl_t_end = 0;
-    if (RD16(GL_MODE))
+    gl_text = 0;
+    if (block < 0 && RD16(GL_MODE))
     {
         gl_log("IS logger busy (mode %d): not logged", RD16(GL_MODE));
         return;
     }
-    if (!gl_find_dir()) return;
+    if (!gl_find_dir()) goto fail;
     /* the text buffer only costs writes when smaller: halve it until it fits */
     for (gl_text_size = GL_TEXT; !(gl_text = fio_malloc(gl_text_size)) && gl_text_size > GL_TEXT_MIN; )
         gl_text_size /= 2;
@@ -576,20 +598,28 @@ static void gl_start(void)
         gl_log("cannot create %s", gl_path);
         goto fail;
     }
-    gl_t0 = get_us_clock();
+    gl_t0 = gl_rec_on_us + GL_T0_US;
+    int late = (int)(get_us_clock() - gl_rec_on_us) / 1000;
     gl_focal_step();
-    gl_arm(0);
+    if (block < 0) gl_arm(0);
     gl_set_rate();
     gl_header();
     gl_active = 1;
-    gl_log("start: %s, %d Hz, %d/%d fps, size code %d, focal %d mm, lens %s",
-           gl_path, GL_RATE, gl_fps_num, gl_fps_den, video_mode_size_code, lens_info.focal_len, lens_info.name);
+    gl_log("start: %s, %d Hz, %d/%d fps, size code %d, focal %d mm, lens %s, %d ms after REC%s",
+           gl_path, GL_RATE, gl_fps_num, gl_fps_den, video_mode_size_code, lens_info.focal_len, lens_info.name,
+           late, block < 0 ? "" : ", no gap from the last clip");
+    if (block >= 0) gl_emit(block);
     return;
 
 fail:
     /* the sample sets stay (kept while ON); only the text buffer goes */
     if (gl_text) fio_free(gl_text);
     gl_text = 0;
+    if (block >= 0)
+    {
+        if (gl_wait_done()) gl_idle();
+        else gl_sets[0].mem = gl_sets[1].mem = 0;   /* as in gl_stop */
+    }
 }
 
 /* a block is done: arm the other set first, then write this one */
@@ -607,10 +637,13 @@ static void gl_step(void)
 static void gl_stop(void)
 {
     gl_active = 0;
-    gl_t_end = (int)(get_us_clock() - gl_t0) + gl_per_us;
+    gl_t_end = (int)(gl_rec_off_us - gl_t0) + gl_per_us;
     int ok = gl_wait_done();                    /* never cut a block: see the file comment */
-    if (ok) gl_emit(gl_cur);
-    gl_idle();
+    int last = gl_cur;
+    int next = ok && gl_ui && gl_recs != gl_take && gl_rec;     /* the next clip is running */
+    if (next) gl_arm(last ^ 1);
+    if (ok) gl_emit(last);
+    if (!next) gl_idle();
     gl_frame_close();
     gl_flush();
     FIO_CloseFile(gl_file);
@@ -652,6 +685,7 @@ static void gl_stop(void)
            "data %d, reserved %d, reserve max %d ms, cut %d",
            where, gl_frame, gl_rows, gl_rows / GL_RATE, gl_n_focal, gl_focal_lost ? " (some dropped)" : "",
            gl_gap_max, gl_write_err, (int) gl_data, (int) gl_reserved, gl_rsv_ms_max, chop);
+    if (next) gl_start(last);
 }
 
 static void gl_task(void * unused)
@@ -662,16 +696,16 @@ static void gl_task(void * unused)
         if (gl_active)
         {
             msleep(5);
-            if (RECORDING_H264) gl_step();
+            if (gl_rec && gl_recs == gl_take) gl_step();
             else gl_stop();
         }
         else
         {
             /* 10 ms: the REC start is the log's time zero */
             msleep(gl_ui ? 10 : 100);
-            if (!RECORDING_H264) gl_nomem_take = 0;
-            if (gl_ui && RECORDING_H264_STARTED && !gl_nomem_take) gl_start();
-            else if (!RECORDING_H264) gl_keep_sets();
+            if (!gl_rec) gl_nomem_take = 0;
+            if (gl_ui && gl_rec && !gl_nomem_take) gl_start(-1);
+            else if (!gl_rec) gl_keep_sets();
         }
     }
 }
@@ -724,6 +758,10 @@ MODULE_INFO_START()
     MODULE_INIT(gl_init)
     MODULE_DEINIT(gl_deinit)
 MODULE_INFO_END()
+
+MODULE_PROPHANDLERS_START()
+    MODULE_PROPHANDLER(PROP_SHOOTING_TYPE)
+MODULE_PROPHANDLERS_END()
 
 MODULE_CONFIGS_START()
     MODULE_CONFIG(gl_ui)
