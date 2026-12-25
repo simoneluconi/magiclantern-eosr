@@ -71,7 +71,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - From the modules **opengate** (the whole sensor height: 4096x2736 in 3:2, or 3840x2880 in 4:3 for anamorphic lenses; 25p, 29.97p, 23.98p) and **fps24** (true 24.00p in 4K UHD). Load them in the **Modules** tab, then turn the entry on in the Movie menu. Together they give open gate at 24.00p.
 - How to set the camera for each one is on its info screen: select the module in the **Modules** tab and press **Q**.
 - Open gate clips play on the camera with the whole picture, on the screen and in the viewfinder: **Playback** in the open gate submenu, ON by default. It works with the open gate entry OFF too. Change it outside playback.
-- The open gate is remembered: at power-on it turns on by itself. In photo mode it turns off, and back in movie mode it is on again, with the size you chose. Canon's menu shows for a moment while it turns on: that is the LiveView restarting with the open gate.
+- The open gate is remembered: at power-on it turns on by itself. In photo mode it turns off, and back in movie mode it is on again after a second or two, with the size you chose. Canon's menu shows for a moment while it turns on: that is the LiveView restarting with the open gate.
 - Open gate needs Canon's **Movie digital IS** off (the lens and sensor IS work). Turned on, it turns the open gate off at once; the entry waits and says so, and turning digital IS off brings the open gate back.
 
 ### Movie > ALL-I
@@ -133,8 +133,10 @@ Only features the R6 does not have already are enabled. Every new option starts 
 
 - **Red frame**: a red frame around the image for as long as the camera is recording. It comes up with REC and goes at the stop.
 - **Red frame size** (1 to 16) sets how thick it is. The frame of Display > Info screen with HDMI has the same thickness.
-- It follows the image the camera shows: 16:9, open gate 3:2 and 4:3, and the Display > Anamorphic preview.
-- It needs Global Draw and Canon's clean INFO screen. Only the display has it, not the clip.
+- The frame follows the image the camera shows: 16:9, open gate 3:2 and 4:3, and the Display > Anamorphic preview.
+- **Red Crossout**: a crossed red box with "NOT RECORDING" over the image until you press REC. Nothing on the image while recording.
+- **REC/STBY**: a small label at the top right, white on red "REC" while recording, "STBY" when not.
+- All three need Global Draw and Canon's clean INFO screen. Only the display has them, not the clip.
 
 ### Movie > Movie Tweaks > Tally light
 
