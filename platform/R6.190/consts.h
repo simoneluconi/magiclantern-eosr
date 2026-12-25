@@ -654,6 +654,10 @@ extern int winsys_bmp_dirty_bit_neg;
 #define DISP_LAYER_ML_ID        0x3E0
 #define DISP_LAYER_IMG          0x10
 #define DISP_LAYER_GUI          0x0E
+// Canon's AF frames (IDX): a hardware plane of its own, in front of the GUI's. Off while
+// ML's menu is shown (menu.c), with an id of its own: DISP_LAYER_GUI includes this layer
+#define DISP_LAYER_AF_FRAMES    0x04
+#define DISP_LAYER_ML_MENU_ID   0x3E2
 #define DISP_OUTPUT_PANEL       0x0001
 #define DISP_OUTPUT_LINE        0x1000
 

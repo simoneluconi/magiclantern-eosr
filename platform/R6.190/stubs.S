@@ -225,6 +225,8 @@ THUMB_FN(0xe07b0a76,  DISP_LayerOnPanel)
 THUMB_FN(0xe07b0e58,  DISP_LayerOffPanel)
 THUMB_FN(0xe07b0b1a,  DISP_LayerOnLine)
 THUMB_FN(0xe07b0f04,  DISP_LayerOffLine)
+THUMB_FN(0xe07b0ac8,  DISP_LayerOnEvf)
+THUMB_FN(0xe07b0eae,  DISP_LayerOffEvf)
 
 /**
  * Things needed for CONFIG_COMPOSITOR_XCM.

@@ -5698,8 +5698,41 @@ static void close_canon_menu()
 #endif
 }
 
-static void menu_open() 
-{ 
+#ifdef DISP_LAYER_AF_FRAMES
+extern int DISP_LayerOnPanel(int id, int layer, int a, int b);
+extern int DISP_LayerOffPanel(int id, int layer, int a, int b);
+extern int DISP_LayerOnEvf(int id, int layer, int a, int b);
+extern int DISP_LayerOffEvf(int id, int layer, int a, int b);
+extern int DISP_LayerOnLine(int id, int layer, int a, int b);
+extern int DISP_LayerOffLine(int id, int layer, int a, int b);
+
+/* Canon's AF frames are in front of everything ML draws: while recording, when ML's menu
+ * has no Canon menu under it, they stayed on top of it. Canon keeps updating them while
+ * they are off, so they come back right. All outputs: the LCD / EVF may switch meanwhile. */
+static void canon_af_frames_show(int show)
+{
+    static int hidden = 0;
+    if (hidden == !show) return;
+    hidden = !show;
+
+    const int id = DISP_LAYER_ML_MENU_ID, layer = DISP_LAYER_AF_FRAMES;
+    if (show)
+    {
+        DISP_LayerOnPanel(id, layer, 0, 0);
+        DISP_LayerOnEvf(id, layer, 0, 0);
+        DISP_LayerOnLine(id, layer, 0, 0);
+    }
+    else
+    {
+        DISP_LayerOffPanel(id, layer, 0, 0);
+        DISP_LayerOffEvf(id, layer, 0, 0);
+        DISP_LayerOffLine(id, layer, 0, 0);
+    }
+}
+#endif
+
+static void menu_open()
+{
     if (menu_shown)
         return;
 
@@ -5736,6 +5769,9 @@ static void menu_open()
 
     piggyback_canon_menu();
     canon_gui_disable_front_buffer(0);
+    #ifdef DISP_LAYER_AF_FRAMES
+    canon_af_frames_show(0);
+    #endif
     if (lv && EXT_MONITOR_CONNECTED)
         clrscr();
 
@@ -5772,6 +5808,10 @@ static void menu_close()
     // to display over Canon GUI will trigger redraw, and we'll display
     // ML menu elements too.
     clrscr();
+    #endif
+
+    #ifdef DISP_LAYER_AF_FRAMES
+    canon_af_frames_show(1);
     #endif
 
     #ifdef CONFIG_CANON_GUI_REPAINT
