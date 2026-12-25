@@ -1883,29 +1883,12 @@ static struct menu_entry mov_menus[] = {
         },
     },
     #endif
-    #ifdef FEATURE_OVERRIDE_MOVIE_30_MIN_LIMIT
-    {
-        .name = "MOV/MP4 time limit",
-        .priv = &mov_time_limit,
-        .update = print_mov_time_limit,
-        .select = change_mov_time_limit,
-        .min = 1,
-        .max = 180,
-        .help = "Change or remove the 29:59 limit (7:29 at high frame rate).",
-        .help2 = "Canon's overheat stop and the card speed still apply.",
-    },
-    #endif
-    #ifdef FEATURE_HDMI_DUAL_REC
-    {
-        .name = "REC with HDMI + screen",
-        .priv = &hdmi_dual_rec,
-        .max = 1,
-        .update = hdmi_dual_rec_display,
-        .help = "Card REC also with Canon's HDMI display: camera + monitor.",
-        .help2 = "HDMI REC command, if on, still starts an external recorder.",
-        .depends_on = DEP_MOVIE_MODE,
-    },
-    #endif
+    /* order: what is recorded, exposure, clip length, extras while recording;
+     * the placeholders keep the place of the modules' entries */
+    MENU_PLACEHOLDER("Open gate 4K"),
+    MENU_PLACEHOLDER("RAW video (CRM)"),
+    MENU_PLACEHOLDER("ALL-I"),
+    MENU_PLACEHOLDER("24.00p"),
     #ifdef FEATURE_SHUTTER_ANGLE
     {
         .name = "Shutter angle",
@@ -1937,6 +1920,30 @@ static struct menu_entry mov_menus[] = {
             },
             MENU_EOL,
         },
+    },
+    #endif
+    #ifdef FEATURE_OVERRIDE_MOVIE_30_MIN_LIMIT
+    {
+        .name = "MOV/MP4 time limit",
+        .priv = &mov_time_limit,
+        .update = print_mov_time_limit,
+        .select = change_mov_time_limit,
+        .min = 1,
+        .max = 180,
+        .help = "Change or remove the 29:59 limit (7:29 at high frame rate).",
+        .help2 = "Canon's overheat stop and the card speed still apply.",
+    },
+    #endif
+    MENU_PLACEHOLDER("Heat timer"),
+    #ifdef FEATURE_HDMI_DUAL_REC
+    {
+        .name = "REC with HDMI + screen",
+        .priv = &hdmi_dual_rec,
+        .max = 1,
+        .update = hdmi_dual_rec_display,
+        .help = "Card REC also with Canon's HDMI display: camera + monitor.",
+        .help2 = "HDMI REC command, if on, still starts an external recorder.",
+        .depends_on = DEP_MOVIE_MODE,
     },
     #endif
     #ifdef FEATURE_TALLY_LIGHT
@@ -1972,6 +1979,7 @@ static struct menu_entry mov_menus[] = {
         },
     },
     #endif
+    MENU_PLACEHOLDER("Gyro data (Gyroflow)"),
     #ifdef FEATURE_GRADUAL_EXPOSURE
     {
         .name = "Gradual Exposure",
