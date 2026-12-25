@@ -72,4 +72,4 @@ Gyro data (Gyroflow)
 
     \helplabel{Gyro data (Gyroflow)}
 
-Module **gyrolog**: gyroscope and zoom saved next to each clip (.jsonl), to stabilize it in Gyroflow. Turn the IS off. In Gyroflow: Motion data > Open file, then Auto sync.
+Module **gyrolog**: gyroscope and zoom saved next to each clip (.jsonl). Turn the IS off. In Gyroflow: Motion data > Open file, Auto sync.

@@ -184,7 +184,10 @@ When it returns 1 the hook answers 3 (callers that get 3 don't read `func`).
 ### 3.1 Who paints
 
 - ML has a **layer of its own** (`CONFIG_COMPOSITOR_DEDICATED_LAYER`), above Canon's GUI layer: Canon's redraws don't
-  erase ML's pixels, and ML's don't erase Canon's. This is why the red REC frame can stay over Canon's INFO screens.
+  erase ML's pixels, and ML's don't erase Canon's. This is why the red REC frame and Display > Info on
+  Canon screens can stay over Canon's INFO screens.
+- Canon's **AF frames** are in a display plane of their own, in front of both layers: nothing ML draws can cover them.
+  `menu.c` turns that plane off while ML's menu is shown (`DISP_LAYER_AF_FRAMES`). ML's screenshots never show them.
 - Canon's GUI runs in task **CtrlSrv**: GuiMainTask only forwards events to it. Painting is synchronous, in the task
   that asks for it, and **takes no lock**; only the final VRAM transfer takes `winsys_sem`, which stays taken until
   the display has really been updated [code].

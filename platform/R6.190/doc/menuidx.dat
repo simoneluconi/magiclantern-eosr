@@ -22,40 +22,41 @@
 006 RAW video (CRM)
 006 Gyro data
 006 Gyro data (Gyroflow)
-008 Face-only AF
-009 Global Draw
-009 Cropmarks
-009 Spotmeter
-010 False color
-010 Waveform
-010 Vectorscope
-011 Motion Detect
-011 Shoot Preferences
-012 Anamorphic
-012 Info screen with HDMI
-013 Red display
-013 Advanced settings
-014 Speaker Volume
-014 Beep, test tones
-015 Internal Temp
-015 Battery level
-015 Screenshot - 10s
-015 File Manager
-016 Debug logs
-016 Show tasks
-016 Show CPU usage
-016 Shutter Count
-016 Lens info
-016 For developers
-016 Show GUI events
-016 Dump ROM and RAM
-016 Dump image buffers
-016 Memory patches
-016 Show console
-016 Modules debug
-017 Module
-019 Config options
-019 Image review settings
-019 Customize Menus
-019 Lens Info Prefs
-018 end
+007 Face-only AF
+008 Global Draw
+008 Cropmarks
+008 Spotmeter
+009 False color
+009 Waveform
+009 Vectorscope
+010 Motion Detect
+010 Shoot Preferences
+011 Anamorphic
+011 Info screen with HDMI
+012 Info on Canon screens
+012 Red display
+012 Advanced settings
+013 Speaker Volume
+013 Beep, test tones
+014 Internal Temp
+014 Battery level
+014 Screenshot - 10s
+014 File Manager
+015 Debug logs
+015 Show tasks
+015 Show CPU usage
+015 Shutter Count
+015 Lens info
+015 For developers
+015 Show GUI events
+015 Dump ROM and RAM
+015 Dump image buffers
+015 Memory patches
+015 Show console
+015 Modules debug
+016 Module
+018 Config options
+018 Image review settings
+018 Customize Menus
+018 Lens Info Prefs
+017 end

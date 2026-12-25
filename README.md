@@ -27,6 +27,7 @@ fork brings it to the R6, with extra video features.
 | 🌡️ | **Heat&nbsp;timer** | **2x, 3x or 4x**: slows Canon's time-based 4K limit. The real temperature sensors still protect the camera. |
 | 🖥️ | **REC&nbsp;with&nbsp;HDMI&nbsp;+&nbsp;screen** | Record to the card with the image on the camera screen and an HDMI monitor at once. |
 | 📋 | **Info&nbsp;screen&nbsp;with&nbsp;HDMI** | Clean picture on the HDMI monitor, your settings in big text on the camera screen. |
+| 🔢 | **Info&nbsp;on&nbsp;Canon&nbsp;screens** | Temperature, live focal length and exact battery % on Canon's own INFO screens, each with its ON/OFF. |
 | 💾 | **Format,&nbsp;keep&nbsp;ML** | Format the card from Canon's menu and ML is put back for you ("Format card, keep ML"). |
 | 🗑️ | **Erase&nbsp;on&nbsp;both&nbsp;cards** | Recording to both cards? Erase a clip in playback and its copy on the other card goes too. |
 | 🎯 | **Face-only&nbsp;AF** | In video, the focus stays put while nobody is in the frame, and follows again as soon as someone is back. |
