@@ -172,13 +172,12 @@ static const char *store_lease_all(void)
         if (c && !crm_private_ok((uint32_t)(uintptr_t)c, sizeof(*c))) c = 0;
         if (!c)
         {
-            c = malloc(sizeof(*c));
+            c = crm_ctx_alloc(sizeof(*c));
             if (!c) return "store context allocation failed";
-            if (!crm_private_ok((uint32_t)(uintptr_t)c, sizeof(*c))) { free(c); continue; }
         }
         memset(c, 0, sizeof(*c));
         c->magic = STORE_MAGIC; c->self = (uint32_t)(uintptr_t)c; c->expect = d->row;
-        if (!crm_exclusive_probe(&c->phase, &c->attempts) || !lease_state_ok(d, 0)) { free(c); continue; }
+        if (!crm_exclusive_probe(&c->phase, &c->attempts) || !lease_state_ok(d, 0)) { crm_ctx_free(c); continue; }
         store_ctx[i] = c;
         __atomic_store_n(&c->phase, PH_REQUESTED, __ATOMIC_RELEASE);
         crm_lease_get(d->id, (void *)store_granted_cb, c);

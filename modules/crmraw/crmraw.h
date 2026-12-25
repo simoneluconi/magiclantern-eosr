@@ -40,8 +40,11 @@ int crm_psr(const struct crm_mmu *m);
 int crm_cpu_dram_ok(struct crm_mmu *m);
 /* memory where Canon's callbacks may update words with exclusive accesses */
 int crm_atomic_ok(uint32_t a, uint32_t n);
-/* a callback context from ML's heap: low RAM (TTBR0 area) and crm_atomic_ok */
+/* a callback context: low RAM (TTBR0 area) and crm_atomic_ok */
 int crm_private_ok(uint32_t a, uint32_t n);
+/* a new block for one, from Canon's malloc heap; 0 if none passes crm_private_ok */
+void *crm_ctx_alloc(uint32_t n);
+void crm_ctx_free(void *c);
 int crm_exclusive_probe(uint32_t *p, uint32_t *attempts);
 int crm_sig_ok(const struct crm_sig16 *s);
 int crm_words_ok(const uint32_t (*w)[2], uint32_t n);

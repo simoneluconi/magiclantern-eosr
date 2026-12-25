@@ -304,14 +304,7 @@ static struct src_ctx *ctx_new(void)
     struct src_ctx *c = spare;
     spare = 0;
     if (c && crm_private_ok((uint32_t)(uintptr_t)c, sizeof(*c))) return c;
-    for (int tries = 0; tries < 4; tries++)     /* a refused block was never given to Canon: kept, not reused */
-    {
-        c = malloc(sizeof(*c));
-        if (!c) return 0;
-        if (crm_private_ok((uint32_t)(uintptr_t)c, sizeof(*c))) return c;
-        msleep(1);
-    }
-    return 0;
+    return crm_ctx_alloc(sizeof(*c));
 }
 
 /* Leases both components for the take; guards mark the band ends and the build area ends. */

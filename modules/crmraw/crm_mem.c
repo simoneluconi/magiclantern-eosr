@@ -76,6 +76,18 @@ int crm_private_ok(uint32_t a, uint32_t n)
     return n && !(a & 3u) && low && crm_atomic_ok(a, n);
 }
 
+/* Canon's own malloc: its heap is all in low RAM. ML's malloc may take the block from the
+ * AllocateMemory pool instead, which goes on above 0x02000000 (then the take was refused). */
+extern void *__priv_malloc(size_t size);
+extern void __priv_free(void *ptr);
+void *crm_ctx_alloc(uint32_t n)
+{
+    void *c = __priv_malloc(n);
+    if (c && !crm_private_ok((uint32_t)(uintptr_t)c, n)) { __priv_free(c); c = 0; }
+    return c;
+}
+void crm_ctx_free(void *c) { if (c) __priv_free(c); }
+
 /* Same-value exclusive store, at most 64 tries: proves the context accepts Canon's LDREX/STREX. */
 int crm_exclusive_probe(uint32_t *p, uint32_t *attempts)
 {
