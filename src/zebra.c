@@ -524,18 +524,28 @@ int get_global_draw_setting() // whatever is set in menu
     return global_draw;
 }
 
+#ifdef CONFIG_COMPOSITOR_DEDICATED_LAYER
+/* Canon's INFO screens with icons, over LiveView: ML draws only a few things there (the red
+ * REC frame, Display > Info on Canon screens), and only where it has a layer of its own: in
+ * Canon's layer they would erase parts of the icons. */
+int canon_info_screen_shown()
+{
+    #ifdef LV_OVERLAYS_MODE_NO_IMAGE
+    if (LV_OVERLAYS_MODE == LV_OVERLAYS_MODE_NO_IMAGE) return 0;
+    #endif
+    /* global_draw_now() also updates lv_disp_mode */
+    return lv && global_draw_now(1) && lv_disp_mode != 0 &&
+        liveview_display_idle() && !is_zoom_mode_so_no_zebras();
+}
+#endif
+
 #if defined(FEATURE_REC_NOTIFY) && defined(FEATURE_CROPMARKS)
-/* The red REC frame in Canon's INFO screens with icons, where ML draws
- * nothing else. Only where ML has a layer of its own: in Canon's layer the
- * frame would erase parts of the icons. */
+/* The red REC frame in Canon's INFO screens with icons */
 int rec_frame_over_canon_info()
 {
     #ifdef CONFIG_COMPOSITOR_DEDICATED_LAYER
     extern int rec_frame_size_now();
-    /* global_draw_now() also updates lv_disp_mode */
-    return rec_frame_size_now() && RECORDING && lv &&
-        global_draw_now(1) && lv_disp_mode != 0 &&
-        liveview_display_idle() && !is_zoom_mode_so_no_zebras();
+    return rec_frame_size_now() && RECORDING && canon_info_screen_shown();
     #else
     return 0;
     #endif
@@ -4306,6 +4316,13 @@ livev_hipriority_task( void* unused )
                     if (rec_frame_over_canon_info())
                         get_yuv422_vram();  /* follows an LCD <-> EVF switch */
                     BMP_LOCK( rec_frame_draw(); )
+                    #endif
+                    #ifdef FEATURE_INFO_ON_CANON_SCREENS
+                    extern int canon_info_enabled();
+                    extern void canon_info_draw();
+                    if (canon_info_enabled() && canon_info_screen_shown())
+                        get_yuv422_vram();  /* as above */
+                    canon_info_draw();
                     #endif
                     msleep(100);
                 }

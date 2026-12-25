@@ -200,11 +200,16 @@
  * R6 has 9 states (0..8) and no "TURNOFF" string. Seen on camera: on the
  * LCD 3 is the clean INFO screen, as on R5; the EVF has its own INFO cycle
  * here, 0 nothing over the image (exposure in the strip below it),
- * 1 minimal info, 2 full info.
+ * 1 minimal info, 2 full info. 6: the LCD's shooting settings on black, no image.
  */
 #define LV_OVERLAYS_MODE MEM(0x20F70)
 extern int lv_display_is_evf(void);     /* faceyuv.c: the EVF alone is on */
 #define LV_OVERLAYS_MODE_CLEAN (lv_display_is_evf() ? 0 : 3)
+#define LV_OVERLAYS_MODE_NO_IMAGE 6
+/* FEATURE_INFO_ON_CANON_SCREENS: a line (centre, top) that Canon leaves free on every INFO screen,
+ * photo and movie, LCD and EVF, also with the histogram and the level (seen on camera) */
+#define CANON_INFO_X 330
+#define CANON_INFO_Y 342
 
 /* In the EVF's clean screen Canon draws the movie REC timer in the bottom
  * right corner of the image (EVF rows 817..860 of 960, ML y ~430..453),

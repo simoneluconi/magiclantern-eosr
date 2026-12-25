@@ -589,9 +589,16 @@ static void clear_on_screen_change(void)
     extern int rec_frame_over_canon_info();
     if (screen == 0 && rec_frame_over_canon_info())
         screen = 3;
+    #endif
+    #ifdef FEATURE_INFO_ON_CANON_SCREENS
+    /* Display > Info on Canon screens: the same */
+    extern int canon_info_enabled();
+    extern int canon_info_screen_shown();
+    if (screen == 0 && canon_info_enabled() && canon_info_screen_shown())
+        screen = 3;
+    #endif
     if (screen == 3 && last_screen == 0)
         last_screen = 3;
-    #endif
     if (screen != last_screen)
     {
         last_screen = screen;

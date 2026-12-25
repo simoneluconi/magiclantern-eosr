@@ -109,6 +109,10 @@
 // clean image (Canon's per-output display layers, CONFIG_DISP_LAYERS). Opt-in.
 #define FEATURE_HDMI_INFO_SCREEN
 
+// Display > Info on Canon screens: temperature, focal length and battery % on Canon's INFO
+// screens with icons too (CANON_INFO_X / _Y in consts.h). OFF by default.
+#define FEATURE_INFO_ON_CANON_SCREENS
+
 // Shoot > Motion Detect (not native on R6). Reads the FaceYuv image, so it
 // only detects in LV with the LCD or the EVF alone; takes pictures
 // with lens_take_picture(), i.e. SW1 / SW2 through Canon's shutter switch
