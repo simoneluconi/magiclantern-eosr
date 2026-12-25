@@ -3904,6 +3904,7 @@ static struct lvinfo_item info_items[] = {
         .name = "MVI number",
         .which_bar = LV_TOP_BAR_ONLY,
         .update = mvi_number_update,
+        .priority = -2,     /* the first to go in a full bar */
     },
     {
         .name = "FPS",
@@ -3930,7 +3931,7 @@ static struct lvinfo_item info_items[] = {
         .which_bar = LV_TOP_BAR_ONLY,
         .update = rec_indicator_space_update,
         .preferred_position = 127,
-        /* in a full bar, hide other items first (the clock goes first) */
+        /* in a full bar, hide other items first (the file name goes first) */
         .priority = 2,
     },
     #endif
