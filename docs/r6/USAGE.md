@@ -129,6 +129,22 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - It fits whatever image the camera shows: the 16:9 movie image, open gate 3:2 and 4:3, and the Display > Anamorphic preview (there it frames the desqueezed image).
 - It needs Global Draw, in movie mode, on the LCD or in the EVF. It can be on together with a cropmark bitmap.
 
+### Movie > Movie Tweaks > REC/STBY notify
+
+- **Red frame**: a red frame around the image for as long as the camera is recording. It comes up with REC and goes at the stop.
+- **Red frame size** (1 to 16) sets how thick it is. The frame of Display > Info screen with HDMI has the same thickness.
+- It follows the image the camera shows: 16:9, open gate 3:2 and 4:3, and the Display > Anamorphic preview.
+- It needs Global Draw and Canon's clean INFO screen. Only the display has it, not the clip.
+
+### Movie > Movie Tweaks > Tally light
+
+- The AF lamp on the front of the camera tells whoever is in front of it what the camera is doing:
+  - **REC**: on for as long as the camera is recording, steady.
+  - **Warnings**: off, and it blinks only when something needs you, also before you press REC.
+  - **REC + warnings**: both.
+- **Slow blink**: 6 minutes of recording or less left on the card. **Fast blink**: the battery is low, or the card has less than a minute left (or can't record).
+- The lamp has one brightness. It can light up a subject very close to the lens.
+
 ### Temperatures and the LiveView top bar
 
 - **Debug > Internal Temp** lists the temperature sensors, Canon's overheat status, the movie heat timer (minutes left) and the heat budget.
@@ -162,7 +178,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 ### Display > Info screen with HDMI
 
 - With an HDMI monitor or recorder, the camera screen shows your shooting info in large type on black, and HDMI gets the clean image.
-- On the page: REC and its time (or STBY), free space on the card, shutter, aperture and ISO, white balance, movie size and frame rate, battery %, temperature, open gate and anamorphic mode (e.g. 4:3 1.33x), and the heat budget, all in large type, with the same warning colours as ML's bars (the budget turns orange and red as the heat timer runs out). While recording, a red frame goes around the screen.
+- On the page: REC and its time (or STBY), free space on the card, shutter, aperture and ISO, white balance, movie size and frame rate, battery %, temperature, open gate and anamorphic mode (e.g. 4:3 1.33x), and the heat budget, all in large type, with the same warning colours as ML's bars (the budget turns orange and red as the heat timer runs out). While recording, a red frame goes around the screen; its thickness is **Movie Tweaks > Red frame size**.
 - Set Canon's **HDMI display** (Shooting menu 8) to **camera + external monitor**, then turn this on. The page is on Canon's clean INFO screen; the other INFO screens show Canon's own info on black.
 - "NO CARD REC" means Canon would record nothing to the card in this mode: turn on **Movie > REC with HDMI + screen**.
 - The page comes up about 2 seconds after you plug HDMI in. The viewfinder shows the image as usual. Unplug HDMI and the image is back on the screen within about 2 seconds.

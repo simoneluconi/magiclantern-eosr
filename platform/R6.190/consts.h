@@ -616,6 +616,9 @@ extern int winsys_bmp_dirty_bit_neg;
 /* Canon's HDMI display setting is camera + monitor (PROP_DUAL_OUTPUT, Thumb). Not the live state:
  * callers also check the display outputs (tweaks.c hdmi_info_wanted) */
 #define HDMI_DUAL_OUTPUT_ACTIVE() (((int (*)(void)) 0xE07AE3BD)() == 1)
+/* Recording time left on the card in seconds, before the clip length limit (see MVR_TIME_LIMIT_FUNC);
+ * -1 = no recording possible. Only reads properties. For FEATURE_TALLY_LIGHT */
+#define CARD_REC_TIME_LEFT() (((int (*)(void)) 0xE08CCF33)())
 // Canon's once-per-boot notice "Cannot record to card when display is set to
 // [camera+monitor] while connected via HDMI" (MainGuide entry 19, checker
 // 0xE07598D8) shows while this word is 1 and PROP_DUAL_OUTPUT is 1, then

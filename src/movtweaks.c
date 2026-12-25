@@ -606,6 +606,10 @@ static MENU_UPDATE_FUNC(shutter_angle_display)
 }
 #endif
 
+#ifdef FEATURE_TALLY_LIGHT
+void tally_light_step();
+#endif
+
 void movtweak_step()
 {
     #ifdef FEATURE_MOVIE_REC_KEY
@@ -627,6 +631,10 @@ void movtweak_step()
 
     #ifdef FEATURE_SHUTTER_ANGLE
     shutter_angle_step();
+    #endif
+
+    #ifdef FEATURE_TALLY_LIGHT
+    tally_light_step();
     #endif
 
     #ifdef FEATURE_MOVIE_RESTART
@@ -879,6 +887,77 @@ void rec_notify_trigger(int rec)
 }
 #endif
 
+
+#ifdef FEATURE_TALLY_LIGHT
+/* Movie Tweaks > Tally light: the lamp on the front of the camera, steady while recording
+ * and / or blinking as a warning. As Canon does on the cameras that have it (R5 II, R1):
+ * slow blink with 6 minutes of recording or less left on the card, fast blink with a low
+ * battery or (almost) no space. The lamp keeps the rhythm by itself: one message per change. */
+#define TALLY_REC  1        /* bits of the setting: the menu's choices are 0..3 */
+#define TALLY_WARN 2
+static CONFIG_INT("tally.light", tally_light, 0);
+
+enum tally_state { TALLY_LAMP_OFF, TALLY_LAMP_ON, TALLY_LAMP_SLOW, TALLY_LAMP_FAST };
+
+#define TALLY_CARD_SLOW 360 /* seconds left on the card */
+#define TALLY_CARD_FAST 60
+
+extern void front_lamp_set(int on, int on_ms, int off_ms);     /* platform code; 0 ms = steady */
+
+static void tally_lamp_set(enum tally_state state)
+{
+    int ms = state == TALLY_LAMP_SLOW ? 500 : state == TALLY_LAMP_FAST ? 125 : 0;
+    front_lamp_set(state != TALLY_LAMP_OFF, ms, ms);
+}
+
+static enum tally_state tally_warning_now()
+{
+    /* the same levels ML's battery icon shows in red */
+    int bat = battery_level_bars;
+    #ifdef CONFIG_BATTERY_POWER_CCAPI_LEVELS
+    if (bat == 0 || bat == 3) return TALLY_LAMP_FAST;   /* low, none */
+    #else
+    if (bat == 0) return TALLY_LAMP_FAST;
+    #endif
+
+    int left = CARD_REC_TIME_LEFT();        /* -1: no recording possible */
+    if (left < TALLY_CARD_FAST) return TALLY_LAMP_FAST;
+    if (left <= TALLY_CARD_SLOW) return TALLY_LAMP_SLOW;
+    return TALLY_LAMP_OFF;
+}
+
+/* checked once a second; it counts once it is the same 3 times in a row, so a value that
+ * isn't there yet (power-on, mode change) doesn't blink the lamp */
+static enum tally_state tally_warning()
+{
+    static enum tally_state warning = TALLY_LAMP_OFF, last = TALLY_LAMP_OFF;
+    static int same = 0, aux = INT_MIN;
+    if (should_run_polling_action(1000, &aux))
+    {
+        enum tally_state w = tally_warning_now();
+        same = (w == last) ? same + 1 : 1;
+        last = w;
+        if (same >= 3) warning = w;
+    }
+    return warning;
+}
+
+/* from movtweak_step (every 50 ms with the display on or while recording) and at shutdown */
+void tally_light_step()
+{
+    static enum tally_state now = TALLY_LAMP_OFF;
+    enum tally_state want = TALLY_LAMP_OFF;
+
+    if (tally_light && lv && is_movie_mode() && !ml_shutdown_requested)
+    {
+        if (tally_light & TALLY_WARN) want = tally_warning();
+        if (want == TALLY_LAMP_OFF && (tally_light & TALLY_REC) && RECORDING) want = TALLY_LAMP_ON;
+    }
+    if (want == now) return;
+    now = want;
+    tally_lamp_set(want);
+}
+#endif
 
 #ifdef FEATURE_EXPO_OVERRIDE
 /**
@@ -1838,6 +1917,18 @@ static struct menu_entry movie_tweaks_menus[] = {
                     #endif
                 },
                 #endif
+                #endif
+                #ifdef FEATURE_TALLY_LIGHT
+                {
+                    .name = "Tally light",
+                    .priv = &tally_light,
+                    .max = 3,       /* TALLY_REC | TALLY_WARN */
+                    .choices = CHOICES("OFF", "REC", "Warnings", "REC + warnings"),
+                    .icon_type = IT_DICE_OFF,
+                    .help = "The front lamp is on while recording and / or blinks as a warning:",
+                    .help2 = "slow: 6 min or less left on the card. Fast: battery low, card full.",
+                    .depends_on = DEP_MOVIE_MODE,
+                },
                 #endif
                 #ifdef FEATURE_FORCE_LIVEVIEW
                 {

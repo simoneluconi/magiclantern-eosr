@@ -196,6 +196,9 @@ THUMB_FN(0xe07c2854,  _prop_request_change)               // PropertyMgr.c cmd 6
 THUMB_FN(0xe0296518,  CC_SW1_CBR)
 THUMB_FN(0xe029652e,  CC_SW2_CBR)
 
+/** Front lamp (FEATURE_TALLY_LIGHT) **/
+THUMB_FN(0xe09b5d0a,  SpecificToPartner)                  // (class, sub, len, buf): message to the MPU, buf is copied; front_lamp_set in function_overrides.c
+
 /** General FEATURE_VRAM_RGBA stubs **/
 //THUMB_FN(0xe0260a16,  VMIX_TransferRectangleToVram)       // via debug message "VMIX_TransferRectangleToVram %d %d"; not needed - reference for winsys_sem/XimrExe/_pXCM
 //THUMB_FN(0xe0233cc6,  RENDERER_InitializeScreen)          // via debug message "RENDERER_InitializeScreen %#x, %d, %#x"; not needed - reference for _rgb_vram_info

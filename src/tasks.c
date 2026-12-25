@@ -350,6 +350,12 @@ static void ml_shutdown()
 #endif
     ml_shutdown_requested = 1;
 
+#ifdef FEATURE_TALLY_LIGHT
+    // the front lamp off: it could stay on after the camera is off
+    extern void tally_light_step();
+    tally_light_step();
+#endif
+
 #ifdef FEATURE_DISK_LOG
     // trigger final write for logging, disk_write_task() in log.c
     extern struct semaphore *log_disk_sem;

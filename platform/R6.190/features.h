@@ -87,6 +87,11 @@
 // image while recording (cropmarks.c), on Canon's clean INFO screen. OFF by default.
 #define FEATURE_REC_NOTIFY
 
+// Movie > Movie Tweaks > Tally light: the AF-assist lamp on the front, steady while
+// recording and / or blinking as a warning (card, battery). OFF by default. It uses
+// front_lamp_set (function_overrides.c) and CARD_REC_TIME_LEFT (consts.h).
+#define FEATURE_TALLY_LIGHT
+
 // Display > Anamorphic: Canon's display resizer desqueezes the LV image
 // (CONFIG_LV_DISPLAY_WINDOW in internals.h); ML's overlays follow it.
 #define FEATURE_ANAMORPHIC_PREVIEW
