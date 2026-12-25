@@ -3442,6 +3442,44 @@ static LVINFO_UPDATE_FUNC(free_space_update)
     );
 }
 
+#ifdef MVR_REC_TIME_MS
+/* length of the clip so far, in seconds, from Canon's own counter; -1 when not recording or
+ * not known yet. The counter still has the last clip's value until Canon's first check in the
+ * new one, so it counts only once it has moved (it does every second). The first call may be
+ * in the middle of a clip: ML's bars are not drawn in Canon's INFO screens with icons. */
+int movie_rec_seconds()
+{
+    static int start = 0, rec_prev = 0, first_ms = 0, moved = 0;
+    int rec = RECORDING_H264;
+    int canon_ms = MVR_REC_TIME_MS;
+    if (rec && !rec_prev)
+    {
+        start = get_ms_clock();
+        first_ms = canon_ms;
+        moved = 0;
+    }
+    rec_prev = rec;
+    if (!rec) return -1;
+    if (canon_ms != first_ms) moved = 1;
+    if (moved) return canon_ms / 1000;
+    int clock_ms = get_ms_clock() - start;
+    return clock_ms < 1500 ? -1 : clock_ms / 1000;
+}
+
+/* next to Canon's REC indicator, which has no time in the clean INFO screen */
+static LVINFO_UPDATE_FUNC(rec_time_update)
+{
+    LVINFO_BUFFER(12);
+    int s = movie_rec_seconds();
+    if (s < 0) return;
+    #ifdef EVF_DISPLAY_ACTIVE
+    if (EVF_DISPLAY_ACTIVE) return;     /* Canon shows it there */
+    #endif
+    if (s >= 3600) snprintf(buffer, sizeof(buffer), "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
+    else snprintf(buffer, sizeof(buffer), "%02d:%02d", s / 60, s % 60);
+}
+#endif
+
 #ifdef CONFIG_REC_INDICATOR_IN_TOP_BAR
 /* Canon draws its REC indicator at the right end of the top bar, in the
  * layer ML draws into (seen on camera; about x = 635..710 of 720).
@@ -3877,6 +3915,15 @@ static struct lvinfo_item info_items[] = {
         .which_bar = LV_TOP_BAR_ONLY,
         .update = free_space_update,
     },
+    #ifdef MVR_REC_TIME_MS
+    {
+        .name = "REC time",
+        .which_bar = LV_TOP_BAR_ONLY,
+        .update = rec_time_update,
+        .preferred_position = 126,
+        .priority = 1,
+    },
+    #endif
     #ifdef CONFIG_REC_INDICATOR_IN_TOP_BAR
     {
         .name = "REC indicator",

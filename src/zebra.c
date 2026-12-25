@@ -4460,6 +4460,17 @@ livev_hipriority_task( void* unused )
         }
         #endif
 
+        #ifdef MVR_REC_TIME_MS
+        {
+            /* the REC time in the top bar: a new second */
+            extern int movie_rec_seconds();
+            static int prev_seconds = -1;
+            int seconds = movie_rec_seconds();
+            if (seconds != prev_seconds) lens_display_set_dirty();
+            prev_seconds = seconds;
+        }
+        #endif
+
         int m = 100;
         if (lens_display_dirty) m = 10;
         if (should_draw_zoom_overlay()) m = 100;
