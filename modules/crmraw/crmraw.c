@@ -347,6 +347,8 @@ static unsigned int crm_clock(unsigned int unused)
 {
     (void)unused;
     if (!__atomic_load_n(&crm_busy, __ATOMIC_ACQUIRE)) { status_clear(); buffer_shown = 0; crm_play_step(); return 0; }
+    /* not over ML's menu, which has REC on the RAW entry; drawn again after it */
+    if (gui_menu_shown()) { status_text[0] = 0; return 0; }
     uint32_t s, buffered, total;
     int saving;
     crm_take_progress(&s, &buffered, &total, &saving);
