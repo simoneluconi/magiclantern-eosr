@@ -34,6 +34,8 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - Tested: a 60-minute FHD 50p clip on exFAT stopped at 59:59, played fine on a PC and plays back on the camera. The 2-hour limits were tested at 1/16 scale (every table scaled down, clips stopped cleanly at the limit and played on the camera); a full 2-hour clip is not tested yet.
 - Don't trim clips over 30 minutes on the camera: Canon's movie editor keeps its own limits.
 - The limit can't be changed while recording. It takes effect from the next clip.
+- At the limit ML ends the clip as the REC button does, so Canon's "Movie recording stopped" screen, which blocks REC until you press a button, no longer appears: you can record again at once. With **29:59 (Canon)** Canon's screen stays, unless **Movie Restart** is on.
+- To go on by itself with the next clip: **Movie Tweaks > Movie Restart** (below).
 - Heat still applies: in 4K the heat timer (below) or the temperature sensors may stop the clip earlier.
 
 ### Movie > Heat timer
@@ -128,6 +130,15 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - A frame of the chosen ratio over the movie image: **16:9, 4:3, 1.85:1, 2:1, 2.39:1, 1:1, 4:5, 9:16**. Outside it the image is darkened, so you see at once what a crop keeps.
 - It fits whatever image the camera shows: the 16:9 movie image, open gate 3:2 and 4:3, and the Display > Anamorphic preview (there it frames the desqueezed image).
 - It needs Global Draw, in movie mode, on the LCD or in the EVF. It can be on together with a cropmark bitmap.
+
+### Movie > Movie Tweaks > Movie Restart
+
+- When a clip reaches the **MOV/MP4 time limit**, the camera saves it and starts the next one by itself, until you press REC or the card is full.
+- About 0.3 s are missing between two clips, sometimes 1.5 s: now and then Canon starts a recording a second late.
+- The next clip starts only when the previous file is closed, however long that takes.
+- It restarts only after the time limit: not after the REC button, a full card, a slow card or an error.
+- It works with every limit, also 29:59 (Canon).
+- Canon's recordings only: RAW video (CRM) has no such limit.
 
 ### Movie > Movie Tweaks > REC/STBY notify
 

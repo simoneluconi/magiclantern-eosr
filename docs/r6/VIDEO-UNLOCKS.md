@@ -159,6 +159,11 @@ Encoder rows (H.264 E1F1CAFC, HEVC E1F1D84C) [data]. The IPB rates match the R6 
   while the hook is out and never while recording, since Canon reads it every second.
 - The ROM has three callers: the stop check (return address E0BD265E) and the remaining time (E08CD038, E08CCF9A).
   They get the real limit; any other caller gets at most 59:59, which every mm:ss display can show.
+- At the stop check the hook ends the clip itself with Canon's EndMovieRecSequence (E0BD1E4C, what the REC button
+  calls) and returns a value that never matches. Canon's own stop first sets a warning that opens the "Movie recording
+  stopped" guide, and DlgLiveView drops every key until a real button closes it. **Movie Restart** then presses REC
+  as soon as Canon's recording state (0x1654C) is back to 0, i.e. the file is closed: 0.4 s after the stop with 10 s
+  clips, about 0.3 s missing between the files. [cam]
 - Maximums: 1:59:59 up to 30p, 59:59 at 50/59.94p, 29:59 with HFR. Canon's 29:59 patches nothing; shorter limits use
   only the hook; above 29:59 the writer, player and display patches below go in too, all or none.
 
