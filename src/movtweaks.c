@@ -610,6 +610,10 @@ static MENU_UPDATE_FUNC(shutter_angle_display)
 void tally_light_step();
 #endif
 
+#ifdef MVR_TIME_LIMIT_STOP_CALLER
+void mov_time_limit_stop_step();
+#endif
+
 void movtweak_step()
 {
     #ifdef FEATURE_MOVIE_REC_KEY
@@ -637,7 +641,9 @@ void movtweak_step()
     tally_light_step();
     #endif
 
-    #ifdef FEATURE_MOVIE_RESTART
+    #if defined(FEATURE_MOVIE_RESTART) && defined(MVR_TIME_LIMIT_STOP_CALLER)
+    mov_time_limit_stop_step();
+    #elif defined(FEATURE_MOVIE_RESTART)
         static int recording_prev = 0;
         
         #if defined(CONFIG_5D2) || defined(CONFIG_50D) || defined(CONFIG_7D)
@@ -1296,6 +1302,25 @@ static uint32_t mov_limit_ms;           // up to 30p
 static uint32_t mov_limit_high_fps_ms;  // 50p / 59.94p
 static uint32_t mov_limit_hfr_ms;       // High Frame Rate
 
+#ifdef MVR_TIME_LIMIT_STOP_CALLER
+// the hook ended the clip; back to 0 when the file is closed
+static volatile int mov_limit_stop;
+
+// From movtweak_step, after a clip that ended at the limit: the next one
+// (Movie Restart), or a message, as Canon's own notice does not appear.
+void mov_time_limit_stop_step(void)
+{
+    // Canon is still closing the file: longer clips take longer
+    if (!mov_limit_stop || MVR_REC_STATE)
+        return;
+    mov_limit_stop = 0;
+    if (movie_restart && lv && is_movie_mode())
+        movie_start();
+    else
+        NotifyBox(5000, "Time limit reached: clip saved");
+}
+#endif
+
 // Replaces Canon's MVR_TIME_LIMIT_FUNC (no arguments, returns the limit in
 // ms; see consts.h). Canon reads it again each second while recording and
 // stops the clip when the elapsed ms equals it, so the value must not change
@@ -1318,6 +1343,19 @@ static uint32_t __attribute__((used, noinline)) mov_time_limit_hook(void)
     // still the return address in Canon's caller
     uint32_t caller = (uint32_t) __builtin_return_address(0);
     uint32_t ms = mov_time_limit_for_mode();
+#ifdef MVR_TIME_LIMIT_STOP_CALLER
+    // Canon's own stop at the limit ends in a notice that blocks REC: end the
+    // clip here, as the REC key does, and never let Canon's check match
+    if ((caller & ~1) == MVR_TIME_LIMIT_STOP_CALLER && MVR_REC_TIME_MS >= ms)
+    {
+        if (MVR_REC_STATE == 3)
+        {
+            mov_limit_stop = 1;
+            MVR_END_RECORDING();
+        }
+        return 0;
+    }
+#endif
 #ifdef MVR_TIME_LIMIT_FULL_CALLERS
     // Canon's displays have no hours: the callers known to handle the real
     // limit get it, any other at most MVR_TIME_LIMIT_DISPLAY_MAX_SEC (consts.h)
@@ -1642,6 +1680,10 @@ static void change_mov_time_limit(void* priv, int delta)
     #undef N_LONG_CLIP_PATCHES
     if (mov_time_limit == 30 * 60)
     {
+        // Canon's limit; with Movie Restart the hook ends the clip there too
+        #if defined(FEATURE_MOVIE_RESTART) && defined(MVR_TIME_LIMIT_STOP_CALLER)
+        if (!movie_restart)
+        #endif
         return;
     }
 
@@ -1863,6 +1905,15 @@ static struct menu_entry mov_menus[] = {
     #endif
 };
 
+#if defined(FEATURE_MOVIE_RESTART) && defined(MVR_TIME_LIMIT_STOP_CALLER)
+static MENU_SELECT_FUNC(movie_restart_toggle)
+{
+    if (RECORDING) return;
+    movie_restart = !movie_restart;
+    change_mov_time_limit(NULL, 0); // at Canon's limit, the hook only when ON
+}
+#endif
+
 // Only create this menu if the cam has any feature that needs it
 #if defined(FEATURE_NITRATE) || defined(FEATURE_MOVIE_RESTART) \
     || defined(FEATURE_REC_NOTIFY) || defined(FEATURE_FORCE_LIVEVIEW) \
@@ -1880,7 +1931,13 @@ static struct menu_entry movie_tweaks_menus[] = {
                     .name = "Movie Restart",
                     .priv = &movie_restart,
                     .max        = 1,
+                    #ifdef MVR_TIME_LIMIT_STOP_CALLER
+                    .select = movie_restart_toggle,
+                    .help  = "At the time limit, save the clip and start the next one.",
+                    .help2 = "Time limit: Movie > MOV/MP4 time limit.",
+                    #else
                     .help = "Auto-restart movie recording, if it happens to stop.",
+                    #endif
                     .depends_on = DEP_MOVIE_MODE,
                 },
                 #endif

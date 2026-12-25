@@ -4875,6 +4875,10 @@ static void press_rec_button()
 {
 #if defined(CONFIG_50D) || defined(CONFIG_5D2)
     fake_simple_button(BGMT_PRESS_SET);
+#elif defined(BGMT_PRESS_REC)
+    fake_simple_button(BGMT_PRESS_REC);
+    msleep(50);
+    fake_simple_button(BGMT_UNPRESS_REC);
 #else
     fake_simple_button(BGMT_LV);
 #endif
@@ -4904,6 +4908,11 @@ void movie_start()
     #endif
     
     while (get_halfshutter_pressed()) msleep(100);
+
+    #ifdef MVR_REC_STATE
+    // RECORDING comes a moment after the REC key: here it would stop the clip
+    if (MVR_REC_STATE) return;
+    #endif
     
     press_rec_button();
     

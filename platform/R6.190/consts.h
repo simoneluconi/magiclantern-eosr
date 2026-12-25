@@ -424,6 +424,16 @@ extern int winsys_bmp_dirty_bit_neg;
 // which every minutes:seconds display can show.
 #define MVR_TIME_LIMIT_FULL_CALLERS    { 0xE0BD265E, 0xE08CD038, 0xE08CCF9A }
 #define MVR_TIME_LIMIT_DISPLAY_MAX_SEC (60 * 60 - 1)
+// At the limit Canon shows "Movie recording stopped" and drops every key,
+// REC included, until a real button press closes the notice. The hook ends
+// the clip itself at the clip-stop check, with the function that Canon calls
+// there and for the REC key: no notice, REC works as soon as the file is
+// closed. Canon's recording state (read on camera, 2026-12-25): 0 idle, 2
+// starting, 3 recording, 5 closing the file.
+#define MVR_TIME_LIMIT_STOP_CALLER 0xE0BD265E
+#define MVR_REC_STATE   MEM(0x1654C)
+#define MVR_REC_TIME_MS MEM(0x8E90)     /* set just before the check */
+#define MVR_END_RECORDING() (((void (*)(void)) 0xE0BD1E4D)()) /* Thumb */
 
 // The MP4 writer limits the clip length too. mp4wInitializeMmlibParam
 // (0xE05F07CA, run at each recording start) sizes the per-file sample

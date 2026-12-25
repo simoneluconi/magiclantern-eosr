@@ -40,6 +40,10 @@
  * GUIMODE_ML_MENU) stops LV, so lv is 0 while a menu is open. */
 #define CONFIG_LIVEVIEW
 
+/** This camera can record video: movie_start() / movie_end() (Movie Restart,
+ * Lua movie.start / stop), with the REC button (BGMT_PRESS_REC). */
+#define CONFIG_MOVIE
+
 /** RECORDING / RECORDING_H264 follow PROP_SHOOTING_TYPE == 4, as on 50D
  * (src/propvalues.c). PROP_MVR_REC_START stays on prop_handler_deny.
  * DlgLiveView sets it, as GUIGate_NotifyShootType (0xE04DE670) maps its

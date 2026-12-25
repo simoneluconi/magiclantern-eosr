@@ -54,6 +54,11 @@
 // not open while recording anyway.
 #define FEATURE_OVERRIDE_MOVIE_30_MIN_LIMIT
 
+// Movie Tweaks > Movie Restart: at the time limit, the next clip starts as
+// soon as the file is closed (MVR_TIME_LIMIT_STOP_CALLER in consts.h). Not
+// after the REC key, a full card or an error. Opt-in, saved.
+#define FEATURE_MOVIE_RESTART
+
 // Movie > Shutter angle: the exposure set as an angle of the frame (cinema style),
 // exact to one sensor line, kept when the frame rate changes; movie M only
 // (CONFIG_FRAME_SHUTTER_LINES in internals.h). Opt-in, saved.
