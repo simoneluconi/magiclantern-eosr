@@ -14,6 +14,7 @@
 #include <propvalues.h>
 #include <notify_box.h>
 #include <bmp.h>
+#include <fio-ml.h>
 #include <stdarg.h>
 #include "crmraw.h"
 #include "crm_names.h"
@@ -394,6 +395,9 @@ static MENU_UPDATE_FUNC(crm_update)
         MENU_SET_RINFO("%dx%d%s", (int)g->width, (int)g->height, !movie_standby() ? "" :
                        rate == 0u ? " 59.94p" : rate == 1u ? " 50p" : rate == 3u ? " 25p" : rate == 4u ? " 23.98p" : "");
     }
+    /* the card without AUTOEXEC.BIN (crm_find_target); in the menu, just the slot ML isn't in */
+    int ml_slot = get_ml_card()->drive_letter[0] == 'B' ? 2 : 1;
+    MENU_SET_HELP("Takes go to the card in slot %d (ML is in slot %d).", 3 - ml_slot, ml_slot);
     const char *why = size_refusal(0);
     if (other_modules_on())
         MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "24.00p is ON: turn it off for RAW.");
@@ -430,7 +434,6 @@ static struct menu_entry crm_menu[] =
         .max    = 1,
         .update = crm_update,
         .help   = "Canon RAW (.CRM) with Canon's encoder. REC starts it.",
-        .help2  = "Saved on the card without AUTOEXEC.BIN.",
         .children = (struct menu_entry[]) {
             {
                 .name    = "Format",
