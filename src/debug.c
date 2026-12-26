@@ -1229,7 +1229,9 @@ static void freeze_log_task(void * unused)
 
         int ctrl = frz_beat && frz_pending && now - frz_posted > FRZ_MS;
         uint32_t g = gmt_busy.since;
-        int gmt = g && now - g > FRZ_MS;
+        /* signed: an event that starts after "now" was read (since is also rounded up, |1) is
+         * not 49 days old. Unsigned, it wrote a log with nothing stuck (R6 2026-12-26) */
+        int gmt = g && (int) (now - g) > FRZ_MS;
 
         if ((ctrl || gmt) && !saved)
         {
