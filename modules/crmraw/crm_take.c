@@ -1189,6 +1189,8 @@ void crm_take_task(void *unused)
             snd_start();
             cancelled = __atomic_load_n(&crm_stop_request, __ATOMIC_ACQUIRE);
             __atomic_store_n(&crm_recording, 1, __ATOMIC_RELEASE);
+            /* ML's RECORDING, as in mlv_lite: red frame, tally light, REC label */
+            set_recording_custom(CUSTOM_RECORDING_RAW);
             crm_setup = 0;
             for (round_n = 0; !__atomic_load_n(&crm_stop_request, __ATOMIC_ACQUIRE); round_n++)
             {
@@ -1201,6 +1203,7 @@ void crm_take_task(void *unused)
                 if (__atomic_load_n(&writer_error, __ATOMIC_ACQUIRE) || heap_low || file_full) break;
             }
             __atomic_store_n(&crm_recording, 0, __ATOMIC_RELEASE);
+            set_recording_custom(CUSTOM_RECORDING_NOT_RECORDING);
             is_rec(0);
             snd_stop();
             if (!flush_pending()) label = "Store copy failed";

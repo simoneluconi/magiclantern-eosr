@@ -69,6 +69,13 @@ enum og_state { OG_OFF, OG_ARMED, OG_APPLIED, OG_ACTIVE, OG_REMOVING };
  * (lv_stop_request). A failed live check turns it OFF, and that is what is saved then */
 enum og_mode { OG_MODE_OFF, OG_MODE_32, OG_MODE_43 };
 static CONFIG_INT("opengate.mode", og_ui, 0);
+/* the crmraw module: RAW is ON with a format that doesn't use the open gate (all but 5.5K 3:2);
+ * 0 when it is not loaded. The open gate is off meanwhile, and the user's choice comes back
+ * with RAW OFF or RAW's 3:2 format */
+extern WEAK_FUNC(ret_0) int crmraw_own_frame(void);
+static int og_want(void) { return crmraw_own_frame() ? 0 : og_ui; }
+/* RAW is ON: with the open gate in, only its readout is used, the size is RAW's */
+extern WEAK_FUNC(ret_0) int crm_raw_active(void);
 static int og_mode;                     /* the mode of the patches in place (set at apply) */
 static const char * const og_mode_size[] = { "", "4096x2736", "3840x2880" };
 /* the core's Debug > Debug logs (ML/LOGS/DEBUG.LOG, src/debug.c): the event lines and the
@@ -1779,7 +1786,7 @@ static void og_handle_lost_locked(void)
     if (!og_removal_needed()) return;
     og_remove();
     og_reason = og_lost_why;
-    og_state = og_ui ? OG_ARMED : OG_OFF;
+    og_state = og_want() ? OG_ARMED : OG_OFF;
     og_removed_notice = 1;
 }
 
@@ -1873,7 +1880,7 @@ static int og_mcp_col(const struct og_mcp * m, const char ** why)
  * is the one of the patches in place, or the user's choice while none are */
 static int og_mode_now(void)
 {
-    return og_removal_needed() ? og_mode : og_ui;
+    return og_removal_needed() ? og_mode : og_want();
 }
 
 static int og_mcp_col_mode(const struct og_mcp * m, const char ** why, int mode)
@@ -2537,11 +2544,11 @@ static void og_step(void)
     switch (og_state)
     {
         case OG_OFF:
-            if (og_ui && !og_pending_deferred) { og_state = OG_ARMED; og_reason = ""; }
+            if (og_want() && !og_pending_deferred) { og_state = OG_ARMED; og_reason = ""; }
             break;
 
         case OG_ARMED:
-            if (!og_ui) { og_state = OG_OFF; break; }
+            if (!og_want()) { og_state = OG_OFF; break; }
             {
                 int col = og_setting_col;   /* read once: the handler may zero it */
                 const struct og_rate * r = og_rate_of_col(col);
@@ -2605,7 +2612,8 @@ static void og_step(void)
                 }
                 if (wait) break;
                 if (!og_alloc_copies()) { og_reason = "Not enough memory"; og_ui = 0; og_state = OG_OFF; break; }
-                int mode = og_ui;
+                int mode = og_want();
+                if (!mode) break;
                 /* a menu stop ends when the menu closes, and Canon's LV setup then reads what
                  * the commit writes: prepare (no Canon write) first, then check again; the
                  * commit itself is a few ms once the MMU pages are in (first apply ~45 ms) */
@@ -2650,7 +2658,7 @@ static void og_step(void)
          * then applied by OFF -> ARMED (no reboot) */
         case OG_APPLIED:
         case OG_ACTIVE:
-            if (og_ui != og_mode) { og_state = OG_REMOVING; break; }
+            if (og_want() != og_mode) { og_state = OG_REMOVING; break; }
             /* Canon rebuilt the memory map since the apply (e.g. a menu function that closes
              * the imager): apply again while it is still safe, before the movie LV starts */
             if (og_safe_point() && !og_map_intact())
@@ -2664,13 +2672,13 @@ static void og_step(void)
             break;
 
         case OG_REMOVING:
-            if (og_ui == og_mode) { og_state = OG_APPLIED; og_active_since = 0; break; }
+            if (og_want() == og_mode) { og_state = OG_APPLIED; og_active_since = 0; break; }
             if (og_safe_point())
             {
                 og_remove();
                 og_state = OG_OFF;
                 og_reason = "";
-                og_log(og_ui ? "removed (menu: other size)" : "removed (menu OFF)");
+                og_log(og_want() ? "removed (menu: other size)" : og_ui ? "removed (RAW video on)" : "removed (menu OFF)");
             }
             break;
     }
@@ -2721,24 +2729,25 @@ static MENU_UPDATE_FUNC(og_update)
     {
         case OG_ACTIVE:
             MENU_SET_VALUE("ON");
-            MENU_SET_RINFO("%s %s", og_mode_size[og_mode], og_rate ? og_rate->name : "");
+            if (crm_raw_active()) MENU_SET_RINFO("for RAW");
+            else MENU_SET_RINFO("%s %s", og_mode_size[og_mode], og_rate ? og_rate->name : "");
             break;
         case OG_APPLIED:
             MENU_SET_VALUE("Ready");
-            MENU_SET_RINFO("%s", og_mode_size[og_mode]);
+            MENU_SET_RINFO("%s", crm_raw_active() ? "for RAW" : og_mode_size[og_mode]);
             MENU_SET_WARNING(MENU_WARN_INFO, og_path() == OG_PATH_MOVIE ? "Ready: on when the menu closes (4K %s)."
                                                                         : "Ready: switch to movie mode (4K %s).",
                              og_rate ? og_rate->name : "");
             break;
         case OG_REMOVING:
-            MENU_SET_VALUE(og_ui ? "Changing" : "Turning off");
-            MENU_SET_WARNING(MENU_WARN_INFO, og_ui ? "Changing the size: a moment with the menu open."
+            MENU_SET_VALUE(og_want() ? "Changing" : "Turning off");
+            MENU_SET_WARNING(MENU_WARN_INFO, og_want() ? "Changing the size: a moment with the menu open."
                                                    : "Turning off: a moment with the menu open.");
             break;
         case OG_ARMED:
         {
             MENU_SET_VALUE("Waiting");
-            MENU_SET_RINFO("%s", og_mode_size[og_ui]);
+            MENU_SET_RINFO("%s", crm_raw_active() ? "for RAW" : og_mode_size[og_ui]);
             if (og_setting_bad == 2)
                 MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Turn Canon movie cropping OFF.");
             else if (og_setting_bad == 3)
@@ -2752,7 +2761,13 @@ static MENU_UPDATE_FUNC(og_update)
             break;
         }
         default:
-            if (og_reason && og_reason[0]) MENU_SET_WARNING(MENU_WARN_INFO, "Last: %s", og_reason);
+            if (og_ui && !og_want())
+            {
+                MENU_SET_VALUE("OFF");
+                MENU_SET_RINFO("RAW is on");
+                MENU_SET_ENABLED(0);
+            }
+            else if (og_reason && og_reason[0]) MENU_SET_WARNING(MENU_WARN_INFO, "Last: %s", og_reason);
             break;
     }
     if (RECORDING && og_state != OG_OFF)

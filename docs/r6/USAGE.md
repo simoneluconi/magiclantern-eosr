@@ -105,7 +105,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 
 - From the module **crmraw**: Canon RAW movies (.CRM, Canon's lossy CRX), made by Canon's own RAW encoder. Premiere Pro opens them like Canon's Cinema RAW Light files.
 - Put a fast card in the slot without ML: the takes go there. ML stays on its own card.
-- Turn it ON, then in movie mode (23.98p, 25p, 50p or 59.94p) **REC** starts and stops a take. The screen shows the take's time while it records (and the buffer in %, once it fills), then "Saving" while the rest goes to the card. ML's menu can be opened during a take; Canon's MENU, playback and Q buttons do nothing until it is saved.
+- Turn it ON, then in movie mode (23.98p, 25p, 50p or 59.94p) **REC** starts and stops a take. While it records, the screen shows a red dot, REC and the take's time (and the buffer in %, once it fills), then "Saving" while the rest goes to the card. The **red frame** and the **tally light** come on too, if you use them. ML's menu can be opened during a take; Canon's MENU, playback and Q buttons do nothing until it is saved.
 - **Format** (in the submenu, **Q**). A new format takes effect after a restart.
 
   | Format | Size | Frame | Rates |
@@ -124,7 +124,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - 59.94p needs **Movie Servo AF: Disable** (AF menu); the module tells you if it is on.
 - **Sound**: Canon's mic or jack, 48 kHz stereo.
 - The takes are `DCIM/100CANON/MVI_nnnn.CRM`, with the exposure, the lens and the date, time and time zone of the take. They show up in Canon's playback but don't play there. A short log of each take (`MVI_nnnn.TXT`) goes to the card root; **Last take** in the submenu says how the last one ended.
-- **With open gate on** (3:2 or 4:3), REC records RAW from its taller readout: **5.5K 3:2 open gate** takes the whole sensor, the other formats are centred in it. Turn RAW off to record open gate in Canon's movie formats.
+- **Open gate**: RAW records its own **Format**, so while RAW is ON the open gate turns off by itself; it comes back when you turn RAW off. Only **5.5K 3:2 open gate** uses it: with that format, set **Open gate 4K** on.
 - With 24.00p on, REC records Canon's own movie; turn it off for RAW.
 - Turning the camera off while it saves keeps the frames already on the card.
 - Premiere opens CRM files as Canon Log 2 / Cinema Gamut: choose Canon Log 3 in its Canon RAW source settings if you prefer.

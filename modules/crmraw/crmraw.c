@@ -200,6 +200,9 @@ static int movie_standby(void) { return lv_movie_select == 2 && shooting_type ==
 static int raw_owns_rec(void) { return crm_on && movie_standby() && !other_modules_on(); }
 /* for the core's info bar (lens.c): REC makes a take of this module, not Canon's clip */
 int crm_raw_active(void) { return crm_on && !other_modules_on(); }
+/* for the opengate module: the takes fit in Canon's own readout, so it stays off (all formats
+ * but 5.5K 3:2, which needs its rows) */
+int crmraw_own_frame(void) { return crm_raw_active() && size_index() != CRM_SIZE_OPEN_GATE; }
 
 /* A refusal before the take task, as the task's own: the notice, Last take in the menu and the
  * debug log. Called from the key handler: NotifyBox and crm_note only copy text (no file, no
@@ -316,29 +319,41 @@ static unsigned int crm_other(unsigned int ctx)
  * CPU, R6 2026-12-09), time the 50p / 59.94p frames need. */
 #define STATUS_X 50
 #define STATUS_Y 50
-#define STATUS_H 40
+#define STATUS_H ((int)fontspec_font(FONT_LARGE)->height)
+#define STATUS_DOT_W 34     /* the red dot before the text, while recording */
+#define STATUS_DOT_Y 13     /* its centre: the middle of FONT_LARGE's capitals (measured) */
 static char status_text[64];
-static void status_show(const char *fmt, ...)
+static int status_dot;
+static void status_clear(void)
+{
+    if (!status_text[0]) return;
+    bmp_fill(COLOR_EMPTY, STATUS_X, STATUS_Y, (status_dot ? STATUS_DOT_W : 0) + bmp_string_width(FONT_LARGE, status_text), STATUS_H);
+    status_text[0] = 0;
+}
+static void status_show(int dot, const char *fmt, ...)
 {
     char text[sizeof(status_text)];
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(text, sizeof(text), fmt, ap);
     va_end(ap);
+    if (dot != status_dot) status_clear();      /* the text moves */
+    status_dot = dot;
     if (!strcmp(text, status_text)) return;
+    int x = STATUS_X + (dot ? STATUS_DOT_W : 0);
     int old_w = status_text[0] ? bmp_string_width(FONT_LARGE, status_text) : 0, new_w = bmp_string_width(FONT_LARGE, text);
-    if (old_w > new_w) bmp_fill(COLOR_EMPTY, STATUS_X + new_w, STATUS_Y, old_w - new_w, STATUS_H);
-    bmp_printf(FONT_LARGE, STATUS_X, STATUS_Y, "%s", text);
+    if (old_w > new_w) bmp_fill(COLOR_EMPTY, x + new_w, STATUS_Y, old_w - new_w, STATUS_H);
+    if (dot)
+    {
+        bmp_fill(COLOR_BLACK, STATUS_X, STATUS_Y, STATUS_DOT_W, STATUS_H);
+        fill_circle(STATUS_X + STATUS_DOT_W / 2, STATUS_Y + STATUS_DOT_Y, 10, COLOR_RED);
+    }
+    bmp_printf(FONT_LARGE, x, STATUS_Y, "%s", text);
     memcpy(status_text, text, sizeof(status_text));
 }
-static void status_clear(void)
-{
-    if (!status_text[0]) return;
-    bmp_fill(COLOR_EMPTY, STATUS_X, STATUS_Y, bmp_string_width(FONT_LARGE, status_text), STATUS_H);
-    status_text[0] = 0;
-}
 
-/* While recording: the take's time (Canon's REC indicator stays off, Canon is not recording).
+/* While recording: a red dot, REC and the take's time (Canon's REC indicator stays off, Canon
+ * is not recording). ML's own indicators (red frame, tally light) follow set_recording_custom.
  * The buffer only once it really fills (50p / 59.94p, or a card slower than the take), in % of
  * the store, then for the rest of the take; at 23.98p / 25p on a fast card it stays near 0 */
 #define BUFFER_SHOW_MB 64u
@@ -353,18 +368,18 @@ static unsigned int crm_clock(unsigned int unused)
     int saving;
     crm_take_progress(&s, &buffered, &total, &saving);
     const uint32_t used_mb = buffered >> 20, total_mb = total >> 20;
-    if (saving) status_show("Saving RAW: %d MB left", (int)used_mb);
+    if (saving) status_show(0, "Saving RAW: %d MB left", (int)used_mb);
     else if (__atomic_load_n(&crm_recording, __ATOMIC_ACQUIRE))
     {
         if (used_mb >= BUFFER_SHOW_MB) buffer_shown = 1;
         /* "%d%s" with "%": Canon's vsnprintf drops an argument after "%%" */
         if (buffer_shown && total_mb)
-            status_show("RAW %d:%02d  buffer %d%s", (int)(s / 60u), (int)(s % 60u), (int)(used_mb * 100u / total_mb), "%");
+            status_show(1, "REC RAW %d:%02d  buffer %d%s", (int)(s / 60u), (int)(s % 60u), (int)(used_mb * 100u / total_mb), "%");
         else
-            status_show("RAW %d:%02d", (int)(s / 60u), (int)(s % 60u));
+            status_show(1, "REC RAW %d:%02d", (int)(s / 60u), (int)(s % 60u));
     }
     /* the setup (checks, rate probe, leases) before the first frame */
-    else if (crm_setup) status_show("RAW: starting...");
+    else if (crm_setup) status_show(0, "RAW: starting...");
     return 0;
 }
 
@@ -372,6 +387,13 @@ static unsigned int crm_clock(unsigned int unused)
 static MENU_UPDATE_FUNC(crm_update)
 {
     if (crm_busy) MENU_SET_RINFO("%s", crm_recording ? "REC" : "busy");
+    else if (crm_raw_active())
+    {
+        const struct crm_geom *g = &crm_sizes[size_index()];
+        uint32_t rate = crm_rd(CRM_RATE_COLUMN);
+        MENU_SET_RINFO("%dx%d%s", (int)g->width, (int)g->height, !movie_standby() ? "" :
+                       rate == 0u ? " 59.94p" : rate == 1u ? " 50p" : rate == 3u ? " 25p" : rate == 4u ? " 23.98p" : "");
+    }
     const char *why = size_refusal(0);
     if (other_modules_on())
         MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "24.00p is ON: turn it off for RAW.");
