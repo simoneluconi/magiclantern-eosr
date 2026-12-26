@@ -6791,10 +6791,33 @@ static void menu_reload_flags(char* filename)
     free(buf);
 }
 
-#define CFG_APPEND(fmt, ...) do { cfglen += snprintf(cfg + cfglen, CFG_SIZE - cfglen, fmt, ## __VA_ARGS__); } while(0)
-#define CFG_SIZE (256*1024)
+/* snprintf returns the full length even when it cuts the text: never past the buffer */
+#define CFG_APPEND(fmt, ...) do { cfglen += snprintf(cfg + cfglen, cfgsize - cfglen, fmt, ## __VA_ARGS__); cfglen = MIN(cfglen, cfgsize - 1); } while(0)
 
-static int menu_save_unloaded_flags(char* filename, char * cfg, int cfglen)
+/* enough for menu_save_flags: the entries in the menus, and the lines of the old file
+ * (those of the modules not loaded now are kept) */
+static int menu_flags_max_size(char* filename)
+{
+    uint32_t old = 0;
+    if (FIO_GetFileSize(filename, &old) != 0) old = 0;
+    int size = old + 64;
+
+    for (struct menu * menu = menus; menu; menu = menu->next)
+    {
+        if (menu->no_name_lookup)
+            continue;
+
+        for (struct menu_entry * entry = menu->children; entry; entry = entry->next)
+        {
+            if (!entry->name) continue;
+            /* the numbers and separators of a line take 32 at most */
+            size += strlen(menu->name) + strlen(entry->name) + 32;
+        }
+    }
+    return size;
+}
+
+static int menu_save_unloaded_flags(char* filename, char * cfg, int cfglen, int cfgsize)
 {
     int size = 0;
     char* buf = (char*)read_entire_file(filename , &size);
@@ -6829,11 +6852,14 @@ static void menu_save_flags(char* filename)
 {
     menu_normalize_usage_counters();
 
-    char* cfg = malloc(CFG_SIZE);
+    /* only what is needed: a big block may not be there when the memory is fragmented */
+    int cfgsize = menu_flags_max_size(filename);
+    char* cfg = malloc(cfgsize);
+    if (!cfg) return;   /* the old file stays */
     cfg[0] = '\0';
     int cfglen = 0;
 
-    cfglen = menu_save_unloaded_flags(filename, cfg, cfglen);
+    cfglen = menu_save_unloaded_flags(filename, cfg, cfglen, cfgsize);
 
     for (struct menu * menu = menus; menu; menu = menu->next)
     {

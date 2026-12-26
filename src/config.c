@@ -193,6 +193,7 @@ int config_save_file(const char *filename)
     
     #define MAX_SIZE 10240
     char* msg = malloc(MAX_SIZE);
+    if (!msg) return -1;
     msg[0] = '\0';
   
     snprintf( msg, MAX_SIZE,
@@ -480,6 +481,7 @@ unsigned int module_config_save(char *filename, module_entry_t *module)
         return -1;
 
     char* msg = malloc(MAX_SIZE);
+    if (!msg) return -1;
     msg[0] = '\0';
 
     snprintf( msg, MAX_SIZE,

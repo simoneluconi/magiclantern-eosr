@@ -165,23 +165,29 @@ static struct menu_entry fileman_menu[] =
     }
 };
 
+/* the menu entries are in a single array (build_file_menu) */
+static bool entries_compacted = false;
+
 static void clear_file_menu()
 {
     if (!file_entries)
         return;
 
-    //Assumes that build_file_menu has been called, so the menu_entry data is compacted
-    struct menu_entry *compacted = file_entries->menu_entry;
+    //Assumes that build_file_menu has been called
+    struct menu_entry *compacted = entries_compacted ? file_entries->menu_entry : NULL;
 
     while (file_entries)
     {
         struct file_entry *next = file_entries->next;
         menu_remove("File Manager", file_entries->menu_entry, 1);
         //printf("%s\n", file_entries->name);
+        if (!compacted)
+            free(file_entries->menu_entry);
         free(file_entries);
         file_entries = next;
     }
-    free(compacted);
+    if (compacted)
+        free(compacted);
 }
 
 static struct file_entry *add_file_entry(char *txt, enum file_entry_type type, int size, int timestamp)
@@ -331,24 +337,35 @@ static void build_file_menu()
 
     // Compacts all the independently allocated menu_entry structures into a single array
     struct menu_entry *compacted = malloc(count * sizeof(struct menu_entry));
-    struct menu_entry *ptr = compacted;
+    entries_compacted = compacted != NULL;
 
-    for (struct file_entry *fe = file_entries; fe; fe = fe->next) {
-        memcpy(ptr, fe->menu_entry, sizeof(struct menu_entry));
-        free(fe->menu_entry);
-        fe->menu_entry = ptr;
-        ptr++;
+    if (compacted)
+    {
+        struct menu_entry *ptr = compacted;
+        for (struct file_entry *fe = file_entries; fe; fe = fe->next) {
+            memcpy(ptr, fe->menu_entry, sizeof(struct menu_entry));
+            free(fe->menu_entry);
+            fe->menu_entry = ptr;
+            ptr++;
+        }
+
+        menu_add("File Manager", compacted, count);
     }
-
-    menu_add("File Manager", compacted, count);
+    else
+    {
+        /* no block that big (many files, fragmented memory): slower, one at a time */
+        for (struct file_entry *fe = file_entries; fe; fe = fe->next)
+            menu_add("File Manager", fe->menu_entry, 1);
+    }
 
     /* disable name lookup on this submenu */
     /* (it will take effect as soon as we have a non-empty submenu; further calls are superfluous) */
-    if (compacted)
+    if (file_entries)
     {
-        ASSERT(compacted->parent_menu);
-        if (compacted->parent_menu)
-            compacted->parent_menu->no_name_lookup = 1;
+        struct menu_entry *first = file_entries->menu_entry;
+        ASSERT(first->parent_menu);
+        if (first->parent_menu)
+            first->parent_menu->no_name_lookup = 1;
     }
 }
 
@@ -901,6 +918,8 @@ mfile_add_tail(char *path)
         mf = mf->next;
 
     newmf = malloc(sizeof(FILES_LIST));
+    if (!newmf)
+        return 1;
     memset(newmf, 0, sizeof(FILES_LIST));
     strcpy(newmf->name, path);
     newmf->next = NULL;
