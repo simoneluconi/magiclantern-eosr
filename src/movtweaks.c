@@ -541,6 +541,109 @@ static int shutter_angle_lines(void)
     return COERCE(lines, 1, vd - 2);
 }
 
+#ifdef LV_TV_TEXT_FUNC
+/* The shutter speed on Canon's LiveView screens while an angle is set: Canon's setting is not
+ * used then, so its field shows the real speed (e.g. 1/47.9). The hook runs Canon's function,
+ * then writes ML's value over its text; with the angle OFF it leaves Canon's. Canon still
+ * places, colours and hides the field. */
+#define LV_TV_STR_(...) #__VA_ARGS__
+#define LV_TV_STR(...) LV_TV_STR_(__VA_ARGS__)
+
+/* Canon's function: its first 8 bytes (they do not depend on their address), then a jump to
+ * the rest of it */
+extern int lv_tv_text_canon(char * buf, int with_1_over);
+asm(
+    ".pushsection .text\n"
+    ".syntax unified\n"
+    ".thumb\n"
+    ".align 2\n"
+    ".global lv_tv_text_canon\n"
+    ".type lv_tv_text_canon, %function\n"
+    ".thumb_func\n"
+    "lv_tv_text_canon:\n"
+    "    .byte " LV_TV_STR(LV_TV_TEXT_FUNC_BYTES) "\n"
+    "    ldr.w   pc, [pc, #0]\n"            /* at +8, word aligned: the literal follows */
+    "    .word   " LV_TV_STR(LV_TV_TEXT_FUNC) " + 8 + 1\n"
+    ".size lv_tv_text_canon, . - lv_tv_text_canon\n"
+    ".popsection\n"
+);
+
+static volatile int lv_tv_x10;          /* 10 / the real shutter speed; 0: Canon's text */
+
+static int __attribute__((used)) lv_tv_text_hook(char * buf, int with_1_over)
+{
+    /* in CtrlSrv, Canon's GUI task: no locks, no allocation */
+    int r = lv_tv_text_canon(buf, with_1_over);
+    int x10 = lv_tv_x10;
+    if (r != 1 || with_1_over != 1 || !x10 || buf[0] != '1' || buf[1] != '/') return r;
+    char text[16];
+    if (x10 >= 1000) snprintf(text, sizeof(text), "1/%d", (x10 + 5) / 10);
+    else if (x10 % 10) snprintf(text, sizeof(text), "1/%d.%d", x10 / 10, x10 % 10);
+    else snprintf(text, sizeof(text), "1/%d", x10 / 10);
+    if (strlen(text) <= LV_TV_TEXT_MAX) memcpy(buf, text, strlen(text) + 1);
+    return r;
+}
+
+extern int CtrlSrv_SetTimerAfter(int delay_ms, void (*cbr)(int, void *), void (*overrun_cbr)(int, void *), void *arg);
+extern volatile uint32_t winsys_state[];
+static volatile int lv_tv_redraw_pending;
+
+/* in CtrlSrv: Canon draws the field again (it does so by itself only when its own setting
+ * changes) */
+static void lv_tv_redraw_cbr(int unused, void * arg)
+{
+    int tries = (int) arg;
+    /* Canon's transfer deferred, a refresh batch open or the refresh off: a little later */
+    int busy = winsys_state[2] || winsys_state[3] || winsys_state[4];
+    if (busy && tries < 25 && DISPLAY_IS_ON &&
+        !(CtrlSrv_SetTimerAfter(20, lv_tv_redraw_cbr, lv_tv_redraw_cbr, (void *)(tries + 1)) & 1))
+        return;
+    uint32_t dlg = LV_DIALOG;
+    if (!busy && dlg && lv && DISPLAY_IS_ON && !ml_shutdown_requested)
+    {
+        LV_TV_FIELD_DRAW(dlg);
+        LV_DIALOG_FLUSH(dlg);
+    }
+    lv_tv_redraw_pending = 0;
+}
+
+/* from shutter_angle_step, with the angle set or not */
+static void lv_tv_text_step(int active)
+{
+    static int state;                   /* the hook: 0 not yet, 1 installed, -1 refused */
+    static int shown;                   /* the value of the last redraw */
+    int x10 = 0, a = shutter_angle_get_x10();
+    if (active && a)
+        x10 = fps_get_current_x1000() * 36 / a;     /* from the angle itself: 1/50, not 1/49.97 */
+    if (!state && x10 && !RECORDING)
+    {
+        static const uint8_t canon_code[8] = { LV_TV_TEXT_FUNC_BYTES };
+        struct function_hook_patch hook = {
+            .patch_addr = LV_TV_TEXT_FUNC,
+            .target_function_addr = (uint32_t) lv_tv_text_hook,
+            .description = "Shutter angle: Canon's shutter speed",
+        };
+        memcpy(hook.orig_content, canon_code, sizeof(canon_code));
+        static uint8_t hook_code[8];
+        struct patch p;
+        convert_f_patch_to_patch(&hook, &p, hook_code);
+        int err = 0;
+        #ifdef CONFIG_MMU_RUNTIME_PAGES_MAX
+        err = mmu_reserve_pages_for_patches(&p, 1);
+        #endif
+        if (!err) err = apply_patches(&p, 1);
+        state = err ? -1 : 1;
+        printf("[shutter angle] Canon's shutter speed: %s (%d)\n", err ? "refused" : "on", err);
+    }
+    if (state != 1) return;
+    lv_tv_x10 = x10;
+    if (x10 == shown || lv_tv_redraw_pending || !lv || !liveview_display_idle() || gui_menu_shown()) return;
+    lv_tv_redraw_pending = 1;
+    if (CtrlSrv_SetTimerAfter(10, lv_tv_redraw_cbr, lv_tv_redraw_cbr, 0) & 1) lv_tv_redraw_pending = 0;
+    else shown = x10;
+}
+#endif
+
 static void shutter_angle_step(void)
 {
     int want = shutter_angle_get_x10() && lv && is_movie_mode() && shooting_mode == SHOOTMODE_M;
@@ -551,6 +654,9 @@ static void shutter_angle_step(void)
      * every 50 ms in REC, so at most the clip's first frames can have the standby count */
     if ((int) FRAME_SHUTTER_LINES_OVERRIDE != lines)
         FRAME_SHUTTER_LINES_OVERRIDE = lines;
+    #ifdef LV_TV_TEXT_FUNC
+    lv_tv_text_step(lines != 0);
+    #endif
 }
 
 /* Main dial in LiveView: while the angle is ON and Main dial is "Shutter angle", it steps

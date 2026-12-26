@@ -72,7 +72,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - **Main dial** in the submenu: **Shutter angle** (the dial steps the angle while it is ON) or **Canon** (the dial keeps what Canon's Customize Dials gives it, e.g. the aperture).
 - 180° is 1/50 at 25p, 1/47.95 at 23.98p, 1/100 at 50p. The angle stays the same when you change the frame rate.
 - Exact to one sensor line (about 0.1 %): 180° at 25p measured 1/49.97 on the camera. 360° gives 359°, the longest the sensor allows.
-- Movie mode **M**. While it is ON, Canon's shutter setting is not used and stays where it was; ML's bars and the HDMI info screen show the angle (e.g. 180°) instead of the shutter speed. OFF gives Canon's shutter, and the main dial, back at once.
+- Movie mode **M**. While it is ON, Canon's shutter setting is not used and stays where it was; ML's bars and the HDMI info screen show the angle (e.g. 180°) instead of the shutter speed, and Canon's own screens show the real speed (e.g. 1/47.9). OFF gives Canon's shutter, and the main dial, back at once.
 - An exact angle can show bands under 50 Hz lights (180° at 23.98p, for example); at 25p and 50p, 180° is flicker-free.
 - It works while recording and with open gate. The clip's metadata keeps Canon's shutter setting (e.g. 1/80), not the angle.
 

@@ -674,6 +674,20 @@ extern int winsys_bmp_dirty_bit_neg;
 #define FRAME_VD_LINES                  (*(volatile uint32_t *) 0x130A68)
 #define FRAME_LINE_TIME_X100            (*(volatile uint32_t *) 0x11EE0)
 #define FRAME_SHUTTER_LINES_OVERRIDE    (*(volatile uint32_t *) 0x11EBC)
+// The shutter speed on Canon's LiveView screens. DrawUtil_GetTvStringData (buf, with "1/")
+// makes its text from Canon's setting: for the LiveView field (widget 0xA7, drawn by
+// LV_TV_FIELD_DRAW) and Canon's LiveView Tv dialog; playback, menus and the other screens have
+// their own code. Display only: no property, exposure or metadata. The field shows at most
+// 6 characters, digits, '.' and '/' only. movtweaks.c hooks it (Movie > Shutter angle): the
+// first 8 bytes are 4 whole instructions, not PC-relative. Page 0xE0600000, as MVR_DISPLAY_PATCHES.
+#define LV_TV_TEXT_FUNC                 0xE060AA92
+#define LV_TV_TEXT_FUNC_BYTES           0xF0, 0xB5, 0x0C, 0x46, 0x8D, 0xB0, 0x05, 0x46 /* push {r4-r7,lr}; mov r4,r1; sub sp,#0x34; mov r5,r0 */
+#define LV_TV_TEXT_MAX                  6
+// Canon's own redraw of that field, in task CtrlSrv: (dialog, 1 = also with nothing changed),
+// then its flush. The LiveView dialog is 0 while Canon has none
+#define LV_DIALOG                       (*(volatile uint32_t *) (0x16248 + 4))
+#define LV_TV_FIELD_DRAW(dlg)           (((void (*)(uint32_t, int)) 0xE060AB73)(dlg, 1))
+#define LV_DIALOG_FLUSH(dlg)            (((void (*)(uint32_t)) 0xE05E09BF)(dlg))
 
 #define DISP_LAYER_ML_ID        0x3E0
 #define DISP_LAYER_IMG          0x10
