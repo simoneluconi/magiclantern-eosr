@@ -1050,13 +1050,13 @@ static int finish(const char *failed)
         "take=%d\nfile=%s\nwidth=%d\nheight=%d\nperiod_us=%d\nframes=%d\nframes_stored=%d\nframes_written=%d\nframes_in_crm=%d\n"
         "file_kib=%d\nrec_ms=%d\nwriter_ms=%d\nwriter_calls=%d\nwriter_error=%d\nstore_mib=%d\nstore_peak_mib=%d\nstore_leases=%d\n"
         "store_wanted=%d\nstore_returned=%d\nstore_quarantine=%d\nsource_quarantine=%d\nlate_catches=%d\nedge_rejects=%d\n"
-        "read_retries=%d\nkept_changed=%d\ncopy_max_ms=%d\nrestarts=%d\nencoder_jobs=%d\niso=%d\nclock=%s\nsound=%s\nsound_samples=%d\n"
+        "read_retries=%d\nkept_changed=%d\ncopy_max_ms=%d\ngap_max_ms=%d\nrestarts=%d\nencoder_jobs=%d\niso=%d\nclock=%s\nsound=%s\nsound_samples=%d\n"
         "is=%s\nstart_refused=%s\nstop_reason=%s\nsource_refusal=%s\nresult=%s\n",
         (int)take_no, data_path, (int)crm_geom->width, (int)crm_geom->height, (int)crm_period_us, (int)frames_done, (int)pub_frames,
         (int)w_frames, (int)crm_frames_written, (int)(file_bytes >> 10), (int)rec_ms, (int)w_ms, (int)w_calls, (int)writer_error,
         (int)(store.total >> 20), (int)(store_peak >> 20), (int)store_granted, store_wanted, (int)store_returned, store_quarantine,
         crm_src_quarantine, (int)crm_src_stats.late_catches, (int)crm_src_stats.edge_rejects, (int)crm_src_stats.read_retries,
-        (int)crm_src_stats.kept, (int)crm_src_stats.copy_max_ms, (int)crm_src_stats.restarts, (int)crm_enc_jobs, (int)iso,
+        (int)crm_src_stats.kept, (int)crm_src_stats.copy_max_ms, (int)crm_src_stats.gap_max_ms, (int)crm_src_stats.restarts, (int)crm_enc_jobs, (int)iso,
         date_ok ? date19 : "none", snd_why ? snd_why : "none", (int)snd_samples, is_why ? is_why : "none",
         failed ? failed : "none", stop_why ? stop_why : "none", crm_src_refusal ? crm_src_refusal : "none", label ? label : "none");
     if (n < 0) n = 0;

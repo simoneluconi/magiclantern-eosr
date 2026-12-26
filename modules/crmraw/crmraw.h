@@ -133,7 +133,7 @@ const char *crm_lv_slowed(const char **last);
 const char *crm_src_environment(uint32_t win[12], uint32_t sizes[5]);
 int crm_cpu_bus(uint32_t cpu, uint32_t n, const uint32_t win[12], struct crm_seg_bus *out);
 void crm_src_take_start(void);
-struct crm_src_stats { uint32_t late_catches, edge_rejects, edge_errors, copy_max_ms, kept, read_retries, restarts; };
+struct crm_src_stats { uint32_t late_catches, edge_rejects, edge_errors, copy_max_ms, kept, read_retries, restarts, gap_max_ms; };
 extern struct crm_src_stats crm_src_stats;
 
 /* ---- crm_encoder.c ---- */

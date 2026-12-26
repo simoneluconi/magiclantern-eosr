@@ -665,6 +665,7 @@ const char *crm_src_capture(void)
         if (!src_unchanged(&before, &after, window)) crm_src_stats.kept++;
         if (!src_resource_ex(1, 1) || !src_pages()) return "lease or mapping changed after copy";
     }
+    if (last_valid && crm_edge_ms - last_stamp > crm_src_stats.gap_max_ms) crm_src_stats.gap_max_ms = crm_edge_ms - last_stamp;
     last_rd = copy_rd; last_stamp = crm_edge_ms;
     if (!edge_late) last_edge_us = (uint64_t)crm_edge_ms * 1000u;
     last_valid = 1; rotation_proved = 1;
