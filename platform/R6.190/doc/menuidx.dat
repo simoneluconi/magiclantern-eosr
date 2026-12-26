@@ -13,7 +13,9 @@
 005 Tally light
 005 Movie Restart
 005 REC/STBY notify
+005 Red frame size, opacity
 005 Red frame size
+005 Red frame opacity
 006 Open gate 4K, 24.00p, ALL-I
 006 Open gate 4K
 006 24.00p

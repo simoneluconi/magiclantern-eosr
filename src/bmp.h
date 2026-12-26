@@ -94,7 +94,10 @@ void rgba_buffer_clear(void);
 void canon_gui_repaint(void);
 #endif
 
-#define RGB_LUT_SIZE 80
+#define RGB_LUT_SIZE 81
+/* red with its own opacity (Movie Tweaks > Red frame opacity): cropmarks.c sets the alpha,
+ * the colour schemes leave it alone */
+#define COLOR_REC_FRAME 80
 inline uint8_t *bmp_vram_raw() {
     struct MARV *marv = rgb_vram_info;
     return marv ? marv->bitmap_data : NULL;

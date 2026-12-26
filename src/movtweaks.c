@@ -795,6 +795,16 @@ int get_rec_frame_size()
     return COERCE(rec_frame_size, 1, REC_FRAME_SIZE_MAX);
 }
 
+#ifdef FEATURE_VRAM_RGBA
+/* opacity of the frame over the image, in steps of 10% */
+CONFIG_INT("rec.frame.opacity", rec_frame_opacity, 10);
+
+int get_rec_frame_alpha()
+{
+    return COERCE(rec_frame_opacity, 1, 10) * 255 / 10;
+}
+#endif
+
 /* for rec_frame_draw (cropmarks.c): 0 = no frame */
 int rec_frame_size_now()
 {
@@ -2076,6 +2086,17 @@ static struct menu_entry movie_tweaks_menus[] = {
                     .help2 = "Also for the frame of Display > Info screen with HDMI.",
                     #endif
                 },
+                #ifdef FEATURE_VRAM_RGBA
+                {
+                    .name = "Red frame opacity",
+                    .priv = &rec_frame_opacity,
+                    .min = 1,
+                    .max = 10,
+                    .choices = CHOICES("10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"),
+                    .icon_type = IT_PERCENT,
+                    .help = "Below 100% the image shows through the red frame.",
+                },
+                #endif
                 #endif
                 #endif
                 #ifdef FEATURE_FORCE_LIVEVIEW

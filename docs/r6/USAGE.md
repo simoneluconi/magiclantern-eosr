@@ -159,6 +159,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 
 - **Red frame**: a red frame around the image for as long as the camera is recording. It comes up with REC and goes at the stop.
 - **Red frame size** (1 to 16) sets how thick it is. The frame of Display > Info screen with HDMI has the same thickness.
+- **Red frame opacity** (10% to 100%): below 100% the image shows through the frame, so you still see its edges. Try 40%.
 - The frame follows the image the camera shows: 16:9, open gate 3:2 and 4:3, and the Display > Anamorphic preview.
 - **Red Crossout**: a crossed red box with "NOT RECORDING" over the image until you press REC. Nothing on the image while recording.
 - **REC/STBY**: a small label at the top right, white on red "REC" while recording, "STBY" when not.

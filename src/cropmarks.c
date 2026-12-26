@@ -714,6 +714,10 @@ static void crop_guide_to_mirror()
  * screen was cleared: drawn again before the next refresh, the frame doesn't blink */
 struct rec_frame_rect { int x1, y1, x2, y2, t; };
 
+#ifndef FEATURE_VRAM_RGBA
+#define COLOR_REC_FRAME COLOR_RED   /* no opacity with a palette of Canon's */
+#endif
+
 static void rec_frame_paint(const struct rec_frame_rect * r, int color)
 {
     uint8_t * const b = bmp_vram();
@@ -732,10 +736,10 @@ static void rec_frame_paint(const struct rec_frame_rect * r, int color)
                 if (b[i] != color) { b[i] = color; changed = 1; }
                 m[i] = color | 0x80;
             }
-            else if (m[i] == (COLOR_RED | 0x80))
+            else if (m[i] == (COLOR_REC_FRAME | 0x80))
             {
                 m[i] = 0;
-                if (b[i] == COLOR_RED) { b[i] = 0; changed = 1; }
+                if (b[i] == COLOR_REC_FRAME) { b[i] = 0; changed = 1; }
             }
         }
     }
@@ -789,7 +793,14 @@ void rec_frame_draw()
         /* a cropmark or a frame guide may be under it */
         if (crop_guide || crop_enabled) { cropmark_cache_dirty = 1; crop_dirty = 1; }
     }
-    if (r.t) rec_frame_paint(&r, COLOR_RED);
+    if (r.t)
+    {
+        #ifdef FEATURE_VRAM_RGBA
+        extern int get_rec_frame_alpha();
+        indexed2rgb_set(COLOR_REC_FRAME, (get_rec_frame_alpha() << 24) | (indexed2rgb(COLOR_REC_FRAME) & 0xFFFFFF));
+        #endif
+        rec_frame_paint(&r, COLOR_REC_FRAME);
+    }
     old = r;
 }
 

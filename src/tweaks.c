@@ -3156,6 +3156,7 @@ static uint32_t palette_yuv_to_rgb(int y, int u, int v)
 static void palette_rgba_set(int color, uint32_t rgb)
 {
     uint32_t alpha = indexed2rgb_default(color) & 0xFF000000;
+    if (color == COLOR_REC_FRAME) alpha = indexed2rgb(color) & 0xFF000000;  /* the user's opacity */
     if (!alpha) return;
 
     /* opaque 0x000000 can show see-through (R6, see indexed2rgbLUT) */

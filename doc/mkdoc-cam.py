@@ -245,7 +245,8 @@ def read_ml_palette(f):
     lut = re.sub(r"#ifdef.*?#else", "", m.group(1), flags=re.DOTALL)  # camera-specific values
     lut = re.sub(r"//[^\n]*", "", lut)
     lut = [int(x, 16) for x in re.findall(r"0x[0-9a-fA-F]{8}", lut)]
-    assert len(lut) == 80, "expected 80 colors in indexed2rgbLUT, found %d" % len(lut)
+    assert len(lut) >= 80, "expected 80 colors in indexed2rgbLUT, found %d" % len(lut)
+    lut = lut[:80]  # the next one, COLOR_REC_FRAME, can be see-through: not for the pages
     M = np.zeros([256,3])
     for i,argb in enumerate(lut):
         M[i] = [(argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF]

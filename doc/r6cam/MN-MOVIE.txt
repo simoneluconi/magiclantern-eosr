@@ -39,10 +39,14 @@ REC/STBY notify
 
 **Red frame**: a red frame around the image while recording, not in the clip. Needs Global Draw.
 
-Red frame size
-``````````````
+Red frame size, opacity
+```````````````````````
 
-How thick the frame is, 1 to 16; also on the info screen with HDMI.
+.. raw:: latex
+
+    \helplabel{Red frame size}\helplabel{Red frame opacity}
+
+Below 100% opacity the image shows through the frame.
 
 Movie: modules
 ~~~~~~~~~~~~~~
