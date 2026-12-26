@@ -24,7 +24,7 @@ fork brings it to the R6, with extra video features.
 | 🎞️ | **Open&nbsp;gate&nbsp;4K** | Record the **whole sensor height**: 4096x2736 in 3:2, or 3840x2880 in 4:3 for anamorphic lenses. *Module, experimental.* |
 | 🧭 | **Gyro&nbsp;data&nbsp;for&nbsp;Gyroflow** | The camera's **gyroscope and zoom** saved next to every clip, to stabilize it in [Gyroflow](docs/r6/GYROFLOW.md). *Module, experimental.* |
 | 🔭 | **Anamorphic&nbsp;preview** | See your anamorphic lens **desqueezed** on the screen, in the viewfinder and on HDMI, also while recording. 1.25x to 2x. |
-| 📐 | **Shutter&nbsp;angle** | Set the shutter as on cinema cameras, **360° to 45°**, in the menu or with the main dial. It follows the frame rate. |
+| 📐 | **Shutter&nbsp;angle** | Set the shutter as on cinema cameras, **360° to 45°**, in the menu or with the main dial. It follows the frame rate, and Canon's screens show the real speed (1/47.9). |
 | 🎬 | **True&nbsp;24.00p** | Cinema 24.00 fps in 4K UHD, with Canon's own 24.00p setting. *Module, experimental.* |
 | ✂️ | **ALL-I** | Canon's own **For editing (ALL-I)**, hidden on the R6: 4K UHD and FHD up to 30p, also in Canon Log. |
 | ⏱️ | **Clips&nbsp;up&nbsp;to&nbsp;1:59:59** | **Two hours** in one clip up to 30p, and play it back on the camera. |
@@ -40,8 +40,8 @@ fork brings it to the R6, with extra video features.
 | 💡 | **Tally&nbsp;light** | The front lamp shows that you're recording, bright or faint, and can blink when the card or the battery is running out. |
 | 🖼️ | **Cropmarks** | Framing guides on the LiveView, including your own bitmaps. |
 
-The modules sit in the **Modules** tab and turn on from the ML menu. RAW video and open gate work
-together (open gate RAW); 24.00p is used on its own. Their limits are in their own info screen on the camera.
+The modules sit in the **Modules** tab and turn on from the ML menu. RAW video uses open gate
+for its 5.5K 3:2 format, and turns it off for the others; 24.00p is used on its own, without RAW. Their limits are in their own info screen on the camera.
 
 ### Open gate 4K
 
