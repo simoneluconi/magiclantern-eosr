@@ -709,7 +709,7 @@ void canon_gui_repaint(void)
 #endif
 
 static uint32_t indexed2rgbLUT[RGB_LUT_SIZE] = {
-#ifdef CONFIG_R6
+#if defined(CONFIG_R6) || defined(CONFIG_R5_221)
     // R6: opaque black shows see-through, near-black doesn't (seen on camera)
     0x00000000, 0xffebebeb, 0xff010101, 0x00000000, 0xffa33800, // 0
 #else

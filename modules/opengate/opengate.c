@@ -811,7 +811,7 @@ static uint32_t og_post_ofs[3];     /* 4:3: MvPostDevelop offset table, format o
 
 static int og_win_num, og_win_den;  /* the frame the prepared mode shows (core window records) */
 
-/* platform/R6.190/faceyuv.c: the centred part of the shown image's height the 16:9 movie
+/* src/faceyuv.c: the centred part of the shown image's height the 16:9 movie
  * FaceYuv holds (ML's overlays read it). With the shrink on the stock sensor rows that is
  * the shrink's 2886 rows of the 3648 shown */
 extern void lv_faceyuv_band(int num, int den);
@@ -2333,7 +2333,7 @@ static int og_ready_shown;     /* time the "ready" box was shown: hidden on leav
 
 /* debug log only: a LiveView that stops without an assert (seen once after an LCD -> EVF
  * switch, open gate active: frames stopped, ML and PTP alive, no ring dump). Canon's FaceYuv
- * frame counters (3-entry ring, platform/R6.190/faceyuv.c FY_RING) move every LV frame; when
+ * frame counters (3-entry ring, src/faceyuv.c FY_RING) move every LV frame; when
  * none moved for OG_STALL_MS while active, the sensor running and no menu, Canon's ring goes to
  * OGSTALL.BIN once per boot, with the display outputs ([[0xEA40] + 0x18]: 1 LCD, 0x10 EVF) */
 #define OG_FY_RING      0x164614

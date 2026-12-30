@@ -4005,7 +4005,15 @@ void draw_histogram_and_waveform(int allow_play)
         else if (screen_layout == SCREENLAYOUT_3_2 && !WAVEFORM_FULLSCREEN)
         {
             if (WAVEFORM_FACTOR == 1)
+#ifdef CONFIG_SMALL_WAVEFORM_ABOVE_BAR
+            {
+                int y = os.y_max - (lv ? os.off_169 : 0) - (gui_menu_shown() ? 25 : 0) - 54;
+                if (lv) y = MIN(y, get_ml_bottombar_pos() - 54 - 4);
+                BMP_LOCK( waveform_draw_image( os.x0 + 4, y, 54); )
+            }
+#else
                 BMP_LOCK( waveform_draw_image( os.x0 + 4, os.y_max - (lv ? os.off_169 : 0) - (gui_menu_shown() ? 25 : 0) - 54, 54); )
+#endif
             else
                 BMP_LOCK( waveform_draw_image( os.x_max - WAVEFORM_WIDTH*WAVEFORM_FACTOR - 4, os.y0 + 100, WAVEFORM_HEIGHT*WAVEFORM_FACTOR ); );
         }

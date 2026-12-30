@@ -4137,7 +4137,11 @@ static struct menu_entry canon_info_menus[] = {
                 .name = "Temperature",
                 .priv = &canon_info_temp,
                 .max = 1,
-                .help = "Camera temperature. Unit: Debug > Internal Temp > Unit.",
+                .help = "Camera temperature."
+                #ifdef FEATURE_SHOW_TEMP_SENSORS
+                    " Unit: Debug > Internal Temp > Unit."
+                #endif
+                    ,
             },
             {
                 .name = "Focal length",

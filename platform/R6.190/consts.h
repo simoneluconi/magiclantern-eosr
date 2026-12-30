@@ -279,7 +279,23 @@ extern int lv_display_is_evf(void);     /* faceyuv.c: the EVF alone is on */
 #define YUV422_HD_BUFFER_DMA_ADDR 0x0 // it expects this to be shamem_read(some_DMA_ADDR)
 
 /* ML's LV image instead: Canon's FaceYuv buffer, the whole frame; its size
- * follows the LV mode (CONFIG_FACEYUV_LV, faceyuv.c) */
+ * follows the LV mode (CONFIG_FACEYUV_LV, src/faceyuv.c) */
+#define FY_STATE      0x1ED68
+#define FY_RING       0x164614
+#define FY_MEMIF_WIN  0x1355A4  /* from 0xE089F230 */
+#define FY_CH_LIMIT   0x106484  /* MemifApiInit 0xE01053BC */
+/* LVIC copies it here (0xE05D5854) from the FaceYuv size table FY_STATE + 0x20, picked by 0xE08094C0 */
+#define FY_SIZE       0x11FC8
+/* copy of the newest LV record from its + 0x10 (0xE08D8B64) */
+#define FY_INFO       0x114520
+#define DISP_DEV_PTR  0xEA40    /* outputs: 0xE01694C8 */
+#define DISP_VRAM_CTRL_PTR 0xEA60
+/* output, width and height of the 3:2 area, ML row of its top: LCD 900x600; EVF 1280x960 panel, its
+ * middle 1280x854 is ML's 720x480 */
+#define FY_AREAS      { { DISP_LCD, 900, 600, 0 }, { DISP_EVF, 1280, 854, -30 } }
+#define FY_LCD_W      900
+#define FY_LCD_H      600
+#define FY_SIZES      { (426 << 16) | 640, (360 << 16) | 640 }
 
 /* CONFIG_LV_DISPLAY_WINDOW: Canon's LCD / EVF window records, .data
  * 0x245C8 (ROM image 0xE1FDEE78), 0x30 bytes each: panel w,h; VRAM w,h;

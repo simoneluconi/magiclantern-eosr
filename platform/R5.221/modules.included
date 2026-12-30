@@ -1,0 +1,6 @@
+# Module names in this file will be included in the cam magiclantern.zip
+# file_man: file browser (it can also delete files, on request only)
+# lua: scripting; whatever would change the camera is refused here: settings (properties), Canon's
+# functions by name (taking pictures), Canon's screens other than the menu
+file_man
+lua

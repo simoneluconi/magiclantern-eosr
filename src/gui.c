@@ -80,6 +80,16 @@ static int handle_buttons(struct event * event)
     return 1;
 }
 
+#ifdef CONFIG_ML_START_LATER
+/* The platform calls this for each event of Canon's GuiMainTask, before Canon's own function for it.
+ * 0 = the event was for ML */
+int ml_handle_gui_event(struct event * event)
+{
+    if (magic_is_off()) return 1;
+    return event->type == 0 ? handle_buttons(event) : handle_other_events(event);
+}
+#else
+
 /** TODO: rename stuff in this structure, don't use camera names maybe?
  * Other possibility, move in-structure offset to platform dir and define
  * per camera. */
@@ -191,3 +201,4 @@ void ml_gui_main_task()
 }
 
 TASK_OVERRIDE( gui_main_task, ml_gui_main_task);
+#endif // CONFIG_ML_START_LATER

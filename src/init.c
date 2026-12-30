@@ -61,6 +61,7 @@ int ml_started = 0; // 1 after ML is fully loaded
 int ml_gui_initialized = 0; // 1 after gui_main_task is started 
 struct task *first_task = 0; // first item in the array of task structs
 
+#ifndef CONFIG_ML_START_LATER
 /**
  * Called by DryOS when it is dispatching (or creating?)
  * a new task.
@@ -158,6 +159,7 @@ my_task_dispatch_hook(
         break;
     }
 }
+#endif // !CONFIG_ML_START_LATER
 
 /** Call all of the init functions  */
 static void
@@ -475,7 +477,9 @@ static void my_big_init_task()
     uart_printf("hello from ML, before early tasks");
 #endif
 
+#ifndef CONFIG_ML_START_LATER
     call("DisablePowerSave");
+#endif
     _ml_cbr_init();
     menu_init();
     debug_init();
@@ -672,7 +676,7 @@ static void cpu1_ready(void)
 /* called before Canon's init_task */
 void boot_pre_init_task()
 {
-#if defined(CONFIG_HELLO_WORLD) || defined(CONFIG_DUMPER_BOOTFLAG)
+#if defined(CONFIG_HELLO_WORLD) || defined(CONFIG_DUMPER_BOOTFLAG) || defined(CONFIG_ML_START_LATER)
     // don't hook
 #else
     // normally, we create sems via INIT_FUNC macro,
@@ -700,6 +704,21 @@ void boot_pre_init_task()
 #endif
 }
 
+#ifdef CONFIG_ML_START_LATER
+/* Only the platform's code runs right after Canon's init_task. It calls ml_start_later() from a task
+ * of its own when the camera is ready; that starts everything else. 0 = no task for it */
+void boot_post_init_task(void)
+{
+    platform_post_init();
+}
+
+int ml_start_later(void)
+{
+    if (!rgb_vram_preinit() || !bmp_vram_raw())
+        return 0;
+    return !(task_create("ml_init", 0x1e, 0x4000, my_big_init_task, 0) & 1);
+}
+#else
 /* called right after Canon's init_task, while their initialization continues in background */
 void boot_post_init_task(void)
 {
@@ -773,3 +792,4 @@ void boot_post_init_task(void)
 
     return;
 }
+#endif // CONFIG_ML_START_LATER

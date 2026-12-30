@@ -1,7 +1,9 @@
 /** \file
- * R6.190: ML's LiveView image is Canon's FaceYuv buffer (CONFIG_FACEYUV_LV).
+ * ML's LiveView image is Canon's FaceYuv buffer (CONFIG_FACEYUV_LV; R6 and R5).
+ * The camera's addresses and panel sizes are in its consts.h; ROM addresses in
+ * the comments here are the R6's (1.9.0), the R5's are in its consts.h.
  *
- * The R6 has no known LV display buffer that ML can read
+ * These cameras have no known LV display buffer that ML can read
  * (YUV422_LV_BUFFER_DISPLAY_ADDR is 0). Canon's face detection works on its
  * own copy of the LV image, "FaceYuv" (LiveViewComp::LvFaceYuvController.c):
  * 8-bit UYVY with signed chroma (0 = neutral, as on DIGIC 4/5), 4 buffers
@@ -14,7 +16,7 @@
  * his camera; the EVF layout from cd5757575 (r6_gdraw.c).
  *
  * Read only: plain loads from Canon's RAM, no Canon call, nothing written.
- * Page 0 is unmapped on R6, so every pointer taken from Canon's structures
+ * Page 0 is unmapped, so every pointer taken from Canon's structures
  * is range-checked before it is dereferenced.
  *
  * Buffer choice (ROM 1.9.0):
@@ -45,30 +47,23 @@
 #include "propvalues.h"
 #include "vram.h"
 
-#define FY_STATE      0x1ED68   /* s8 [+0] ring index, [+0xC] ctx */
+/* from consts.h: FY_STATE s8 [+0] ring index, [+0xC] ctx;
+ * FY_RING 3 x {flag, FrameNum};
+ * FY_MEMIF_WIN RAM copy of the 12 static memif windows, [11] = copied;
+ * FY_CH_LIMIT RAM end of DRAM channel 1;
+ * FY_SIZE FaceYuv size of the current LV mode, u16 width, u16 height;
+ * FY_INFO info of the newest LV frame, + 0xC width, + 0x10 height;
+ * DISP_DEV_PTR [[ ] + 0x18] = display outputs: bit 0 LCD panel, bit 4 EVF,
+ * 0x1100 HDMI / line out; DISP_VRAM_CTRL_PTR see below;
+ * FY_AREAS, FY_SIZES, FY_LCD_W, FY_LCD_H: panels and image sizes */
 #define FY_CTX_SIZE   0xB060
-#define FY_RING       0x164614  /* 3 x {flag, FrameNum} */
 #define FY_GET_IDX    0xB029
 #define FY_REC        0x40
 #define FY_REC_STRIDE 0xA0
 #define FY_REC_W      0x1C      /* u32 width of the record's frame */
 #define FY_REC_H      0x20      /* u32 height */
-#define FY_MEMIF_WIN  0x1355A4  /* RAM copy of the 12 static memif windows (0xE089F230); [11] = copied */
-#define FY_CH_LIMIT   0x106484  /* RAM end of DRAM channel 1 (MemifApiInit 0xE01053BC) */
 #define FY_STALE_MS   1000
 
-/* FaceYuv size of the current LV mode, u16 width, u16 height: LVIC copies
- * it here (0xE05D5854) from the FaceYuv size table FY_STATE + 0x20, picked
- * by 0xE08094C0 */
-#define FY_SIZE       0x11FC8
-
-/* copy of the newest LV record from its + 0x10 (0xE08D8B64):
- * + 0xC width, + 0x10 height */
-#define FY_INFO       0x114520
-
-/* [[DISP_DEV_PTR] + 0x18] = display outputs (0xE01694C8):
- * bit 0 LCD panel, bit 4 EVF, 0x1100 HDMI / line out */
-#define DISP_DEV_PTR  0xEA40
 #define DISP_LCD      0x01
 #define DISP_EVF      0x10
 
@@ -78,7 +73,6 @@
  * EVF. Live slot: +0 == 1, +4 == 0 (LCD) / 1 (EVF). Seen on camera:
  * +0x14 / +0x18 buffer size, +0x24 / +0x28 the image's position on the
  * panel, +0x2C / +0x30 its size. */
-#define DISP_VRAM_CTRL_PTR 0xEA60
 #define DISP_IMG_X    0x24
 #define DISP_IMG_Y    0x28
 #define DISP_IMG_W    0x2C
@@ -89,8 +83,8 @@
  * LV area (720x480, full width) starts, with the bands above and below the
  * image inside it (ML's os.off_169; the FaceYuv image is only the part
  * between them).
- * LCD: 900x600 area = ML's 720x480 (0.8 ML rows per panel row).
- * EVF: 1280x960 panel, ML's 720x480 on its middle 1280x854 area (rows
+ * R6 LCD: 900x600 area = ML's 720x480 (0.8 ML rows per panel row).
+ * R6 EVF: 1280x960 panel, ML's 720x480 on its middle 1280x854 area (rows
  * 53..906, 480 / 854 ML rows per panel row), so the 3:2 area at the
  * panel's top starts at ML row -30.
  * Any full-width image centred in the area is taken: the photo image (whole
@@ -109,18 +103,15 @@ struct fy_layout
 
 /* ML's 3:2 area on each output: panel width and height, ML row of its top */
 struct fy_area { uint16_t out, w, h; int16_t y0; };
-static const struct fy_area fy_areas[] = {
-    { DISP_LCD,  900, 600,   0 },
-    { DISP_EVF, 1280, 854, -30 },
-};
+static const struct fy_area fy_areas[] = FY_AREAS;
 
 /* the FaceYuv sizes we read: photo mode (3:2) and movie mode (16:9) */
-static const uint32_t fy_sizes[] = { (426 << 16) | 640, (360 << 16) | 640 };
+static const uint32_t fy_sizes[] = FY_SIZES;
 
 /* the layout vram.c is set up for (faceyuv_lv_geometry): one of two slots,
  * switched as a whole, so a reader never sees half of a change */
 static struct fy_layout fy_slots[2] = {
-    { 640, 426, DISP_LCD, 900, 600, 0, 0, 0 },
+    { 640, 426, DISP_LCD, FY_LCD_W, FY_LCD_H, 0, 0, 0 },
 };
 static const struct fy_layout * volatile fy_layout = &fy_slots[0];
 
@@ -207,7 +198,8 @@ static uint32_t faceyuv_locate(uint32_t * frame, uint32_t w, uint32_t h)
     if (pick < 0)
     {
         /* the newest frame must have the current size, too */
-        if (RD(FY_INFO + 0xC) != w || RD(FY_INFO + 0x10) != h) return 0;
+        uint32_t info = FY_INFO;
+        if (!ram_ok(info, 0x14) || RD(info + 0xC) != w || RD(info + 0x10) != h) return 0;
         uint32_t g = rd8(ctx + FY_GET_IDX);
         if (g > 3) return 0;
         pick = (g + 2) & 3;

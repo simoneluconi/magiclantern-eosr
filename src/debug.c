@@ -1665,7 +1665,11 @@ static struct menu_entry debug_menus[] = {
         .priv = &debug_logs,
         .max = 1,
         .help = "ML and every module log to ML/LOGS/DEBUG.LOG.",
+        #ifdef CONFIG_CRASH_LOG
         .help2 = "Attach it to a report. Crashes are saved anyway.",
+        #else
+        .help2 = "Attach it to a report.",
+        #endif
     },
 #endif
 #ifdef CONFIG_HEXDUMP

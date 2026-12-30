@@ -136,11 +136,14 @@ int task_check_stack()
 
 #ifdef FEATURE_SHOW_TASKS
 static int tasks_show_flags = 0;
+#define TASKS_PER_PAGE 70       /* two columns, with CONFIG_TASK_LIST_PAGES */
 
 MENU_SELECT_FUNC(tasks_toggle_flags)
 {
     #ifdef CONFIG_TSKMON
     menu_numeric_toggle(&tasks_show_flags, delta, 0, 3);
+    #elif defined(CONFIG_TASK_LIST_PAGES)
+    menu_numeric_toggle(&tasks_show_flags, delta, 0, CONFIG_TASK_LIST_PAGES);
     #else
     menu_numeric_toggle(&tasks_show_flags, delta, 0, 1);
     #endif
@@ -219,12 +222,24 @@ MENU_UPDATE_FUNC(tasks_print)
     int x = 5;
     int y = 5;
 
+    #ifdef CONFIG_TASK_LIST_PAGES
+    /* 0 = ML's tasks, 1 and up = pages of Canon's: more than one screen on newer cameras */
+    #define CANON_SHOWN (tasks_show_flags > 0)
+    int skip = CANON_SHOWN ? (tasks_show_flags - 1) * TASKS_PER_PAGE : 0;
+    int column_rows = 0;
+    if (CANON_SHOWN)
+        bmp_printf(FONT_MED, x, y, "Canon tasks %d/%d", tasks_show_flags, CONFIG_TASK_LIST_PAGES);
+    else
+        bmp_printf(FONT_MED, x, y, "ML tasks");
+    #else
+    #define CANON_SHOWN (tasks_show_flags & 1)
     bmp_printf(FONT_MED, x, y, 
         tasks_show_flags == 0 ? "ML tasks" :
         tasks_show_flags == 1 ? "Canon tasks" :
         tasks_show_flags == 2 ? "ML tasks (CPU)" :
                                 "Canon tasks (CPU)"
         );
+    #endif
     y += font_med.height;
 
     int total_tasks = 0;
@@ -246,10 +261,21 @@ MENU_UPDATE_FUNC(tasks_print)
 
             // Canon tasks are named in uppercase (exceptions: idle, init, init1); ML tasks are named in lowercase.
             int is_canon_task = (name[0] < 'a' || name[0] > 'z' || streq(name, "idle") || streq(name, "systemtask"));
-            if((tasks_show_flags & 1) != is_canon_task)
+            if(CANON_SHOWN != is_canon_task)
             {
                 continue;
             }
+
+            #ifdef CONFIG_TASK_LIST_PAGES
+            if (skip-- > 0 || column_rows >= TASKS_PER_PAGE)
+                continue;               /* on another page; still counted */
+            if (column_rows == TASKS_PER_PAGE / 2)
+            {
+                x += 360;
+                y = 5 + font_med.height;
+            }
+            column_rows++;
+            #endif
 
             char short_name[] = "                    \0";
             
@@ -285,15 +311,25 @@ MENU_UPDATE_FUNC(tasks_print)
                     color = 50;
                 }
                 
-                bmp_printf(SHADOW_FONT(FONT(FONT_SMALL, color, 38)), x, y, 
+                bmp_printf(SHADOW_FONT(FONT(FONT_SMALL, color, 38)), x, y,
                 "%3d %s: p=%2x w=%2x m=%2d%% %d\n", 
                 task_id, short_name, task_attr.pri, task_attr.wait_id, mem_percent, 0, task_attr.state);
             }
             #else
-                int mem_percent = task_attr.used * 100 / task_attr.size;
-                bmp_printf(SHADOW_FONT(FONT(FONT_SMALL, task_id >= 99 ? COLOR_RED : COLOR_WHITE, 38)), x, y, 
+                int mem_percent = task_attr.size ? task_attr.used * 100 / task_attr.size : 0;
+                #ifdef CONFIG_TASK_LIST_PAGES
+                int color = mem_percent < 50 ? COLOR_WHITE : mem_percent < 90 ? COLOR_YELLOW : COLOR_RED;
+                #else
+                int color = task_id >= 99 ? COLOR_RED : COLOR_WHITE;
+                #endif
+                bmp_printf(SHADOW_FONT(FONT(FONT_SMALL, color, 38)), x, y,
                 "%3d %s: p=%2x w=%2x m=%2d%% %d\n", 
                 task_id, short_name, task_attr.pri, task_attr.wait_id, mem_percent, 0, task_attr.state);
+            #endif
+
+            #ifdef CONFIG_TASK_LIST_PAGES
+            y += font_small.height;
+            continue;
             #endif
 
             #if defined(CONFIG_60D) || defined(CONFIG_7D) || defined(CONFIG_DIGIC_V) || defined(CONFIG_DIGIC_678X)

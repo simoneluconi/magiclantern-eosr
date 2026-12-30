@@ -4,7 +4,9 @@ Magic Lantern for the Canon EOS R6
 **Canon RAW video up to 5.5K (5.3K in 3:2, with open gate), open gate 4K in 3:2 and 4:3, gyro data for Gyroflow, anamorphic preview, shutter angle, ALL-I, true 24.00p, two-hour clips and more, on the original EOS R6 (firmware 1.9.0).**
 
 Magic Lantern (ML) runs next to Canon's firmware, straight from the memory card. This unofficial
-fork brings it to the R6, with extra video features.
+fork brings it to the R6, with extra video features. There is also an early port for the **EOS R5
+(firmware 2.2.1)** with the menu, overlays and status pages: see the [feature matrix](#feature-matrix)
+and the [R5 guide](docs/r5/README.md).
 
 > **A community project, still experimental.** It is separate from the official Magic Lantern:
 > for questions and problems, write [here](https://github.com/simoneluconi/magiclantern-eosr/issues).
@@ -63,7 +65,66 @@ Zebras, focus peaking, the histogram, the intervalometer, the bulb timer and sil
 (Canon's electronic shutter) are left to Canon, which already does them well. Not available yet:
 MLV raw video, dual ISO, and Lua scripts that change camera settings.
 
+## Feature matrix
+
+What each camera has today. The rest of this page is about the R6.
+
+| | |
+|---|---|
+| ✅ | works, tried on the camera |
+| 🧪 | experimental: a module with known limits |
+| Canon | the camera does this itself, so ML leaves it out |
+| – | not there |
+
+| Feature | EOS R6 (1.9.0) | EOS R5 (2.2.1) |
+|---|:---:|:---:|
+| **Video** | | |
+| Canon RAW video (.CRM) | 🧪 | Canon |
+| Open gate 4K | 🧪 | – |
+| True 24.00p | 🧪 | Canon |
+| ALL-I | 🧪 | Canon |
+| Gyro data for Gyroflow | 🧪 | – |
+| Clips up to 1:59:59, Movie Restart | ✅ | – |
+| Heat timer | ✅ | – |
+| Shutter angle | ✅ | – |
+| REC in photo mode with the movie settings | ✅ | – |
+| REC with HDMI + screen | ✅ | – |
+| Red REC frame, REC / STBY text | ✅ | ✅ |
+| Tally light | ✅ | – |
+| Face-only AF | ✅ | – |
+| **Overlays and display** | | |
+| Cropmarks | ✅ | ✅ |
+| Spotmeter, false colour, waveform, vectorscope | ✅ | ✅ |
+| Anamorphic preview and playback | ✅ | – |
+| Info on Canon screens: temperature, focal length | ✅ | ✅ |
+| Info on Canon screens: battery % | ✅ | – |
+| Info screen with HDMI | ✅ | – |
+| Red display | ✅ | – |
+| Colour scheme of ML's menu | ✅ | ✅ |
+| Zebras, focus peaking, histogram | Canon | Canon |
+| **Info and status** | | |
+| Temperature sensors, shutter count, task list | ✅ | ✅ |
+| Processor load | ✅ | – |
+| Screenshot | ✅ | ✅ |
+| Debug log | ✅ | ✅ |
+| Crash and freeze logs | ✅ | – |
+| **Card and playback** | | |
+| Format, keep ML | ✅ | – |
+| Erase on both cards | ✅ | – |
+| **Shooting** | | |
+| Motion detection | ✅ | – |
+| Interval timer, bulb timer, silent shooting | Canon | Canon |
+| **Modules and tools** | | |
+| File Manager, Lua scripts (no changes of camera settings) | ✅ | ✅ |
+| Beeps and test tones | ✅ | – |
+| Bluetooth stays on with USB | 🧪 | – |
+| USB for development, a build of its own | ✅ | ✅ |
+
 ## Getting started
+
+For the R5, follow [its own guide](docs/r5/INSTALL.md): the firmware, the scripts and the build are different.
+
+### EOS R6
 
 Your camera must be on firmware **1.9.0** (Canon menu > Setup > Firmware). Any other firmware:
 ML refuses to start.
@@ -85,6 +146,7 @@ The full walkthrough is in [INSTALL](docs/r6/INSTALL.md).
 - [Troubleshooting](docs/r6/TROUBLESHOOTING.md)
 - [Overheating and the 29:59 limit](docs/r6/OVERHEAT.md)
 - [USB / PTP transfer](docs/r6/USB-PTP.md)
+- [EOS R5](docs/r5/README.md): installing, using, porting notes
 - [Research and developer notes](#research-and-developer-notes): open gate internals, video unlocks, hidden Canon features, RAW, porting notes
 
 On the camera, press **INFO** on a menu entry for its help page.

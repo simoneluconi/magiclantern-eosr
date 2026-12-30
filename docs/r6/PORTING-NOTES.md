@@ -225,7 +225,7 @@ When it returns 1 the hook answers 3 (callers that get 3 don't read `func`).
 ### 3.3 LiveView image and overlays
 
 - No LV display buffer that ML can read is known (`YUV422_LV_BUFFER_DISPLAY_ADDR` is 0). ML's LV image is Canon's
-  **FaceYuv** copy (`CONFIG_FACEYUV_LV`, `platform/R6.190/faceyuv.c`): UYVY with signed chroma, 4 buffers on IBus
+  **FaceYuv** copy (`CONFIG_FACEYUV_LV`, `src/faceyuv.c`, addresses in the camera's `consts.h`): UYVY with signed chroma, 4 buffers on IBus
   channel 1, read through the uncached alias of a static memif window [code + cam].
 - Its size follows the LV mode: **640x426** in photo mode, **640x360** (the 16:9 band Canon shows) in movie mode,
   also while recording. The size word at 0x11FC8 changes at the LV mode change; for about 2 s after a photo ↔ movie
