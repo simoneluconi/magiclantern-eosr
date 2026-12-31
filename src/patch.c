@@ -642,7 +642,7 @@ static struct menu_entry patch_menu[] =
         .submenu_width = 710,
         .children =  (struct menu_entry[]) {
             // for i in range(128): print "            PATCH_ENTRY(%d)," % i
-#if MAX_PATCHES > 64
+#if MAX_PATCHES > 80
     #error "Max patches constant changed, this menu probably needs updating"
 #endif
             PATCH_ENTRY(0),
@@ -690,6 +690,12 @@ static struct menu_entry patch_menu[] =
             PATCH_ENTRY(52), PATCH_ENTRY(53), PATCH_ENTRY(54), PATCH_ENTRY(55),
             PATCH_ENTRY(56), PATCH_ENTRY(57), PATCH_ENTRY(58), PATCH_ENTRY(59),
             PATCH_ENTRY(60), PATCH_ENTRY(61), PATCH_ENTRY(62), PATCH_ENTRY(63),
+#endif
+#if MAX_PATCHES > 64
+            PATCH_ENTRY(64), PATCH_ENTRY(65), PATCH_ENTRY(66), PATCH_ENTRY(67),
+            PATCH_ENTRY(68), PATCH_ENTRY(69), PATCH_ENTRY(70), PATCH_ENTRY(71),
+            PATCH_ENTRY(72), PATCH_ENTRY(73), PATCH_ENTRY(74), PATCH_ENTRY(75),
+            PATCH_ENTRY(76), PATCH_ENTRY(77), PATCH_ENTRY(78), PATCH_ENTRY(79),
 #endif
             MENU_EOL,
         }

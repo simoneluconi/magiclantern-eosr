@@ -80,7 +80,7 @@ The R6 config (`platform/R6.190/internals.h`) uses the runtime-page options adde
 | `CONFIG_MMU_RUNTIME_PAGES_MAX` | 40 (30 until 2026-12-16) | more pages taken on demand with `mmu_reserve_pages_for_patches()` |
 | `CONFIG_MMU_RUNTIME_L2_TABLES` | 14 | one L2 per 1 MiB section; the tables live in the runtime blocks, only a 76-byte info struct per table stays in bss |
 | `CONFIG_MMU_RUNTIME_PAGES_PER_BLOCK` | 4 (default) | at most this many pages per AllocateMemory block |
-| `CONFIG_MAX_PATCHES` | 64 | patch slots (default 32 was too few with open gate) |
+| `CONFIG_MAX_PATCHES` | 80 | patch slots (default 32 was too few with open gate; open gate and 24.00p together use 64) |
 
 Pages in use on a stock R6 build: the dial hook in 0xE02E (applied first, so it takes the boot page), and at runtime
 the movie time limit 0xE074, the writer 0xE05F / 0xE03A / 0xE03E / 0xE05E, the player 0xE04E, the time display 0xE060

@@ -211,9 +211,10 @@
 #define CONFIG_MMU_RUNTIME_L2_TABLES 14
 /* patches applied at once: the long-clip set, heat timer, dial hook, opengate's
  * player (9) and the open gate itself (21, words of one page merged) went over 48
- * with the AE window patch; 64 is the most patch.c's menu lists (about 28 bytes
- * of RAM per slot) */
-#define CONFIG_MAX_PATCHES 64
+ * with the AE window patch, and open gate and 24.00p together use all of 64.
+ * 80 is the most patch.c's menu lists (112 bytes of RAM per slot, 88 of them for
+ * its menu row) */
+#define CONFIG_MAX_PATCHES 80
 
 /** PROP_VIDEO_MODE (0x80000039) is never posted on R6 (0 calls in a camera
  * test): the frame rate comes from PROP_MOVIE_CONTROL_PARAM, Canon's movie

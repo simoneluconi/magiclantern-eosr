@@ -379,6 +379,38 @@ class PatchesTogether(TwoCores):
         self.assertEqual(self.camera.number_of_patches(), 1)
 
 
+class RoomForPatches(TwoCores):
+    """CONFIG_MAX_PATCHES of the camera, and the list in Debug > Memory patches."""
+
+    def fill(self, count):
+        """So many patches of other features, each in a call of its own."""
+        patches = [change(ROM + 4 * i) for i in range(count)]
+        self.assertEqual([self.apply(c) for c in patches], [OK] * count)
+        return patches
+
+    def test_three_more_fit_beside_open_gate_and_24p(self):
+        """These two use 64 on the R6."""
+        self.fill(64)
+        three = [change(OTHER_PAGE + 4 * i) for i in range(3)]
+        self.assertEqual(self.together(*three), OK)
+        self.assertEqual(self.camera.number_of_patches(), 67)
+
+    def test_when_the_table_is_full_one_more_is_refused_and_all_others_stay(self):
+        patches = self.fill(self.get("most_patches"))
+        for together in (False, True):
+            self.assertEqual(self.apply(FAR, together=together), TOO_MANY)
+        self.assertEqual([self.word(c) for c in patches], [c.new for c in patches])
+        self.assertEqual(self.camera.number_of_patches(), len(patches))
+
+    def test_a_full_table_has_room_again_after_a_patch_is_removed(self):
+        self.fill(self.get("most_patches"))
+        self.assertEqual(self.camera.unpatch_memory(ROM), OK)
+        self.assertEqual(self.apply(FAR), OK)
+
+    def test_each_patch_has_a_row_in_the_menu(self):
+        self.assertEqual(self.camera.rows_in_the_menu(), self.get("most_patches"))
+
+
 class Pages(TwoCores):
     """Remapping a page, and giving it back."""
 

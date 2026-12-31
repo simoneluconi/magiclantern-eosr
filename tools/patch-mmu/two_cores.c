@@ -229,6 +229,13 @@ int prepare(void)
 uint32_t word_at(uint32_t address) { return *(uint32_t *)(uint64_t)address; }
 void let_pass(int us) { for (const uint64_t end = now_us + us; now_us < end;) look(); }
 int number_of_patches(void) { return num_patches; }
+int rows_in_the_menu(void)
+{
+    int rows = 0;
+    while (patch_menu[0].children[rows].priv != MENU_EOL_PRIV)
+        rows++;
+    return rows;
+}
 int third_page_is_remapped(void) { return table.phys_mem[2] != NULL; }
 void no_page_is_free(void) { runtime_pages[0] = NULL; }
 void mmu_setup_has_failed(void) { mmu_globals_initialised = 0; }
