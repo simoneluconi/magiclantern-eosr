@@ -45,6 +45,10 @@
  * .DAT this way at the end of a clip (ChopFileTail E05EC6AC). */
 #define GL_FIO_CHOP_TAIL 0xE07B50E3
 
+/* Canon's own test for High Frame Rate (1 = on), Thumb. Canon's frame rate is then the one of
+ * the slow-motion file (25 / 29.97), a quarter of the sensor's */
+#define GL_IS_HFR() (((int (*)(void)) 0xE07A99EB)() == 1)
+
 /* Axes in the camera frame (x right, y up, z back, right-handed), from the tests:
  * Pitch channel + = lens up (rotation about +x); Yaw channel + = pan right (so -y);
  * Roll channel + = counterclockwise seen from behind (+z). Accelerometer at rest upright:

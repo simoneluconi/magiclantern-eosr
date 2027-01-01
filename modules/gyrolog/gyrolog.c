@@ -424,10 +424,14 @@ static void gl_emit(int s)
     gl_blocks++;
 }
 
-/* Canon's frame rate as num / den (NTSC rates are x/1001) */
+static int gl_hfr;                              /* High Frame Rate: the file plays 4x slower */
+
+/* the sensor's frame rate as num / den (NTSC rates are x/1001) */
 static void gl_set_rate(void)
 {
     int x100 = video_mode_fps_x100 > 0 ? video_mode_fps_x100 : 2500;
+    gl_hfr = GL_IS_HFR() && video_mode_size_code == 0 && x100 < 3000;
+    if (gl_hfr) x100 *= 4;                      /* 25 -> 100, 29.97 -> 119.88 */
     if (x100 % 100)
     {
         gl_fps_num = (x100 + 50) / 100 * 1000;  /* 2398 -> 24000 */
@@ -453,8 +457,9 @@ static void gl_set_rate(void)
 #define GL_HD_OG    576                         /* open gate: 21.2 ms */
 #define GL_AF_ROWS  (4 * 84)                    /* read among the picture's rows in the fast modes */
 #define GL_FHD_US   10900                       /* FHD up to 59.94p, from the measure below */
+#define GL_HFR_US   6850                        /* FHD 100p / 119.88p: 12 rows in 722 ticks */
 /* checked on the camera with the bands of a 1000 Hz LED (4K 25p / 50p, open gate, FHD 25p /
- * 50p): within 2.5% */
+ * 50p / 100p, the 1.6x crop of 4K and FHD at 25p and 50p): within 2.5% */
 
 /* header + frame 1: the recorded size and the sensor area it comes from (R6: 5472x3648,
  * 6.56 um pixels; areas measured on the camera over HDMI). FHD uses the full width, 4K UHD
@@ -464,7 +469,7 @@ static void gl_header(void)
     int w = 3840, h = 2160, cx = 171, cy = 381, cw = 5130, ch = 2886;
     int ow, oh;
     int fast = video_mode_fps_x100 > 3000;
-    gl_readout_us = 0;                          /* not known: 1.6x crop, high frame rate */
+    gl_readout_us = 0;                          /* not known */
     if (opengate_frame_size(&ow, &oh))
     {
         w = ow; h = oh; cy = 0; ch = 3648;
@@ -479,24 +484,29 @@ static void gl_header(void)
         if (dci4k_active()) { w = 4096; cx = 0; cw = 5472; }    /* 17:9, full width */
         if (video_mode_crop || video_mode_movie_crop)
         {
-            cw = 3420; ch = 1924; cx = (5472 - cw) / 2; cy = (3648 - ch) / 2;   /* 1.6x crop */
+            /* 1.6x crop, the same area and line times for 4K and FHD */
+            cw = 3408; ch = 1917; cx = (5472 - cw) / 2; cy = (3648 - ch) / 2;
+            if (!gl_hfr)
+                gl_readout_us = fast ? GL_READOUT_US(ch + GL_AF_ROWS * ch / 2886, GL_HD_4K60)   /* 10.4 ms */
+                                     : GL_READOUT_US(ch, GL_HD_4K30);                           /* 20.2 ms */
         }
         else if (fhd)
         {
             cx = 0; cy = 285; cw = 5472; ch = 3078;
-            if (video_mode_fps_x100 < 6000) gl_readout_us = GL_FHD_US;
+            gl_readout_us = gl_hfr ? GL_HFR_US : GL_FHD_US;
         }
         else gl_readout_us = fast ? GL_READOUT_US(ch + GL_AF_ROWS, GL_HD_4K60) : GL_READOUT_US(ch, GL_HD_4K30);
     }
-    char fps[16];
+    char fps[16], file_fps[16];
     gl_milli(fps, gl_fps_num * 1000 / gl_fps_den);
+    gl_milli(file_fps, gl_fps_num * 1000 / gl_fps_den / (gl_hfr ? 4 : 1));
     gl_put("{\"magicString\":\"GyroflowProtobuf\",\"protocolVersion\":1,\"header\":{"
            "\"camera\":{\"cameraBrand\":\"Canon\",\"cameraModel\":\"EOS R6\",\"lensModel\":\"%s\","
            "\"pixelPitchXNm\":6560,\"pixelPitchYNm\":6560,\"sensorPixelWidth\":5472,\"sensorPixelHeight\":3648,"
            "\"imuOrientation\":\"YxZ\",\"additionalData\":\"{\\\"logger\\\":\\\"Magic Lantern gyrolog\\\",\\\"ml\\\":\\\"%s\\\"}\"},"
            "\"clip\":{\"frameWidth\":%d,\"frameHeight\":%d,\"recordFrameRate\":%s,\"sensorFrameRate\":%s,"
            "\"fileFrameRate\":%s,\"imuSampleRate\":%d,",
-           lens_info.name, build_version, w, h, fps, fps, fps, GL_RATE);
+           lens_info.name, build_version, w, h, fps, fps, file_fps, GL_RATE);
     if (gl_readout_us) gl_put("\"frameReadoutTimeUs\":%d,", gl_readout_us);
     gl_put("\"frameReadoutDirection\":\"TopToBottom\"}},");
     /* frame 1, its sensor crop (the same for the whole clip, so only here) */

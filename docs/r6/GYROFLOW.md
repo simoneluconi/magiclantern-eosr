@@ -43,9 +43,15 @@ The axes are set in the log already (IMU orientation `YxZ`), and so is the rolli
 | 4K UHD and 4K DCI at 50p and 59.94p | 15.6 ms |
 | Open gate 3:2 and 4:3 | 21.2 ms |
 | FHD up to 59.94p | 10.9 ms |
+| FHD high frame rate (100p, 119.88p) | 6.9 ms |
+| Movie cropping, 4K and FHD up to 29.97p | 20.2 ms |
+| Movie cropping, 4K and FHD at 50p and 59.94p | 10.4 ms |
 
-With movie cropping or high frame rate it is not in the log. Logs made with v0.5.17 or older
-say 15 ms for every 4K UHD clip: for 23.98p, 25p and 29.97p set 30.4 ms in Gyroflow by hand.
+**High frame rate:** the clip plays four times slower, and Gyroflow sees 25 or 29.97 fps. Set the
+real frame rate, **100** or **119.88**, in Gyroflow's *Video information*, before the sync.
+
+Older logs: v0.5.17 and before say 15 ms for every 4K UHD clip (for 23.98p, 25p and 29.97p set
+30.4 ms by hand). Up to v0.6.1, logs of high frame rate clips have the wrong frame times.
 
 ### Zoom
 
@@ -103,8 +109,10 @@ frame size and rate, IMU orientation) and frame 1; then one line per video frame
 sensor area, its focal length and its IMU samples (deg/s, m/s²). Times are microseconds from
 the REC start; each sample is timed from the moment its capture was armed. The sensor area is
 the centre 5130x2886 for 4K UHD, 5472x3078 for FHD, 5472x2886 for 4K DCI, the whole 5472x3648
-for open gate 3:2 and 4864x3648 for 4:3 (the opengate and dci4k modules tell the size they record).
-Areas and rolling shutter times were measured on the camera.
+for open gate 3:2 and 4864x3648 for 4:3, the centre 3408x1917 with movie cropping (the
+opengate and dci4k modules tell the size they record). With high frame rate the frame times are
+the sensor's (100 or 119.88 fps), and `fileFrameRate` is the clip's. Areas and rolling shutter
+times were measured on the camera.
 
 **Names.** ML's `get_dcim_dir()` builds the folder name from a property that reads `EOSR6`
 on the R6, while Canon's folders are `100CANON`: the module looks for Canon's folder on the card
