@@ -54,9 +54,8 @@ static void d4_log(const char * fmt, ...)
 
 static CONFIG_INT("dci4k.on", d4_ui, 0);
 
-/* the first four are what gets recorded. One byte of a switch table each (movie size 5 = UHD
- * takes the 4096 case), but the third: 4096x2160 gets UHD's ring index (3), which the fourth
- * makes 4096 wide */
+/* one byte of a switch table each (movie size 5 = UHD takes the 4096 case), but the third:
+ * 4096x2160 gets UHD's ring index (3), which the fourth makes 4096 wide */
 struct d4_word { uint32_t addr, stock, val; const char * what; };
 static const struct d4_word d4_words[] =
 {
@@ -64,13 +63,10 @@ static const struct d4_word d4_words[] =
     { 0xE03879B8, 0x10240D24, 0x0D240D24, "4K DCI: encoder and MP4 size 4096x2160" },
     { 0xE03B85B4, 0x2704D109, 0x2703D109, "4K DCI: size index 3" },
     { 0xE03BB4DC, 0x1A16130E, 0x1D16130E, "4K DCI: frame ring 4096x2160" },
-    /* Canon's AF, face and touch coordinates stay those of the UHD picture, the centred 3840 of
-     * the 4096 columns. Canon maps them through a 640x426 canvas around the 640x360 they are
-     * in (E05D8F32); 683x455 puts them on the same part of the 17:9 picture */
-    { 0xE05D8F4C, 0xF44FE004, 0xF240E004, "4K DCI: AF frames (movw r1,#683)" },
-    { 0xE05D8F50, 0x80017120, 0x800121AB, "4K DCI: AF frames" },
-    { 0xE05D8F54, 0x71D5F44F, 0x11C7F240, "4K DCI: AF frames (movw r1,#455)" },
 };
+/* Not corrected: Canon draws the AF frames where they are on the UHD picture, the centred 3840
+ * of the 4096 columns, so up to 3% off at the sides (the AF itself is right). Another canvas
+ * size in E05D8F32, as open gate has, does not move them (measured, 2027-01-01) */
 #define D4_N COUNT(d4_words)
 
 static volatile int d4_in;              /* the words are in */
