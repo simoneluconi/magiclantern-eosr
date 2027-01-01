@@ -3,6 +3,7 @@
 # lua: scripting; some calls need property writes, which R6 refuses
 # opengate: whole-sensor 4K (4096x2736); fps24: true 24.00p in 4K UHD
 # alli: Canon's ALL-I in Movie rec. quality, up to 30p
+# dci4k: 4096x2160 (full sensor width) at 50p and 59.94p
 # crmraw: Canon RAW (.CRM) video with Canon's encoder
 # gyrolog: gyro, accelerometer and zoom next to each clip, for Gyroflow
 # bleusb: Bluetooth stays on with USB connected (phone GPS / remote while tethered)
@@ -11,6 +12,7 @@ lua
 opengate
 fps24
 alli
+dci4k
 crmraw
 gyrolog
 bleusb

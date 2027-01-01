@@ -45,6 +45,8 @@ extern int GetSizeOfMaxRegion(int * largest);
 
 /* the opengate module: recorded size while the open gate is live; 0 when not loaded */
 extern WEAK_FUNC(ret_0) int opengate_frame_size(int * w, int * h);
+/* the dci4k module: 1 while 4096x2160 is live */
+extern WEAK_FUNC(ret_0) int dci4k_active(void);
 
 #define GL_RATE     1000                        /* samples/s */
 #define GL_DIV      (GL_BASE_RATE / GL_RATE)
@@ -455,6 +457,11 @@ static void gl_header(void)
         w = ow; h = oh; cy = 0; ch = 3648;
         cw = w * 3 == h * 4 ? 4864 : 5472;      /* 4:3 from the full height */
         cx = (5472 - cw) / 2;
+    }
+    else if (dci4k_active())
+    {
+        w = 4096; cy = 381; ch = 2886;          /* 17:9, full width */
+        gl_readout_us = 15000;                  /* as 4K UHD at 50p / 59.94p */
     }
     else if (video_mode_size_code == 0)
     {

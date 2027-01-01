@@ -1,0 +1,307 @@
+/** \file
+ * dci4k for the R6 1.9.0: 4096x2160 (17:9, the full sensor width) at 4K 50p and 59.94p.
+ *
+ * Canon's 4K UHD chain develops and stores 4096x2160 and then keeps the centre 3840. Four
+ * words make the display / record resize, the frame ring and the encoder take the whole
+ * width. Canon's setting stays 4K UHD: nothing is stored in the camera, and a start without
+ * ML is stock. (Canon's own hidden DCI setting is not used: docs/r6/HIDDEN-FEATURES.md.)
+ *
+ * 50p and 59.94p only: Canon's rows for these rates are level 5.2 already, which allows
+ * 4096x2160. Up to 29.97p use open gate 3:2 and crop it (faster readout than Canon's 4K).
+ *
+ * The words are read when the LiveView and a recording are set up. They go in at a menu LV
+ * stop (ML's or Canon's menu, or a short stop asked from the core), and out as soon as the
+ * setting no longer fits and the LiveView is not running with them.
+ */
+
+#include <module.h>
+#include <dryos.h>
+#include <property.h>
+#include <propvalues.h>
+#include <menu.h>
+#include <patch.h>
+#include <bmp.h>
+#include <config.h>
+
+/* src/patch_mmu.c (not declared in patch.h for modules) */
+extern int mmu_reserve_pages_for_patches(const struct patch * patches, uint32_t count);
+/* src/tweaks.c: a short LV stop (Canon's MENU mode for a moment) */
+extern WEAK_FUNC(ret_0) int lv_stop_request(const char * what, int (*done)(void), int max_ms);
+/* src/debug.c: ML/LOGS/DEBUG.LOG (Debug > Debug logs) */
+extern WEAK_FUNC(ret_0) int debug_log_enabled(void);
+extern WEAK_FUNC(ret_0) int debug_log_line(const char * who, const char * text);
+/* the crmraw module: RAW video on / a take running */
+extern WEAK_FUNC(ret_0) int crm_raw_active(void);
+extern WEAK_FUNC(ret_0) int crmraw_busy(void);
+
+#define RD32(a) (*(volatile uint32_t *)(a))
+
+static void d4_log(const char * fmt, ...)
+{
+    if (ml_shutdown_requested || !debug_log_enabled()) return;
+    char buf[160];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    debug_log_line("dci4k", buf);
+}
+
+static CONFIG_INT("dci4k.on", d4_ui, 0);
+
+/* each is one byte of a switch table (movie size 5 = UHD takes the 4096 case), but the
+ * second: 4096x2160 gets the ring index of UHD (3), which the third makes 4096 wide */
+struct d4_word { uint32_t addr, stock, val; const char * what; };
+static const struct d4_word d4_words[] =
+{
+    { 0xE03761B8, 0x08080608, 0x06080608, "4K DCI: resize width 4096" },
+    { 0xE03879B8, 0x10240D24, 0x0D240D24, "4K DCI: encoder and MP4 size 4096x2160" },
+    { 0xE03B85B4, 0x2704D109, 0x2703D109, "4K DCI: size index 3" },
+    { 0xE03BB4DC, 0x1A16130E, 0x1D16130E, "4K DCI: frame ring 4096x2160" },
+};
+#define D4_N COUNT(d4_words)
+
+static volatile int d4_in;              /* the words are in */
+/* for other modules (gyrolog): 1 while 4096x2160 is what gets recorded */
+int dci4k_active(void) { return d4_in; }
+static const char * d4_why = "";        /* why the last apply was refused */
+static volatile int d4_dis;             /* Canon's Movie digital IS: its own movie path, not tried */
+
+PROP_HANDLER(PROP_MOVIE_DIGITAL_IS)
+{
+    d4_dis = buf[0] != 0;
+}
+
+/* ------------------------------------------------------------------------
+ * the LiveView's state (as in the opengate module)
+ * ------------------------------------------------------------------------ */
+
+#define D4_LVCOND_PTR   0x11404         /* LiveView conductor, +0x38 = 1: stopped, sensor off */
+#define D4_LVCOND_SUSP  0x38
+#define D4_STOP_MS      500
+#define D4_PATH         0x12B0C         /* LiveView path id: 3 = 4K movie */
+#define D4_PATH_4K      3
+
+static uint32_t d4_rd(uint32_t a)
+{
+    if (a & 3) return 0;
+    if (a < 0x1000 || a >= 0x80000000 || (a >= 0x40000000 && a < 0x40001000)) return 0;
+    return RD32(a);
+}
+
+static int d4_lv_suspended(void)
+{
+    return d4_rd(d4_rd(D4_LVCOND_PTR) + D4_LVCOND_SUSP) == 1;
+}
+
+/* a menu LV stop: it began in a running LiveView and has lasted D4_STOP_MS */
+static int d4_from_lv, d4_stop_since;
+
+static int d4_stop_now(void)
+{
+    return !RECORDING && !lv && d4_from_lv && is_menu_mode() && d4_lv_suspended();
+}
+
+static void d4_stop_sample(void)
+{
+    if (lv && !RECORDING) d4_from_lv = 1;
+    else if (is_play_or_qr_mode()) d4_from_lv = 0;
+    if (!d4_stop_now()) d4_stop_since = 0;
+    else if (!d4_stop_since) d4_stop_since = get_ms_clock() | 1;
+}
+
+static int d4_menu_stop(void)
+{
+    return d4_stop_since && d4_stop_now() && get_ms_clock() - d4_stop_since >= D4_STOP_MS;
+}
+
+/* ------------------------------------------------------------------------
+ * the setting
+ * ------------------------------------------------------------------------ */
+
+/* 0 = it fits, else what is in the way */
+static const char * d4_blocked(void)
+{
+    if (!is_movie_mode()) return "Movie mode only.";
+    if (crm_raw_active() || crmraw_busy()) return "RAW video is on.";
+    if (video_mode_size_code != 5 || (video_mode_fps_x100 != 5000 && video_mode_fps_x100 != 5994))
+        return "Set Canon movie size to 4K 50p or 59.94p.";
+    if (video_mode_movie_crop) return "Turn Canon movie cropping OFF.";
+    if (d4_dis) return "Turn Canon Movie digital IS OFF.";
+    return 0;
+}
+
+static int d4_want(void)
+{
+    return d4_ui && !d4_blocked();
+}
+
+/* ------------------------------------------------------------------------
+ * in and out
+ * ------------------------------------------------------------------------ */
+
+/* 1 in; 0 not now (another feature has one of the words: open gate, until it is removed) or
+ * refused, with d4_ui off */
+static int d4_apply(void)
+{
+    struct patch p[D4_N];
+    for (int i = 0; i < D4_N; i++)
+    {
+        const struct d4_word * w = &d4_words[i];
+        if (RD32(w->addr) != w->stock)
+        {
+            d4_log("%08x is %08x, not stock: waiting", w->addr, RD32(w->addr));
+            d4_why = "Another feature is using it.";
+            return 0;
+        }
+        p[i] = (struct patch) { .addr = (uint8_t *) w->addr, .old_value = w->stock, .new_value = w->val,
+                                .size = 4, .is_instruction = 1, .description = w->what };
+    }
+    int r = mmu_reserve_pages_for_patches(p, D4_N);
+    if (!r && !d4_menu_stop()) return 0;        /* the menu closed meanwhile: next time */
+    int e = r ? 0 : apply_patches(p, D4_N);     /* all or nothing */
+    d4_log("in: reserve %d, apply %x, fps %d", r, e, video_mode_fps_x100);
+    if (r || e)
+    {
+        d4_why = r == -6 ? "Low memory: restart the camera" : r ? "Not enough memory for the patches"
+               : e & E_PATCH_TOO_MANY_PATCHES ? "Too many ML patches active" : "ROM patch refused";
+        d4_ui = 0;
+        NotifyBox(5000, "4K DCI refused:\n%s", d4_why);
+        return 0;
+    }
+    d4_why = "";
+    d4_in = 1;
+    return 1;
+}
+
+/* the LiveView is off, or it is not the 4K movie one */
+static int d4_can_remove(void)
+{
+    return !lv || d4_rd(D4_PATH) != D4_PATH_4K;
+}
+
+static void d4_remove(const char * when)
+{
+    for (int i = 0; i < D4_N; i++)
+    {
+        int e = unpatch_memory(d4_words[i].addr);
+        if (e) d4_log("out %08x: %x", d4_words[i].addr, e);
+    }
+    d4_in = 0;
+    d4_log("out (%s), fps %d size %d", when, video_mode_fps_x100, video_mode_size_code);
+}
+
+/* the stop asked from the core can end, or is not needed any more */
+static int d4_stop_done(void)
+{
+    return d4_want() == d4_in;
+}
+
+static void d4_step(void)
+{
+    static int asked, since;
+    d4_stop_sample();
+
+    int want = d4_want();
+    if (want == d4_in || RECORDING || crmraw_busy()) { asked = 0; since = 0; return; }
+    if (!since) since = get_ms_clock() | 1;
+
+    /* out: at once while no 4K movie LiveView runs with the words */
+    if (!want && d4_can_remove())
+    {
+        d4_remove(lv ? "other LV" : "LV stopped");
+        return;
+    }
+    if (want && d4_menu_stop())
+    {
+        d4_apply();
+        return;
+    }
+    /* the movie LiveView runs: once it is settled, a short stop. Canon restarts it by itself
+     * after a change of the setting, so a removal waits for that first */
+    if (lv && !gui_menu_shown() && !asked && get_ms_clock() - since > (want ? 500 : 3000))
+    {
+        asked = 1;
+        int ok = lv_stop_request("4K DCI", d4_stop_done, 4000);
+        d4_log("LV stop asked (%s): %d", want ? "in" : "out", ok);
+    }
+}
+
+static void d4_task(void * unused)
+{
+    TASK_LOOP
+    {
+        msleep(50);
+        if (ml_shutdown_requested) break;
+        d4_step();
+    }
+}
+
+/* ------------------------------------------------------------------------
+ * menu
+ * ------------------------------------------------------------------------ */
+
+static MENU_UPDATE_FUNC(d4_update)
+{
+    const char * blocked = d4_blocked();
+    if (d4_ui && !d4_in) MENU_SET_VALUE("Waiting");
+    if (d4_in) MENU_SET_RINFO("4096x2160");
+
+    if (RECORDING && d4_in != d4_want())
+        MENU_SET_WARNING(MENU_WARN_INFO, "Recording: changes wait until it stops.");
+    else if (d4_ui && blocked)
+        MENU_SET_WARNING(MENU_WARN_ADVICE, "%s", blocked);
+    else if (d4_ui && !d4_in)
+        MENU_SET_WARNING(MENU_WARN_INFO, "%s", d4_why[0] ? d4_why : "Applies while this menu is open.");
+    else if (!d4_ui && d4_why[0])
+        MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Refused: %s", d4_why);
+}
+
+static struct menu_entry d4_menu[] =
+{
+    {
+        .name   = "4K DCI",
+        .priv   = &d4_ui,
+        .max    = 1,
+        .update = d4_update,
+        .help   = "4096x2160 at 50p and 59.94p: the full sensor width, 17:9.",
+        .help2  = "Set 4K 50p or 59.94p, crop OFF. On when this menu closes.",
+    },
+};
+
+/* ------------------------------------------------------------------------
+ * module
+ * ------------------------------------------------------------------------ */
+
+static unsigned int d4_init(void)
+{
+    if (!is_camera("R6", "*"))
+    {
+        printf("dci4k: R6 only\n");
+        return CBR_RET_ERROR;
+    }
+    menu_add("Movie", d4_menu, COUNT(d4_menu));
+    task_create("dci4k_task", 0x1a, 0x1000, d4_task, 0);
+    return 0;
+}
+
+static unsigned int d4_deinit(void)
+{
+    /* at power off touch nothing: the words are in RAM, stock at the next start */
+    if (ml_shutdown_requested) return 0;
+    if (d4_in && !RECORDING && d4_can_remove()) d4_remove("module unloaded");
+    return 0;
+}
+
+MODULE_INFO_START()
+    MODULE_INIT(d4_init)
+    MODULE_DEINIT(d4_deinit)
+MODULE_INFO_END()
+
+MODULE_CONFIGS_START()
+    MODULE_CONFIG(d4_ui)
+MODULE_CONFIGS_END()
+
+MODULE_PROPHANDLERS_START()
+    MODULE_PROPHANDLER(PROP_MOVIE_DIGITAL_IS)
+MODULE_PROPHANDLERS_END()

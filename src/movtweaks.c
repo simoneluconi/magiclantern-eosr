@@ -2016,6 +2016,7 @@ static struct menu_entry mov_menus[] = {
     /* order: what is recorded, exposure, clip length, extras while recording;
      * the placeholders keep the place of the modules' entries */
     MENU_PLACEHOLDER("Open gate 4K"),
+    MENU_PLACEHOLDER("4K DCI"),
     MENU_PLACEHOLDER("RAW video (CRM)"),
     MENU_PLACEHOLDER("ALL-I"),
     MENU_PLACEHOLDER("24.00p"),

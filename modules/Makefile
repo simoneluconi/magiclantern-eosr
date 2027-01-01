@@ -58,6 +58,7 @@ ML_MODULES = \
     opengate \
     fps24 \
     alli \
+    dci4k \
     crmraw \
     gyrolog \
     bleusb
