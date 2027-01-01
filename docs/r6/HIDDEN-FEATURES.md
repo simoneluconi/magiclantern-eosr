@@ -15,8 +15,8 @@ written for Magic Lantern developers and curious advanced users.
 - **4K DCI 4096x2160** has kinds, captions, encoder rows, buffers and a player branch in the ROM, but the
   **LiveView side was cut on the R6**. A one-word fix gets LiveView running in DCI; **stopping it** then often ended
   in Err 70 in our test builds. Canon's own DCI setting is parked.
-- **4096x2160 works another way:** Canon's setting stays 4K UHD and only the recorded width changes. A test build
-  records it at 50p and 59.94p (section 3.5).
+- **4096x2160 works another way:** Canon's setting stays 4K UHD and only the recorded width changes. The module
+  `dci4k` records it at 50p and 59.94p (section 3.5).
 - **Do not store a DCI movie size on a camera** (section 4): Canon restores it at every boot and the camera stops
   at every movie LiveView start.
 - Movie pre-recording, FHD 24.00p, HD 720p and Clear scan are listed with what blocks each
@@ -133,7 +133,7 @@ Even with LiveView fixed, native DCI recording was never tested. Known gaps:
 ### 3.5 4096x2160 without Canon's DCI setting
 
 UHD's own chain already develops and stores 4096x2160 (section 2), at 50/59.94p too. With Canon's setting left on
-4K UHD, four words make the rest of the chain take the whole width [code]:
+4K UHD, four words make the rest of the chain take the whole width (module `dci4k`) [code]:
 
 | Word | Stock → new | What |
 |---|---|---|

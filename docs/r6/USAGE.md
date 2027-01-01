@@ -100,6 +100,14 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - Open gate needs Canon's **Movie digital IS** off (the lens and sensor IS work). Turned on, it turns the open gate off at once; the entry waits and says so, and turning digital IS off brings the open gate back.
 - Canon's **Clarity** and **Auto Lighting Optimizer** can stay on, but they have no effect on the open gate picture.
 
+### Movie > 4K DCI
+
+- From the module **dci4k**: **4096x2160** (17:9) at **50p and 59.94p**, from the full sensor width. Canon's 4K cuts 6% off the sides.
+- Set Canon's movie size to 4K 50p or 59.94p, with movie cropping and **Movie digital IS** off, then turn the entry ON. It is on when the menu closes, and it is remembered.
+- Canon Log (10-bit H.265) and H.264 both work, and the clips play on the camera. Canon's screens still say 4K UHD.
+- The camera screen shows the whole picture, very slightly squeezed to fit 16:9. The clip is right.
+- With any other size or frame rate it waits, and open gate can be on at the same time: open gate up to 29.97p, 4K DCI at 50p and 59.94p. For 4096x2160 up to 29.97p, crop an open gate 3:2 clip.
+
 ### Movie > ALL-I
 
 - From the module **alli**. Turn it ON, then choose **For editing (ALL-I)** in Canon's Movie rec. quality menu: 4K UHD and FHD, 23.98p, 25p and 29.97p.

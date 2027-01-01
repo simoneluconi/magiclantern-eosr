@@ -93,8 +93,8 @@ in JSON lines: the first line has the header (camera, pixel pitch 6.56 µm, sens
 frame size and rate, IMU orientation) and frame 1; then one line per video frame with its
 sensor area, its focal length and its IMU samples (deg/s, m/s²). Times are microseconds from
 the REC start; each sample is timed from the moment its capture was armed. The sensor area is
-5472x3078 for 4K UHD and FHD, the whole 5472x3648 for open gate 3:2 and 4864x3648 for 4:3
-(the opengate module tells the size it records).
+5472x3078 for 4K UHD and FHD, 5472x2886 for 4K DCI, the whole 5472x3648 for open gate 3:2 and
+4864x3648 for 4:3 (the opengate and dci4k modules tell the size they record).
 
 **Names.** ML's `get_dcim_dir()` builds the folder name from a property that reads `EOSR6`
 on the R6, while Canon's folders are `100CANON`: the module looks for Canon's folder on the card

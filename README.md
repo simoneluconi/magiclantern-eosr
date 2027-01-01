@@ -22,6 +22,7 @@ fork brings it to the R6, with extra video features.
 |---|---|---|
 | 🎥 | **RAW&nbsp;video** | **Canon RAW (.CRM)** movies with sound, from Canon's own RAW encoder, 23.98p to 59.94p. Up to **5.5K**: 5496x2904 at full sensor width, or **5328x3552, nearly the whole sensor in 3:2**, with open gate. *Module, experimental.* |
 | 🎞️ | **Open&nbsp;gate&nbsp;4K** | Record the **whole sensor height**: 4096x2736 in 3:2, or 3840x2880 in 4:3 for anamorphic lenses. *Module, experimental.* |
+| 🎦 | **4K&nbsp;DCI&nbsp;at&nbsp;50p/60p** | **4096x2160** from the **full sensor width**, at 50p and 59.94p. *Module, experimental.* |
 | 🧭 | **Gyro&nbsp;data&nbsp;for&nbsp;Gyroflow** | The camera's **gyroscope and zoom** saved next to every clip, to stabilize it in [Gyroflow](docs/r6/GYROFLOW.md). *Module, experimental.* |
 | 🔭 | **Anamorphic&nbsp;preview** | See your anamorphic lens **desqueezed** on the screen, in the viewfinder and on HDMI, also while recording. 1.25x to 2x. |
 | 📐 | **Shutter&nbsp;angle** | Set the shutter as on cinema cameras, **360° to 45°**, in the menu or with the main dial. It follows the frame rate, and Canon's screens show the real speed (1/47.9). |
