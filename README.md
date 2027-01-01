@@ -24,6 +24,7 @@ fork brings it to the R6, with extra video features.
 | 🎞️ | **Open&nbsp;gate&nbsp;4K** | Record the **whole sensor height**: 4096x2736 in 3:2, or 3840x2880 in 4:3 for anamorphic lenses. *Module, experimental.* |
 | 🎦 | **4K&nbsp;DCI&nbsp;at&nbsp;50p/60p** | **4096x2160** from the **full sensor width**, at 50p and 59.94p. *Module, experimental.* |
 | 🧭 | **Gyro&nbsp;data&nbsp;for&nbsp;Gyroflow** | The camera's **gyroscope and zoom** saved next to every clip, to stabilize it in [Gyroflow](docs/r6/GYROFLOW.md). *Module, experimental.* |
+| 🔬 | **Pixel&nbsp;shift&nbsp;photos** | **40 MP photos** with about twice the detail: the sensor moves between 8 shots, and a [web page](https://simoneluconi.github.io/magiclantern-eosr/) merges them. [See an example](#pixel-shift-photos). *Module, experimental.* |
 | 🔭 | **Anamorphic&nbsp;preview** | See your anamorphic lens **desqueezed** on the screen, in the viewfinder and on HDMI, also while recording. 1.25x to 2x. |
 | 📐 | **Shutter&nbsp;angle** | Set the shutter as on cinema cameras, **360° to 45°**, in the menu or with the main dial. It follows the frame rate, and Canon's screens show the real speed (1/47.9). |
 | 🎬 | **True&nbsp;24.00p** | Cinema 24.00 fps in 4K UHD, with Canon's own 24.00p setting. *Module, experimental.* |
@@ -54,6 +55,12 @@ the clips play back on the camera with the whole picture. At 25p, 29.97p, 23.98p
 
 With an external recorder, HDMI can show the whole frame or its 16:9 centre on the full 3840x2160:
 the full sensor width with about 40% less rolling shutter than Canon's 4K.
+
+### Pixel shift photos
+
+<p align="center"><img src="tools/pixelshift/site/example.jpg" alt="Details of a shelf in one photo and in a pixel shift merge of 8 photos: the small print is readable only in the merge" width="100%"></p>
+
+Put the camera on a tripod, press SET, and ML takes the series in a few seconds. Then drop the photos on the [merge page](https://simoneluconi.github.io/magiclantern-eosr/): nothing to install, and they stay on your computer. [How to use it](docs/r6/USAGE.md#shoot--pixel-shift)
 
 ## Also included
 

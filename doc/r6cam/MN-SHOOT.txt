@@ -10,3 +10,8 @@ Shoot Preferences
 `````````````````
 
 **Pics at once**: pictures for each Motion Detect trigger.
+
+Pixel shift
+```````````
+
+Module **pixshift**: a series of photos with the sensor moved by half a pixel, merged by a web page into one with about twice the detail. Tripod, RAW, M, stabilizer off, focus first. SET starts after the timer, MENU stops. Q: 4, 8 (best) or 16 shots, timer.

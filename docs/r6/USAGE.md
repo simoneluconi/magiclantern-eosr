@@ -250,6 +250,16 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - Works in photo LiveView. It uses Canon's own shutter path, so pictures and shutdown behave normally.
 - Opening the ML menu stops detection.
 
+### Shoot > Pixel shift
+
+- From the module **pixshift**: photos with **about twice the detail** of a normal one, truer colours and less noise. The sensor moves by half a pixel between the shots of a series, and a [web page](https://simoneluconi.github.io/magiclantern-eosr/) merges them: nothing to install, and the photos stay on your computer.
+- **SET** starts: ML waits for its own **timer** (0 to 30 s), takes the whole series and puts the sensor back. **MENU** or the shutter button stops it.
+- **Q** chooses the series: **4 shots** (20 MP, true colours), **8 shots** (40 MP, the best choice) or **16 shots** (40 MP, less noise).
+- Use a tripod, a scene that doesn't move and steady light. Set RAW, M mode, f/5.6 to f/8, and turn the stabilizer off. Focus first: the series doesn't touch the focus.
+- Up to 1/2 s, the **electronic shutter** is best: it doesn't shake the camera. Canon's **Anti-flicker** must be off for it.
+- If something is in the way (the stabilizer, Canon's self-timer, JPEG only), the entry says so.
+- Then drop the CR3 files of one series on the page. It saves a **DNG** for Lightroom and Camera Raw, a 16-bit TIFF or a JPEG.
+
 ### Audio > Beep, test tones
 
 - ML's beeps (screenshot, motion detect, Lua scripts...) use ML's own tone, so they sound different from Canon's AF and self-timer beeps.
