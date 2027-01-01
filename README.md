@@ -98,7 +98,7 @@ firmware addresses are for R6 1.9.0. All R6 docs are listed in [docs/r6](docs/r6
 |---|---|
 | [Open gate internals](docs/r6/OPEN-GATE-INTERNALS.md) | Open gate 4K on DIGIC X: sensor readout, LiveView pipeline, buffers, encoder and playback at 4096x2736 |
 | [Video unlocks](docs/r6/VIDEO-UNLOCKS.md) | How ALL-I, true 24.00p and clips up to 1:59:59 were unlocked |
-| [Hidden Canon features](docs/r6/HIDDEN-FEATURES.md) | 4K DCI (and why it fails), Canon Log 3, pre-recording, FHD 24.00p |
+| [Hidden Canon features](docs/r6/HIDDEN-FEATURES.md) | 4K DCI (why Canon's own setting fails, and another way to 4096x2160), pre-recording, FHD 24.00p |
 | [RAW video](docs/r6/RAW.md) | How the RAW module feeds Canon's CRM encoder, the CRM file, Canon's playback chain, the LiveView raw tap and data rates |
 | [Porting notes](docs/r6/PORTING-NOTES.md) | patch_mmu, dials and the CameraConductor, redraw while recording, menu text widths |
 | [Developer tools](tools/r6/ptp/README.md) | Drive the camera over USB: call functions, read memory, flash, screenshots |

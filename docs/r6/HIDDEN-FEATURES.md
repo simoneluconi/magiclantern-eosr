@@ -4,20 +4,22 @@ Back to [README](../../README.md).
 
 The R6 firmware is built from code shared with other Canon bodies, so a good part of what the R5 and the cinema
 bodies can do is still in the R6 ROM. Most of it is only hidden by a menu table; some of it is cut deeper. This page
-lists what was found in November and December 2026, and explains in detail why **native 4K DCI (4096x2160)** does
-not work although almost its whole pipeline is there. It is written for Magic Lantern developers and curious
-advanced users.
+lists what was found from November 2026 to January 2027, and explains in detail why **native 4K DCI (4096x2160)**
+does not work although almost its whole pipeline is there, and how the same picture can be recorded without it. It is
+written for Magic Lantern developers and curious advanced users.
 
 **In short:**
 
 - **Two hidden features work and ship:** Canon's own **ALL-I** for normal movies (module `alli`) and true
   **24.00p** in 4K UHD (module `fps24`). See [USAGE](USAGE.md).
 - **4K DCI 4096x2160** has kinds, captions, encoder rows, buffers and a player branch in the ROM, but the
-  **LiveView side was cut on the R6**. A one-word fix gets LiveView running in DCI; **stopping it** then hits a race
-  in Canon's display pipeline (Err 70). Work is parked.
+  **LiveView side was cut on the R6**. A one-word fix gets LiveView running in DCI; **stopping it** then often ended
+  in Err 70 in our test builds. Canon's own DCI setting is parked.
+- **4096x2160 works another way:** Canon's setting stays 4K UHD and only the recorded width changes. A test build
+  records it at 50p and 59.94p (section 3.5).
 - **Do not store a DCI movie size on a camera** (section 4): Canon restores it at every boot and the camera stops
   at every movie LiveView start.
-- Movie pre-recording, FHD 24.00p, Canon Log 3, HD 720p and Clear scan are listed with what blocks each
+- Movie pre-recording, FHD 24.00p, HD 720p and Clear scan are listed with what blocks each
   (section 5). Canon's RAW movie encoder (CRM) is covered in [RAW.md](RAW.md).
 
 All addresses are for R6 firmware 1.9.0 (ROM0 at E0000000). Labels: **[code]** read in the disassembly,
@@ -82,8 +84,8 @@ problems start when LiveView restarts in MovieSize 3.
 | 2026-11-26 | DCI 25p IPB from Canon's menu | aspect mode 12 (17:9 family) → "Invalid BlackBeltParam" assert once LV starts [cam] |
 | 2026-11-26 | Same, aspect selector patched to UHD's family (aspect 15) | hard stop 1–2 s after the setting, no log [cam] |
 | 2026-11-28 | Same, 20 ms log capture | black screen and freeze within ~20 ms of the LV restart; the capture task stopped too [cam] |
-| 2026-12-05 | Fix F1 (3.2) | **DCI LiveView starts and runs**; 1 of 3 LV stops OK, 2 end in Err 70 [cam] |
-| 2026-12-05 | F1, without the heavy debug logging of the previous run | LV stops still end in Err 70; that log was not analysed [cam] |
+| 2026-12-05 | Fix F1 (3.2), 25p | **DCI LiveView starts and runs**; of 4 DCI LV stops 2 end in Err 70, and so does one UHD stop in the same build [cam] |
+| 2026-12-05 | F1, without the heavy debug logging of the previous run | of 3 DCI LV stops 1 ends in Err 70 [cam] |
 
 ### 3.2 First block: the LV start (found and fixed)
 
@@ -100,23 +102,21 @@ problems start when LiveView restarts in MovieSize 3.
   MP4 and Canon's metadata keep MovieSize 3. The aspect patch is no longer needed. [code; LV runs: cam]
 - Restoring Canon's own DCI path ids instead would program the engines from zeroed records. [H]
 
-### 3.3 Second block: the LV stop (Canon race, not fixed)
+### 3.3 Second block: the LV stop (cause not known)
 
-- With F1, leaving DCI LiveView (MENU, a mode change) ends in **Err 70, `EvfCapState.c` line 578**: EvfCap waits
-  200 ms for the LV driver to finish, and it never does. [code + cam]
-- The dumps show the **YuvToVram (Y2V) stage stuck in its cancelling state with one job executing**. In a good stop
-  the cancel chain goes on to the ORCA terminate; here it stops after its first step. [cam]
-- Timing from the logs: the stop's cancel aborted the Y2V path ~0.3 ms after it started, **before the ORCA display
-  job that reads from it had started**. In normal frames that window is ~0.2 ms and the kick comes well before the
-  cancel. After the abort neither end completes. [cam for the order, H for the hardware part]
-- **The same stuck state was found in three UHD asserts** (one at boot, two at an HDMI plug). So it is a race in
-  Canon's stop, not a DCI-only bug; nothing in the cancel chain is keyed on MovieSize or the ring index. [code + cam]
-- The first F1 runs had every debug class at level 1, which delayed the Y2V kick by ~1.3 ms, right into the
-  window. That looked like the cause [H], but the run without that logging still failed. Why DCI hits the race so
-  much more often than UHD is **not known**.
-- A possible fix was designed, not built: make Canon's Y2V state matrix (E0FF2018) treat a cancel during an
-  executing job like a cancel before it ("wait for the running frame"), through a RAM copy and one pointer. Medium
-  risk: that Canon path is untested.
+- With F1, leaving DCI LiveView (MENU, a mode change) often ended in **Err 70, `EvfCapState.c` line 578**: EvfCap
+  waits 200 ms for the LV driver to finish, and it never does. 3 of 7 DCI stops failed. [code + cam]
+- **Corrected in January 2027:** the one dump this section was based on is from a **UHD 25p** stop, a few seconds
+  after the camera had left DCI. No dump of a failed DCI stop was kept, so where those stops hang is not known. [cam]
+- In that UHD dump the **YuvToVram (Y2V) stage is stuck in its cancelling state with one job executing**: the cancel
+  chain stops after its first step instead of going on to the ORCA terminate. Three other UHD asserts (one at boot, two
+  at an HDMI plug) show the same state. Nothing in the cancel chain is keyed on MovieSize or the ring index.
+  [code + cam]
+- **The test builds themselves are the main suspect [H].** For 90 s after each change to DCI they copied Canon's log
+  ring every 20 ms and wrote it to the card. With that capture running 4 of 9 LV stops failed (3 of 7 DCI, 1 of 2 UHD);
+  without it none of 403. DCI was never stopped without the capture, so this is a correlation, not a proof.
+- ML's MMU bug fixed in v0.5.5 was in those builds too, but it does not explain it: open gate ran with the same bug
+  through 131 LV stops without a failure. [cam]
 
 ### 3.4 Also missing for recording
 
@@ -127,11 +127,26 @@ Even with LiveView fixed, native DCI recording was never tested. Known gaps:
   rate. [data; effect on recording: H] Fix before any DCI recording.
 - **Labels:** the size/fps line and the glyph row in Movie rec. quality, and the LV and Q size icons, have no
   DCI entry and stay blank. Every caller checks for NULL, so this is cosmetic. [code]
-- 50/59.94p (path ids 4/5), HDMI and the Canon player with native DCI clips: untested.
+- 50/59.94p and HDMI with Canon's DCI setting: untested. These rates run on path 3, as 25p does; path ids 4 and 5 are
+  Movie digital IS (on and enhanced), not 50/59.94p as this page said before. [code + cam]
 
-An alternative route, DCI as a third mode of the open gate module (UHD's LiveView, encoder set to 4096x2160),
-recorded 4096x2160 clips in early open gate tests [cam], but it uses the same Y2V/ORCA pipeline [code] and Canon's
-metadata says UHD. It was not pursued. For the full 4096 width today, open gate 3:2 records 4096x2736.
+### 3.5 4096x2160 without Canon's DCI setting
+
+UHD's own chain already develops and stores 4096x2160 (section 2), at 50/59.94p too. With Canon's setting left on
+4K UHD, four words make the rest of the chain take the whole width [code]:
+
+| Word | Stock → new | What |
+|---|---|---|
+| E03761B8 | 08080608 → 06080608 | ORCA source width 4096 for UHD |
+| E03879B8 | 10240D24 → 0D240D24 | encoder and MP4 size 4096x2160 |
+| E03B85B4 | 2704D109 → 2703D109 | 4096x2160 gets UHD's size index |
+| E03BB4DC | 1A16130E → 1D16130E | that index's frame ring is 4096x2160 |
+
+- **Nothing is stored in the camera:** Canon's movie size is UHD all the time, so section 4 does not apply.
+- UHD's 50/59.94p encoder rows are already level 5.2, which allows 4096x2160 at 59.94p; bitrates stay UHD's. [data]
+- Camera test of 2027-01-01, 50p and 59.94p, HEVC 10-bit and H.264: LiveView, menu stops, clips and Canon's player
+  work; no frame is missing and the UHD picture sits exactly in the centre of the new one. HDMI is untested. [cam]
+- Up to 29.97p open gate 3:2, cropped to 4096x2160, gives the same width with a faster readout.
 
 ## 4. Warning: a camera stuck in 4K DCI
 
@@ -163,7 +178,7 @@ metadata says UHD. It was not pursued. For the full 4096 width today, open gate 
 | **UHD 24.00p** | fps index 9, 60.00 Hz base sync, 24000/1000 time base [code] | setter compiled out, empty sensor timing column 9 [data] | **ships** (`fps24`) |
 | **Movie pre-recording** | `MVR_StartPreRecord` (E077D99C), encoder pre-rec, `FlushPreRecData` in the MOV, MP4 and CRX writers, LV state `LV_MOVIE_PRE_RECORDING` [code] | no menu, no property; the only caller is a factory debug command [code] | hard: ML would own part of the record start |
 | **FHD 24.00p** | kinds 19/20, 88–90, caption 0x327, H.264 rows [data] | no FHD 24.00 MovieMode row, empty timing and AccumH cells [data] | not backed by Canon; not done |
-| **Canon Log 3** | gamma value 3 in the Canon Log dialog table (E1F0DF08), `Log3Gamma`, "CLOG3" [code, data] | value 3 is C-Log 3 [H, strong]; not checked whether stock 1.9.0 already lists it | open |
+| **Canon Log 3** | gamma value 3 in the Canon Log dialog table (E1F0DF08), `Log3Gamma`, "CLOG3" [code, data] | nothing: Canon's own menu in 1.9.0 lists C.LOG3 [cam] | not hidden |
 | **HD 1280x720** | kinds 23–30, 94–106, captions 0x329–0x32E [data] | menu cells only | low value next to stock FHD 100/119.88 |
 | **Clear scan** | `TvApex2Clearscan` in the AE conversion (E049D696) [code] | no menu and no property found | not traced |
 | Canon hardware false colour / waveform | ORCA FalseColor parameters, `OrcaSubWfm` [names; meaning H] | no user path | ML already has both |
@@ -183,11 +198,9 @@ metadata says UHD. It was not pursued. For the full 4096 width today, open gate 
 
 ## 6. Open points
 
-- DCI: read the log of the last LV-stop failure and check that it shows the same stuck Y2V state; then try the
-  state-matrix fix of 3.3. Why DCI hits the race more often than UHD is the main unknown.
-- DCI: fill the storage estimate rows before any recording; then 50/60p, HDMI and playback, one at a time.
-- Canon Log 3: check on a stock 1.9.0 camera whether the Canon Log settings already offer value 3. If not, the gate
-  is in the list builder (around E0B6BDDC).
+- Canon's DCI setting: LV stops without any log capture would show if the capture was the cause. Little to gain now
+  that 4096x2160 works without it (3.5).
+- 4096x2160 with UHD's setting: HDMI.
 - Pre-recording: the debug command's sequence (properties 0x8004008A, 0x800000CD, 0x800000C7, then the pre-record
   start) and the MVR state handler (E077C4A8) are the starting points for arm / flush hooks.
 - Clear scan: trace the pointer table that calls the AE conversion.
