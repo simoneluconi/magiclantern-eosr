@@ -193,9 +193,17 @@ and the SSG words from the timing cells, so the module never writes them. [code]
   4096x2304 from row 216 (4:3: 3840x2160 from 128, 360, at 1:1), and the core puts Canon's own 16:9 records into the
   3:2 HDMI ones. Nothing clips a picture larger than the HDMI buffer, so the size written is always Canon's 3840x2160 or
   1920x1080. LCD, EVF and encoder keep the whole frame. [code + cam]
-- **Face / AF.** The shrink that feeds Canon's LV/AF/face image keeps Canon's 2886 rows, centred on the stock sensor
-  rows, so faces lie inside the AF area. The AF / face frame canvas (E05D8F32) is patched for the taller image. The
-  AE window covers the whole frame (section 7).
+- **Face / AF.** The FaceYuv image (face detection, ML's overlays) comes from RawShrink's 1/6 output, record E1F66698,
+  912x483. Its first line moves from 1 to 127 (378 rows), so it holds Canon's 2886 stock rows again. Until v0.6.0 it
+  held the top 2886: a face was focused on 378 rows below it. [cam] Record E1F663B8 feeds Viton, the motion vectors.
+  The image is 5130 of the 5472 columns wide (`lv_faceyuv_width`). [cam]
+- **AF frames and touch** are corrected for the wider picture by `platform/R6.190/af_frames.c` (HIDDEN-FEATURES.md, 4K
+  DCI); drawn and true point are within 1 px on the LCD, 3:2 and 4:3. [cam] Canon's canvas for faces (E05D8F32) stays
+  stock.
+- The AE window covers the whole frame (section 7).
+- **Settings that change under a running LiveView.** Canon's Q menu can change the recording quality (4K 25p IPB to IPB
+  light) without restarting the LiveView. Taking the patches out then ends in Canon's asserts, and so does doing it at
+  PROP_LV_ACTION, when the sensor can still be running. They stay in until the core has stopped the LiveView. [cam]
 
 ## 7. BUF_A: HEAD BUFFER FULL
 
@@ -259,7 +267,7 @@ That held at three line times. [cam] At the start, the rate was about one error 
   size, rate, crop or recording setup (Canon Log, codec). Keeping the patches through a Canon Log change gave Err 70
   at the next REC start. Removals that were held back and then made under the running LiveView froze the camera (a
   Canon Log change in the MENU, a Q-menu 25p → 50p change), and so did a removal at an HDMI plug-in. [cam]
-  Hence the user rule: change size and rate in Canon's MENU, and turn the entry off before using the Q menu for them.
+  The one exception is a change after which the LiveView simply goes on (section 6): that removal waits for a stop.
 - **Photo mode:** the patches go, and come back at the next menu stop in movie mode. If they stay in, Canon's direct
   photo → movie mode change into slot 9 freezes the camera. [cam]
 - **Movie digital IS:** on, Canon's 4K movie LiveView runs on Y2V path 4 (capture mode 0x1B, slot 10) instead of

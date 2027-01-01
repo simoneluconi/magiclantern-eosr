@@ -100,14 +100,14 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - Open gate needs Canon's **Movie digital IS** off (the lens and sensor IS work). Turned on, it turns the open gate off at once; the entry waits and says so, and turning digital IS off brings the open gate back.
 - Canon's **Clarity** and **Auto Lighting Optimizer** can stay on, but they have no effect on the open gate picture.
 - **HDMI** (open gate submenu): an external monitor or recorder gets the **whole frame** with bars at the sides, or **16:9, full screen**: the centre of the frame fills the HDMI picture, 3840x2160 included. The clip on the card and the camera's own screen keep the whole frame. Each has the fast open gate readout, so less rolling shutter than Canon's 4K at 24, 25 and 30p.
-- With Display > Anamorphic on, HDMI always shows the whole desqueezed frame. If HDMI shows Canon's info too, AF frames can be off towards the edges with 16:9: use the clean output.
+- With Display > Anamorphic on, HDMI always shows the whole desqueezed frame.
 
 ### Movie > 4K DCI
 
 - From the module **dci4k**: **4096x2160** (17:9) at **50p and 59.94p**, from the full sensor width. Canon's 4K cuts 6% off the sides.
 - Set Canon's movie size to 4K 50p or 59.94p, with movie cropping and **Movie digital IS** off, then turn the entry ON. It is on when the menu closes, and it is remembered.
 - Canon Log (10-bit H.265) and H.264 both work, and the clips play on the camera. Canon's screens still say 4K UHD.
-- The screen, the viewfinder and HDMI show the whole 17:9 picture, with thin bars above and below. ML's overlays follow it. Canon's AF frames can be drawn up to 3% off towards the sides: the focus itself is right.
+- The screen, the viewfinder and HDMI show the whole 17:9 picture, with thin bars above and below. ML's overlays, Canon's AF frames and touch follow it.
 - **REC in photo mode** uses it too, if your movie settings are 4K 50p or 59.94p.
 - With any other size or frame rate it waits, and open gate can be on at the same time: open gate up to 29.97p, 4K DCI at 50p and 59.94p. For 4096x2160 up to 29.97p, crop an open gate 3:2 clip.
 

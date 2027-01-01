@@ -815,6 +815,11 @@ static int og_win_num, og_win_den;  /* the frame the prepared mode shows (core w
  * FaceYuv holds (ML's overlays read it). With the shrink on the stock sensor rows that is
  * the shrink's 2886 rows of the 3648 shown */
 extern void lv_faceyuv_band(int num, int den);
+/* the same for the width: 5130 of the 5472 columns (Canon's 4K UHD) */
+extern void lv_faceyuv_width(int num, int den);
+/* platform/R6.190/af_frames.c: Canon's AF frames and touch on the whole frame */
+extern int lv_af_patches(struct patch * p);
+extern void lv_af_frames(int cols, int frame);
 static int og_band_num, og_band_den;
 
 /* ------------------------------------------------------------------------
@@ -1143,7 +1148,14 @@ static int og_prepare(const struct og_rate * r, int mode)
     og_add_words(og_memmap_words, COUNT(og_memmap_words));
     og_add_words(og_ae_words, COUNT(og_ae_words));
     og_log("AE window: whole frame, ends at the last line");
-    og_add_words(og_canvas_words, COUNT(og_canvas_words));
+    {
+        struct patch af[2];
+        int n = lv_af_patches(af);
+        for (int i = 0; i < n; i++)
+            for (uint32_t k = 0; k < af[i].size; k += 4)
+                og_add_rom((uint32_t) af[i].addr + k, *(uint32_t *) (af[i].old_values + k),
+                           *(uint32_t *) (af[i].new_values + k), 1, af[i].description);
+    }
 
     /* SAP stage 8 per-row tables: 120-knot copies of the 26 VIR and 4 V offset tables */
     uint32_t vir = og_rd(OG_ST8_VIR_BASE), voff = og_rd(OG_ST8_VOFF_BASE);
@@ -1247,6 +1259,8 @@ static int og_commit(void)
                lv_display_window_set_frame(og_win_num, og_win_den) ? "set" : "refused by the core",
                lv_win_hdmi_fill ? "16:9" : "whole frame");
     lv_faceyuv_band(og_band_num, og_band_den);
+    if (og_win_num == 3) lv_faceyuv_width(15, 16);              /* 4:3 shows less than it holds */
+    lv_af_frames(og_band_den * og_win_num / og_win_den, 1);     /* 3:2 5472 columns, 4:3 4864 */
     og_log("commit: done");
     return 1;
 }
@@ -1260,11 +1274,13 @@ static int og_last_left;        /* words left by the last removal (logged by the
 static void og_remove(void)
 {
     int safe = og_safe_point();
+    lv_af_frames(0, 0);
     og_remove_rom();
     /* the window records back to stock (or to the plain anamorphic layout): the next LV
      * setup is Canon's own mode; never read with the open-gate words, as they go now */
     lv_display_window_set_frame(0, 0);
     lv_faceyuv_band(0, 0);
+    lv_faceyuv_width(0, 0);
     og_st8_unshift();
     int left = og_restore_ram(safe);
     og_pending_deferred = left > 0;
@@ -1848,6 +1864,13 @@ static volatile int og_lost_since;      /* when the pending removal was first no
 static volatile int og_lv_stopping;     /* the LV_ACTION handler is removing at Canon's LV stop */
 static const char * volatile og_removed_how = "";
 static volatile int og_removed_after;   /* ms from the note to the removal */
+/* the exception: a change after which Canon's LV goes on as it is (Q menu, 4K 25p IPB -> IPB
+ * light). Nothing stops the LV then, and a removal under it froze the camera: it waits for a
+ * safe point, in the core's short stop or any other */
+static volatile int og_lost_hold;
+static int og_hold_asks, og_hold_asked; /* stops asked for it, and when the last one */
+static volatile int og_removing_now;
+static void og_hold_stop_request(void);
 
 static int og_movie_lv_running(void)
 {
@@ -1858,6 +1881,23 @@ static int og_movie_lv_running(void)
 static void og_handle_lost_locked(void)
 {
     if (!og_lost_pending || RECORDING) return;
+    static int off_since;
+    if (og_lost_hold && is_movie_mode() && !og_safe_point())
+    {
+        /* not at PROP_LV_ACTION either: the sensor can still be running then (camera: one
+         * removal in six there ended in Canon's asserts) */
+        if (lv || !og_lv_suspended())
+        {
+            off_since = 0;
+            if (og_movie_lv_running() && !og_lv_stopping) og_hold_stop_request();
+            return;
+        }
+        /* stopped without a menu (playback, display off): once the sensor has been off a while */
+        if (!off_since) off_since = get_ms_clock() | 1;
+        if (get_ms_clock() - off_since < OG_MENU_STOP_MS) return;
+    }
+    off_since = 0;
+    int held = og_lost_hold;
     int waited = get_ms_clock() - og_lost_since;
     /* no hold: a Q-menu change (4K 25p -> 50p) switches the capture mode over the running LV
      * 30 ms after the posting, without a stop; held, the patches were still in and the camera
@@ -1867,14 +1907,17 @@ static void og_handle_lost_locked(void)
                    : og_movie_lv_running() ? "LV stop not seen, removed under the LV"
                    : og_lv_suspended() ? "LV suspended (sensor off)" : "LV not running";
     og_removed_after = waited;
+    og_removing_now = 1;                /* before the pending flag goes: the core's stop must last */
     og_lost_pending = 0;
+    og_lost_hold = 0;
     if (!og_lost_keep) og_setting_col = 0;
     og_lost_keep = 0;
-    if (!og_removal_needed()) return;
+    if (!og_removal_needed()) { og_removing_now = 0; return; }
     og_remove();
     og_reason = og_lost_why;
     og_state = og_want() ? OG_ARMED : OG_OFF;
-    og_removed_notice = 1;
+    og_removing_now = 0;
+    og_removed_notice = held ? 2 : 1;   /* held: applied again in the same stop, only logged */
 }
 
 /* records a lost setting: the worker (og_lock held) removes in this step or the next.
@@ -1885,8 +1928,22 @@ static void og_lost_note(const char * why, int keep)
     if (!keep) og_setting_col = 0;
     if (!og_lost_pending) og_lost_since = get_ms_clock();
     og_lost_keep = keep && !og_lost_pending;
+    og_lost_hold = 0;
     og_lost_why = why;
     og_lost_pending = 1;
+}
+
+/* the worker: the same, kept until the LV stops. Any other loss, before or after, goes first */
+static void og_lost_note_held(const char * why)
+{
+    uint32_t old = cli();
+    if (!og_lost_pending)
+    {
+        og_lost_note(why, 1);
+        og_lost_hold = 1;
+        og_hold_asks = og_hold_asked = 0;
+    }
+    sei(old);
 }
 
 /* the four line-time words of slot 9 back to Canon's values, without the lock: only words that
@@ -2539,18 +2596,42 @@ static void og_decide_posting(void)
     }
     if (!other) return;
     if (switched) { og_log("recording setup differs with a photo / movie switch: kept"); return; }
-    if (og_removal_needed()) og_lost_note("Movie recording settings changed", 1);
+    if (og_removal_needed()) og_lost_note_held("Movie recording settings changed");
 }
 
 /* the core's short LV stop (Canon's MENU mode for a moment, src/tweaks.c); 0 with an older
  * core: then the user is told to open the menu once */
 extern WEAK_FUNC(ret_0) int lv_stop_request(const char * what, int (*done)(void), int max_ms);
+extern WEAK_FUNC(ret_0) int lv_stop_pending(void);
 
 /* the stop asked for the apply can end, or is not needed any more: applied, refused or turned
  * off; the dial left movie mode, or the setting became an unsupported one */
 static int og_stop_done(void)
 {
     return og_state != OG_ARMED || !is_movie_mode() || !og_setting_col;
+}
+
+/* a held removal (og_lost_hold): over, and applied again or not needed any more */
+static int og_hold_done(void)
+{
+    return !og_lost_pending && !og_removing_now && og_stop_done();
+}
+
+#define OG_HOLD_ASK_MS  6000            /* a stop that went by without it: ask again after this */
+#define OG_HOLD_ASK_MAX 3
+
+/* called at every step while it waits */
+static void og_hold_stop_request(void)
+{
+    if (lv_stop_pending() || og_hold_asks > OG_HOLD_ASK_MAX) return;
+    if (og_hold_asked && get_ms_clock() - og_hold_asked < OG_HOLD_ASK_MS) return;
+    if (++og_hold_asks > OG_HOLD_ASK_MAX || !lv_stop_request("open gate setting", og_hold_done, 4000))
+    {
+        og_hold_asks = OG_HOLD_ASK_MAX + 1;
+        NotifyBox(6000, "Open gate: open the menu once\nto use the new recording setting.");
+        return;
+    }
+    og_hold_asked = get_ms_clock() | 1;
 }
 
 /* for other modules (gyrolog): the recorded frame size while the open gate is live, else 0 */
@@ -2635,10 +2716,11 @@ static void og_step(void)
     og_recall_setting();
     if (og_removed_notice)
     {
+        int quiet = og_removed_notice == 2;
         og_removed_notice = 0;
         og_log("removed by a setting change: %s (%s, %d ms after the change, %d words left)",
                og_reason, og_removed_how, og_removed_after, og_last_left);
-        NotifyBox(4000, "Open gate turned off:\n%s", og_reason);
+        if (!quiet) NotifyBox(4000, "Open gate turned off:\n%s", og_reason);
     }
     og_observe_setting();
     og_finish_deferred();

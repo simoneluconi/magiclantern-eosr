@@ -9,8 +9,7 @@ for anamorphic lenses), at 25p, 29.97p, 23.98p or 24.00p. HEVC 4:2:2
 - 24.00p: turn on the 24.00p entry too (module fps24).
 - Choose 3:2 or 4:3: on when the menu closes, and remembered.
 - FHD, 50p or more, crop or photo mode: it waits.
-- Change size or frame rate in Canon's MENU. Turn it OFF before using
-  the Q menu for them.
+- Size, frame rate and quality can be changed in Canon's MENU or Q menu.
 - HDMI (submenu): whole frame, or 16:9 on the full screen.
 - Playback (submenu, ON): plays the clips on the camera, with the
   whole picture, also with the open gate OFF. Change it outside playback.

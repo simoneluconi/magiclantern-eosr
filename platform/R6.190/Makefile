@@ -21,6 +21,7 @@ ML_BOOT_OBJ = boot-d678.o
 START_CANON_ON_OTHER_FIRMWARE = y
 ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/function_overrides.o
 ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/faceyuv.o
+ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/af_frames.o
 ML_SRC_EXTRA_OBJS += $(BUILD_DIR)/compositor-r6.o
 
 # short in-camera help for this camera, made from doc/r6cam

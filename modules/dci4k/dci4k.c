@@ -32,6 +32,9 @@ extern void lv_stop_mode_changed(void); /* wait again until the LiveView is sett
 extern int rec_busy(void);             /* a recording, its start and its file close too */
 /* platform: how much of the shown width ML's LV image (Canon's FaceYuv) holds */
 extern void lv_faceyuv_width(int num, int den);
+/* platform: Canon's AF frames and touch on the whole sensor width (af_frames.c) */
+extern int lv_af_patches(struct patch * p);
+extern void lv_af_frames(int cols, int frame);
 /* src/debug.c: ML/LOGS/DEBUG.LOG (Debug > Debug logs) */
 extern WEAK_FUNC(ret_0) int debug_log_enabled(void);
 extern WEAK_FUNC(ret_0) int debug_log_line(const char * who, const char * text);
@@ -64,10 +67,10 @@ static const struct d4_word d4_words[] =
     { 0xE03B85B4, 0x2704D109, 0x2703D109, "4K DCI: size index 3" },
     { 0xE03BB4DC, 0x1A16130E, 0x1D16130E, "4K DCI: frame ring 4096x2160" },
 };
-/* Not corrected: Canon draws the AF frames where they are on the UHD picture, the centred 3840
- * of the 4096 columns, so up to 3% off at the sides (the AF itself is right). Another canvas
- * size in E05D8F32, as open gate has, does not move them (measured, 2027-01-01) */
 #define D4_N COUNT(d4_words)
+#define D4_AF 2                         /* lv_af_patches */
+#define D4_COLS 5472                    /* sensor columns the 4096 show */
+static int d4_af_in;                    /* the AF frame patches are in */
 
 static volatile int d4_in;              /* the words are in */
 static volatile int d4_reload;          /* the LiveView that runs may have started without them */
@@ -188,7 +191,7 @@ static int d4_want(void)
  * refused, with d4_ui off */
 static int d4_apply(void)
 {
-    struct patch p[D4_N];
+    struct patch p[D4_N + D4_AF];
     for (int i = 0; i < D4_N; i++)
     {
         const struct d4_word * w = &d4_words[i];
@@ -202,9 +205,10 @@ static int d4_apply(void)
         p[i] = (struct patch) { .addr = (uint8_t *) w->addr, .old_value = w->stock, .new_value = w->val,
                                 .size = 4, .is_instruction = 1, .description = w->what };
     }
-    int r = mmu_reserve_pages_for_patches(p, D4_N);
+    int n = D4_N + lv_af_patches(&p[D4_N]);
+    int r = mmu_reserve_pages_for_patches(p, n);
     if (!r && !d4_menu_stop()) return 0;        /* the menu closed meanwhile: next time */
-    int e = r ? 0 : apply_patches(p, D4_N);     /* all or nothing */
+    int e = r ? 0 : apply_patches(p, n);        /* all or nothing */
     d4_log("in: reserve %d, apply %x, fps %d", r, e, video_mode_fps_x100);
     if (r || e)
     {
@@ -217,6 +221,8 @@ static int d4_apply(void)
     d4_why = "";
     d4_window(1);
     lv_faceyuv_width(3840, 4096);               /* ML's LV image is Canon's UHD part */
+    d4_af_in = 1;
+    lv_af_frames(D4_COLS, 0);
     d4_reload = !d4_menu_stop();                /* the menu closed meanwhile: one more stop */
     if (d4_reload) d4_log("the LV started meanwhile");
     d4_in = 1;                                  /* last: the core's stop ends with it */
@@ -240,6 +246,15 @@ static void d4_remove(const char * when)
         int e = unpatch_memory(w->addr);
         if (e) d4_log("out %08x: %x", w->addr, e);
         if (RD32(w->addr) != w->stock) left++;
+    }
+    lv_af_frames(0, 0);
+    if (d4_af_in)
+    {
+        struct patch p[D4_AF];
+        int n = lv_af_patches(p), e = 0;
+        for (int i = 0; i < n; i++) e |= unpatch_memory((uint32_t) p[i].addr);
+        if (e) d4_log("out, AF frames: %x", e); /* harmless alone: they do what Canon's code did */
+        d4_af_in = 0;
     }
     if (left) return;                           /* again at the next step */
     d4_window(0);

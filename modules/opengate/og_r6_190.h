@@ -157,14 +157,16 @@ static const struct og_edit og_rec_edits[] =
     { OG_REC0 + 0x74, 2904, 3660 }, { OG_REC0 + 0x94, 2903, 3659 }, { OG_REC0 + 0xA4, 2904, 3660 },
     { OG_REC0 + 0xB4, 2904, 3660 }, { OG_REC0 + 0xDC, 2904, 3660 }, { OG_REC0 + 0xEC, 2904, 3660 },
     { OG_REC0 + 0x3C, 1548, 1932 }, { OG_REC0 + 0x7C, 1452, 1830 },
-    /* the shrink to the LV / AF / face image (Viton, FaceYuv): Canon's 2886 rows and 1368x720
-     * output, from the stock sensor rows (top offset (3660 - 2886) / 2 = 387, as Canon's FHD,
-     * HFR and 4K crop records centre theirs), so faces lie in the AF area and are focused on
-     * where they are. The whole 3654 rows into 912 fed Viton, which took
-     * the top 721: faces were found in the top 79 % only and focused 10 % below */
+    /* the shrink to Viton (motion vectors): Canon's 2886 rows and 1368x720 output, from the
+     * stock sensor rows (top offset (3660 - 2886) / 2 = 387, as Canon's FHD, HFR and 4K crop
+     * records centre theirs) */
     { 0xE1F663B8 + 0x10, 9, 387 },
+    /* the 1/6 raw image (output C, 912x483) that becomes the FaceYuv: face detection and ML's
+     * overlays. Canon's 966 lines of 3 rows, from the stock sensor rows too: first line 1 + 126
+     * (378 rows, what the readout starts higher; odd for the Bayer order). From line 1 it held
+     * the top 2886 rows: faces were focused on 378 rows below where they are (until v0.6.0) */
     { 0xE1F66698 + 0x20, 2903, 3659 }, { 0xE1F66698 + 0x30, 2904, 3660 },
-    { 0xE1F66698 + 0x48, 967, 1219 }, { 0xE1F66698 + 0x58, 966, 1218 },
+    { 0xE1F66698 + 0x48, 967, 1219 }, { 0xE1F66698 + 0x50, 1, 127 },
 };
 
 /* ---- OB integration sizes, 4K FIT entry 5496x2904 -> 5496x3660 ---- */
@@ -276,23 +278,6 @@ static const struct og_word og_ae_words[] =
     { 0xE104B47C, 0xB4, 0xE4, 0, "OG AE block H first" },
     { 0xE104B480, 0xB4, 0xE4, 0, "OG AE block H middle" },
     { 0xE104B484, 0xB4, 0xE4, 0, "OG AE block H last" },
-};
-
-/* Canon's AF area / AF frame / face and eye frames come in FaceYuv coordinates and are put
- * in a canvas (E05D8F32) that is mapped onto the 3:2 display: (3H/2, H) when 3H > 2W, else a
- * hard-coded 640x426, so a 640x360 movie FaceYuv is taken for the middle 360 of 426 (LCD
- * 506 px @ 47). The open gate FaceYuv holds the centred 2886 of the 3648 rows shown (LCD
- * ~475 px @ 63): frames were drawn up to 15 px low at the bottom. The else branch now
- * makes the canvas (W, W - H/2 - 1): 640x360 -> 640x459 (frames within 3.5 px), 640x426
- * -> 640x426 as stock; EVF and touch AF use the same canvas. Page 0xE05D0000.
- * Photo LV keeps the stock canvas with every stills aspect: the only writer of the FaceYuv
- * size (E05D5854, via E0809510) takes it from E08094C0, which gives 640x426 for all photo
- * LV aspect modes 0..11 (1:1, 4:3 and 16:9 are Canon's black belts over a 3:2 FaceYuv) */
-static const struct og_word og_canvas_words[] =
-{
-    { 0xE05D8F4C, 0xF44FE004, 0x8002E004, 1, "OG AF/face canvas: strh r2,[r0]" },
-    { 0xE05D8F50, 0x80017120, 0x0151EBA2, 1, "OG AF/face canvas: sub.w r1,r2,r1,lsr #1" },
-    { 0xE05D8F54, 0x71D5F44F, 0xBF003901, 1, "OG AF/face canvas: subs r1,#1; nop" },
 };
 
 /* Canon's local tone unit (a pyramid filter) stays off. Clarity other than 0 and an active Auto

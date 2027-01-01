@@ -3860,7 +3860,8 @@ static void lv_stop_step(void)
         lv_stop_same_since = get_ms_clock();
     }
 
-    if (!lv_stop_n) return;
+    static int cuts;                            /* stops cut short in a row */
+    if (!lv_stop_n) { cuts = 0; return; }
     if (lv_stop_not_needed()) { lv_stop_n = 0; return; }
     if (!lv) return;
     if (get_ms_clock() - lv_stop_same_since < LV_STOP_SETTLE_MS) return;
@@ -3874,14 +3875,31 @@ static void lv_stop_step(void)
     SetGUIRequestMode(GUIMODE_MENU);
     int t0 = get_ms_clock();
     while (lv && get_ms_clock() - t0 < 2000) msleep(25);
+    int cut = lv;                               /* a key was faster than the stop */
     if (!lv)
     {
         int since = get_ms_clock();
         lv_win_step();                          /* the core's own work: the window records */
-        while (!lv_stop_all_done(since) && !rec_busy()) msleep(50);
+        while (!lv_stop_all_done(since))
+        {
+            /* a key (REC, half shutter) has ended Canon's MENU mode, and the stop with it */
+            if (lv || rec_busy()) { cut = 1; break; }
+            msleep(50);
+        }
     }
-    lv_stop_n = 0;
-    SetGUIRequestMode(0);
+    /* what a stop cut short has not finished is asked again, with the next ones */
+    uint32_t old = cli();
+    int n = 0;
+    if (cut && ++cuts <= 3)
+    {
+        for (int i = 0; i < lv_stop_n; i++)
+            if (lv_stop_reqs[i].done && !lv_stop_reqs[i].done()) lv_stop_reqs[n++] = lv_stop_reqs[i];
+        lv_stop_first = get_ms_clock();
+    }
+    else cuts = 0;
+    lv_stop_n = n;
+    sei(old);
+    if (!cut || CURRENT_GUI_MODE == GUIMODE_MENU) SetGUIRequestMode(0);
     t0 = get_ms_clock();
     while (!lv && get_ms_clock() - t0 < 3000) msleep(25);
     redraw();
