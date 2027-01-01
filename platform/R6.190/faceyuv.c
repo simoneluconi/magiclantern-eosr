@@ -105,6 +105,7 @@ struct fy_layout
     uint16_t img_w, img_h, img_y;   /* Canon's image on the panel, at x = 0 */
     int16_t  y0;                    /* ML row of the 3:2 area's top */
     int16_t  off_169;               /* bands above / below the image, ML rows each */
+    int16_t  sides16;               /* image left and right of the FaceYuv, 1/16 ML columns each */
 };
 
 /* ML's 3:2 area on each output: panel width and height, ML row of its top */
@@ -120,7 +121,7 @@ static const uint32_t fy_sizes[] = { (426 << 16) | 640, (360 << 16) | 640 };
 /* the layout vram.c is set up for (faceyuv_lv_geometry): one of two slots,
  * switched as a whole, so a reader never sees half of a change */
 static struct fy_layout fy_slots[2] = {
-    { 640, 426, DISP_LCD, 900, 600, 0, 0, 0 },
+    { 640, 426, DISP_LCD, 900, 600, 0, 0, 0, 0 },
 };
 static const struct fy_layout * volatile fy_layout = &fy_slots[0];
 
@@ -263,6 +264,16 @@ void lv_faceyuv_band(int num, int den)
     fy_band_num = num;
 }
 
+/* the same for the width (4K DCI: the FaceYuv holds the centred 3840 of the 4096 columns) */
+static volatile int fy_wide_num, fy_wide_den;
+
+void lv_faceyuv_width(int num, int den)
+{
+    if (num <= 0 || den <= 0 || num > den) num = den = 0;
+    fy_wide_den = den;
+    fy_wide_num = num;
+}
+
 /* the layout for this output and FaceYuv size into *l: 1, or 0 (HDMI, a
  * FaceYuv size we don't read, an image not full width or not centred, no
  * live slot) */
@@ -295,6 +306,9 @@ static int fy_find_layout(uint32_t out, uint32_t size, struct fy_layout * l)
             y += (h - h * num / den) / 2;
         /* the band in ML rows, rounded up: no overlay row outside the image */
         l->off_169 = (y * 480 + a->h - 1) / a->h;
+        num = fy_wide_num;
+        den = fy_wide_den;
+        l->sides16 = num && den && l->fy_h == 360 ? 720 * 8 * (den - num) / den : 0;
         return 1;
     }
     return 0;
@@ -304,7 +318,7 @@ static int fy_layout_same(const struct fy_layout * a, const struct fy_layout * b
 {
     return a->fy_w == b->fy_w && a->fy_h == b->fy_h && a->out == b->out
         && a->img_w == b->img_w && a->img_h == b->img_h && a->img_y == b->img_y
-        && a->y0 == b->y0 && a->off_169 == b->off_169;
+        && a->y0 == b->y0 && a->off_169 == b->off_169 && a->sides16 == b->sides16;
 }
 
 /* An image we don't map (VF display format = Display 2: a smaller image
@@ -377,13 +391,14 @@ int lv_display_is_evf(void)
     return disp_outputs() == DISP_EVF;
 }
 
-void faceyuv_lv_geometry(int * width, int * height, int * y0, int * off_169)
+void faceyuv_lv_geometry(int * width, int * height, int * y0, int * off_169, int * sides16)
 {
     const struct fy_layout * l = fy_layout;
     *width = l->fy_w;
     *height = l->fy_h;
     *y0 = l->y0;
     *off_169 = l->off_169;
+    *sides16 = l->sides16;
 }
 
 void * faceyuv_lv_buffer(void)

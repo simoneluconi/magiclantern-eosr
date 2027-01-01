@@ -3581,12 +3581,14 @@ struct lv_disp_win
 
 static const uint8_t lv_win_ids[] = LV_DISP_WIN_RECORDS;
 static const uint8_t lv_win_frame_ids[] = LV_DISP_WIN_FRAME_RECORDS;
-#define LV_WIN_MAX (COUNT(lv_win_ids) + COUNT(lv_win_frame_ids))
+static const uint8_t lv_win_movie_ids[] = LV_DISP_WIN_MOVIE_RECORDS;
+#define LV_WIN_MAX (COUNT(lv_win_ids) + COUNT(lv_win_frame_ids) + COUNT(lv_win_movie_ids))
 
-/* every record once (a record can be in both lists: the frame wins, squeezed when the
- * anamorphic preview is on), built at the first check */
+/* every record once (a record can be in several lists: a module's frame wins, squeezed when
+ * the anamorphic preview is on), built at the first check */
 #define LV_WIN_ANAM  1
 #define LV_WIN_FRAME 2
+#define LV_WIN_MOVIE 4
 static struct { uint8_t id, use; } lv_win_all[LV_WIN_MAX];
 static int lv_win_n;
 
@@ -3595,6 +3597,8 @@ static int lv_win_state;            /* 0 not checked, 1 stock checked, -1 unknow
 static int lv_win_applied = -1;     /* anamorphic_preview written, -1 nothing yet */
 static int lv_win_frame_num, lv_win_frame_den;      /* module frame (0 = none) */
 static int lv_win_frame_applied;    /* frame aspect written (num << 16 | den) */
+static int lv_win_movie_num, lv_win_movie_den;      /* the same for Canon's movie windows */
+static int lv_win_movie_applied;
 
 static void lv_win_add(int id, int use)
 {
@@ -3689,6 +3693,7 @@ static int lv_win_check(void)
     if (lv_win_state) return lv_win_state > 0;
     for (int i = 0; i < COUNT(lv_win_ids); i++) lv_win_add(lv_win_ids[i], LV_WIN_ANAM);
     for (int i = 0; i < COUNT(lv_win_frame_ids); i++) lv_win_add(lv_win_frame_ids[i], LV_WIN_FRAME);
+    for (int i = 0; i < COUNT(lv_win_movie_ids); i++) lv_win_add(lv_win_movie_ids[i], LV_WIN_MOVIE);
     for (int i = 0; i < lv_win_n; i++)
     {
         if (!lv_win_equal(lv_win_ram(i), lv_win_rom(i)))
@@ -3714,12 +3719,15 @@ static void lv_win_update(void)
      * in the records (a few hundred cycles, no call that can block) */
     uint32_t old = cli();
     int fn = lv_win_frame_num, fd = lv_win_frame_den;
+    int mn = lv_win_movie_num, md = lv_win_movie_den;
     struct lv_disp_win v;
     for (int i = 0; i < lv_win_n; i++)
     {
         int use = lv_win_all[i].use;
         if ((use & LV_WIN_FRAME) && fn)                 /* the module's frame, squeezed if on */
             lv_win_layout(lv_win_rom(i), fn, fd, rn, rd, &v);
+        else if ((use & LV_WIN_MOVIE) && mn)
+            lv_win_layout(lv_win_rom(i), mn, md, rn, rd, &v);
         else if ((use & LV_WIN_ANAM) && want)           /* the stock image, squeezed */
             lv_win_layout(lv_win_rom(i), 0, 0, rn, rd, &v);
         else
@@ -3728,6 +3736,7 @@ static void lv_win_update(void)
     }
     lv_win_applied = want;
     lv_win_frame_applied = (fn << 16) | fd;
+    lv_win_movie_applied = (mn << 16) | md;
     sei(old);
 }
 
@@ -3775,6 +3784,16 @@ int lv_stop_request(const char * what, int (*done)(void), int max_ms)
     }
     sei(old);
     return ok;
+}
+
+/* Canon is recording, starting to or closing the file, or a RAW take runs. RECORDING alone is
+ * 0 in the first second and while the file is closed (R6) */
+int rec_busy(void)
+{
+    #ifdef MVR_REC_STATE
+    if (MVR_REC_STATE) return 1;
+    #endif
+    return RECORDING || raw_take_running();
 }
 
 /* a stop is asked for or running */
@@ -3828,7 +3847,7 @@ static void lv_stop_step(void)
     if (!lv) return;
     if (get_ms_clock() - lv_stop_same_since < LV_STOP_SETTLE_MS) return;
     if (get_ms_clock() - lv_stop_first < 300) return;   /* requests close together: one stop */
-    if (RECORDING || sensor_cleaning || CURRENT_GUI_MODE || gui_state != GUISTATE_IDLE
+    if (rec_busy() || sensor_cleaning || CURRENT_GUI_MODE || gui_state != GUISTATE_IDLE
         || !DISPLAY_IS_ON || gui_menu_shown())
         return;
 
@@ -3841,7 +3860,7 @@ static void lv_stop_step(void)
     {
         int since = get_ms_clock();
         lv_win_step();                          /* the core's own work: the window records */
-        while (!lv_stop_all_done(since) && !RECORDING) msleep(50);
+        while (!lv_stop_all_done(since) && !rec_busy()) msleep(50);
     }
     lv_stop_n = 0;
     SetGUIRequestMode(0);
@@ -3853,7 +3872,8 @@ static void lv_stop_step(void)
 static int lv_win_due(void)
 {
     return anamorphic_preview != lv_win_applied
-        || ((lv_win_frame_num << 16) | lv_win_frame_den) != lv_win_frame_applied;
+        || ((lv_win_frame_num << 16) | lv_win_frame_den) != lv_win_frame_applied
+        || ((lv_win_movie_num << 16) | lv_win_movie_den) != lv_win_movie_applied;
 }
 
 static int lv_win_done(void)
@@ -3887,6 +3907,17 @@ int lv_display_window_set_frame(int num, int den)
 {
     lv_win_frame_num = num;
     lv_win_frame_den = num ? den : 0;
+    if (RECORDING) return 0;
+    lv_win_update();
+    return lv_win_state > 0;
+}
+
+/* the same for a movie frame that is not 16:9 and is shown through Canon's own movie windows
+ * (LV_DISP_WIN_MOVIE_RECORDS, HDMI too; dci4k: 256:135) */
+int lv_display_window_set_movie_frame(int num, int den)
+{
+    lv_win_movie_num = num;
+    lv_win_movie_den = num ? den : 0;
     if (RECORDING) return 0;
     lv_win_update();
     return lv_win_state > 0;
@@ -4679,6 +4710,12 @@ static void hdmi_info_draw(int full)
         /* a frame declared by a module: open gate's 3:2 or 4:3 (lv_display_window_set_frame) */
         snprintf(s, sizeof(s), "%d:%d%s%s", lv_win_frame_num, lv_win_frame_den, sq[0] ? " " : "", sq);
         mode_label = "OPEN GATE";
+    }
+    else if (lv_win_movie_num)
+    {
+        /* dci4k: 4096x2160 */
+        snprintf(s, sizeof(s), "ON%s%s", sq[0] ? " " : "", sq);
+        mode_label = "4K DCI";
     }
     else
     #endif

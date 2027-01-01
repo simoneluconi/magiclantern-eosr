@@ -16,8 +16,10 @@
 /* platform code: ML's LV image is Canon's FaceYuv buffer */
 extern void * faceyuv_lv_buffer(void);  /* CPU address of the current frame, NULL if no live image */
 /* its size, the top of the 3:2 LV area in ML rows, and the 16:9 bars in
- * that area which the image leaves (the image is between them) */
-extern void faceyuv_lv_geometry(int * width, int * height, int * y0, int * off_169);
+ * that area which the image leaves (the image is between them); sides16: at the left and at
+ * the right of the shown image, what the LV image does not hold (1/16 ML columns, each) */
+extern void faceyuv_lv_geometry(int * width, int * height, int * y0, int * off_169, int * sides16);
+static int faceyuv_sides16;
 #endif
 
 //~ #define CONFIG_DEBUGMSG 1
@@ -85,6 +87,14 @@ static void vram_update_luts()
         bm2lv_x_cache[x - BMP_W_MINUS] = BM2LV_Xu(x);
         //~ bm2n_x_cache[x - BMP_W_MINUS] = BM2N_Xu(x);
     }
+
+    #ifdef CONFIG_FACEYUV_LV
+    /* a shown image wider than the LV image (R6: 4K DCI): its sides get the LV image's first
+     * and last columns, so no overlay reads outside a row */
+    if (faceyuv_sides16)
+        for (int x = os.x0; x < os.x_max; x++)
+            bm2lv_x_cache[x - BMP_W_MINUS] = COERCE(BM2LV_Xu(x), 0, vram_lv.width - 2);
+    #endif
 
     for (int y = BMP_H_MINUS; y < BMP_H_PLUS; y++) 
     {
@@ -365,7 +375,7 @@ void _update_vram_params()
     // when they change. HDMI is not handled (no image).
     {
         int prev_y0 = os.y0, prev_off_169 = os.off_169;
-        faceyuv_lv_geometry(&vram_lv.width, &vram_lv.height, &os.y0, &os.off_169);
+        faceyuv_lv_geometry(&vram_lv.width, &vram_lv.height, &os.y0, &os.off_169, &faceyuv_sides16);
         // The new geometry comes with Canon's next image, after the
         // PROP_LV_OUTPUT_TYPE redraw of an LCD <-> EVF switch: overlays
         // drawn in between used the old one, and would stay in ML's buffer
@@ -482,9 +492,9 @@ void _update_vram_params()
     // -30..449 map to LV rows 0..425. Movie mode on the LCD: sy = 912,
     // ty = -33, so ML rows 38..441 map to LV rows 0..359. The overlays skip
     // the bars (get_y_skip_offset_for_overlays, zebra.c).
-    bm2lv.sx = 1024 * vram_lv.width / os.x_ex;
+    bm2lv.sx = 1024 * 16 * vram_lv.width / (16 * os.x_ex - 2 * faceyuv_sides16);
     bm2lv.sy = 1024 * vram_lv.height / (os.y_ex - 2 * os.off_169);
-    bm2lv.tx = -((os.x0 * bm2lv.sx) >> 10);
+    bm2lv.tx = -(((16 * os.x0 + faceyuv_sides16) * bm2lv.sx) >> 14);
     bm2lv.ty = -(((os.y0 + os.off_169) * bm2lv.sy) >> 10);
 #else
     // bmp to lv transformation

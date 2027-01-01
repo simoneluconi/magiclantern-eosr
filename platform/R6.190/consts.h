@@ -291,11 +291,13 @@ extern int lv_display_is_evf(void);     /* faceyuv.c: the EVF alone is on */
  * Open gate shows its frame through the 3:2 records (display aspect 0, which
  * every output has; the stills 4:3 view, aspect 2, has no 2160p HDMI record:
  * the lookup then read the words after the table, seen on camera as a small
- * image in a corner of the HDMI picture). */
+ * image in a corner of the HDMI picture).
+ * 4K DCI (17:9) keeps Canon's movie windows: 0x4, 0xE, 0x36 / 0x3D HDMI 1080p / 2160p movie. */
 #define LV_DISP_WIN_TABLE         0x245C8
 #define LV_DISP_WIN_ROM           0xE1FDEE78
 #define LV_DISP_WIN_RECORDS       { 0x0, 0x4, 0xA, 0xE }
 #define LV_DISP_WIN_FRAME_RECORDS { 0x0, 0xA, 0x32, 0x3C }
+#define LV_DISP_WIN_MOVIE_RECORDS { 0x4, 0xE, 0x36, 0x3D }
 
 /* FEATURE_ANAMORPHIC_PLAYBACK: the display aspect of Canon's playback
  * image box. Graphics.c (photos, movies, review) gets the box of a layout

@@ -164,7 +164,7 @@ extern int bm2lv_x_cache[];
 #define HD2BM_Y(y) LV2BM_Y(HD2LV_Y(y))
 
 // scaling a distance between image buffers
-#define BM2LV_DX(x) (BM2LV_X(x) - BM2LV_X(0))
+#define BM2LV_DX(x) (BM2LV_Xu(x) - BM2LV_Xu(0))     /* not the cache: it can be clamped to the image */
 #define BM2LV_DY(y) (BM2LV_Y(y) - BM2LV_Y(0))
 
 #define LV2BM_DX(x) (LV2BM_X(x) - LV2BM_X(0))

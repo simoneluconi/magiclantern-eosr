@@ -666,5 +666,7 @@ extern int anamorphic_squeeze_bmp_y(int y);
  * frame (e.g. opengate 4:3) gives its aspect for the display window,
  * (0, 0) when it is removed; 1 = written */
 extern int lv_display_window_set_frame(int num, int den);
+/* the same for a movie frame shown through Canon's 16:9 movie windows (dci4k: 256:135) */
+extern int lv_display_window_set_movie_frame(int num, int den);
 
 #endif //#ifndef _bmp_h_
