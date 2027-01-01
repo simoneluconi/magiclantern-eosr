@@ -61,6 +61,7 @@ ML_MODULES = \
     dci4k \
     crmraw \
     gyrolog \
+    pixshift \
     bleusb
 
 .PHONY: clean $(BUILD_DIR)
