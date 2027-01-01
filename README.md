@@ -12,7 +12,7 @@ fork brings it to the R6, with extra video features.
 > was extended with Claude), and every such commit says so. It has been tested on one camera, comes
 > with no warranty (GPL, see [`COPYING`](COPYING)), and is not for work that matters yet.
 
-<p align="center"><img src="docs/r6/img/cover.png" alt="Magic Lantern on the EOS R6: 5.5K RAW, open gate 4K, clips up to 1:59:59, 24.00p, gyro data, anamorphic desqueeze, next to the camera's recording screen" width="100%"></p>
+<p align="center"><img src="docs/r6/img/cover.png" alt="Magic Lantern on the EOS R6: 5.5K RAW, open gate 4K, 4K DCI at 50p and 60p, clips up to 1:59:59, 24.00p, gyro data, anamorphic desqueeze, next to the camera's recording screen" width="100%"></p>
 
 <p align="center"><img src="docs/r6/img/screens.png" alt="Four screens of the R6 with Magic Lantern: temperature, focal length and battery % on Canon's recording screen with the red frame; ML's bars while recording; the Movie menu; the info page used with an HDMI monitor" width="100%"></p>
 
