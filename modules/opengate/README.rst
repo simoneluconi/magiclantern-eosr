@@ -7,13 +7,11 @@ for anamorphic lenses), at 25p, 29.97p, 23.98p or 24.00p. HEVC 4:2:2
 
 - Set 4K 25p, 29.97p or 23.98p, crop off, Movie digital IS off.
 - 24.00p: turn on the 24.00p entry too (module fps24).
-- Choose 3:2 or 4:3: it is on when the menu closes.
-- It is remembered: at power-on it turns on by itself (Canon's menu
-  shows for a moment).
-- FHD, 50p or more, crop or photo mode pause it. Back in 4K 25p, 29.97p
-  or 23.98p movie mode it turns on again by itself.
+- Choose 3:2 or 4:3: on when the menu closes, and remembered.
+- FHD, 50p or more, crop or photo mode: it waits.
 - Change size or frame rate in Canon's MENU. Turn it OFF before using
   the Q menu for them.
+- HDMI (submenu): whole frame, or 16:9 on the full screen.
 - Playback (submenu, ON): plays the clips on the camera, with the
   whole picture, also with the open gate OFF. Change it outside playback.
 

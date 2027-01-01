@@ -440,6 +440,26 @@ static const struct og_word og_enc43_words[] =
  * The core owns and checks them (lv_display_window_set_frame, CONFIG_LV_DISPLAY_WINDOW,
  * LV_DISP_WIN_FRAME_RECORDS): the 3:2 records of each output, sized to the 4:3 frame */
 
+/* HDMI: the 16:9 centre of the frame on the whole screen (menu). ORCA has an input rectangle
+ * {IW, IH, IRW, IRH} and a crop offset for each output, but Canon's LiveView code gives all of
+ * them the same. Two hooks give the HDMI resizer (Line1) its own, while the core has the 16:9
+ * window in the HDMI records (lv_win_hdmi_fill):
+ * - A, in SetParamAndFrame, for "add.w r2, sp, #0x618; strd r1, r0, [sp]": the rectangle;
+ * - B, in SetFrame, for "ldrd r0, r1, [r0, #0x1c0]; bl E082F77E": the offset, (IW - IRW) / 2
+ *   and (IH - IRH) / 2 from Line1's own parameters, Canon's formula.
+ * The size written is Canon's own 3840x2160 or 1920x1080, never more: the buffer holds no
+ * larger picture and nothing clips it. Page 0xE07F0000 (used already) */
+#define OG_HDMI_A           0xE07FFEFC
+#define OG_HDMI_A_0         0x62C3F50D
+#define OG_HDMI_A_1         0x1000E9CD
+#define OG_HDMI_A_BACK      0xE07FFF05
+#define OG_HDMI_B           0xE07FFD38
+#define OG_HDMI_B_0         0x0170E9D0
+#define OG_HDMI_B_1         0xFD1FF02F
+#define OG_HDMI_B_BACK      0xE07FFD41
+#define OG_HDMI_SET_OFFSET  0xE082F77F      /* Line1's offset pair, 0x1C9E8 */
+#define OG_VENEER           0xF000F8DF      /* ldr.w pc, [pc, #0]: jump to the next word */
+
 /* runtime MMU pages: E0130000 E0320000 E0360000 E0370000 E0380000 E0390000 E03B0000
  * E07F0000 E0C70000 E0FF0000 E1F10000 (11) in sections E01 E03 E07 E0C E0F E1F (6).
  * Reserved by mmu_reserve_pages_for_patches() (core) for the patch list itself; the core

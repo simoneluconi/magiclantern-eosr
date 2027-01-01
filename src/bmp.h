@@ -668,5 +668,9 @@ extern int anamorphic_squeeze_bmp_y(int y);
 extern int lv_display_window_set_frame(int num, int den);
 /* the same for a movie frame shown through Canon's 16:9 movie windows (dci4k: 256:135) */
 extern int lv_display_window_set_movie_frame(int num, int den);
+/* the first frame fills the HDMI screen (opengate: cropped to 16:9); lv_win_hdmi_fill: now so */
+extern void lv_display_window_set_hdmi_fill(int on);
+extern int lv_win_hdmi_fill;
+extern int lv_display_window_pending(void);     /* a change waits for an LV stop */
 
 #endif //#ifndef _bmp_h_

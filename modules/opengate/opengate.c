@@ -817,6 +817,87 @@ static int og_win_num, og_win_den;  /* the frame the prepared mode shows (core w
 extern void lv_faceyuv_band(int num, int den);
 static int og_band_num, og_band_den;
 
+/* ------------------------------------------------------------------------
+ * HDMI: the 16:9 centre of the frame on the whole screen (og_r6_190.h, OG_HDMI_A). The hooks
+ * are in with the open gate; with the option off, or for any picture they don't know, they do
+ * what Canon's instructions did. They run where Canon sets up the display resizers: no log,
+ * no wait
+ * ------------------------------------------------------------------------ */
+
+static CONFIG_INT("opengate.hdmi", og_hdmi_ui, 0);      /* menu, saved: 1 = 16:9 */
+
+/* in: {IW, IH, IRW, IRH}; win: HDMI's window for this set-up {VRAM w, w, h, ...}, or 0 when it
+ * has not changed. The rectangle for HDMI */
+__attribute__((used)) const uint32_t * og_hdmi_rect(const uint32_t * in, const uint32_t * win)
+{
+    static const uint32_t rect[][4] = {
+        { 4096, 2736, 4096, 2304 },             /* 3:2, scaled by 15/16 at 2160p */
+        { 4096, 2880, 3840, 2160 },             /* 4:3, 1:1 at 2160p */
+        { 1104, 736, 1104, 620 },               /* Canon's magnified view, 5x and 10x: also 3:2 */
+        { 552, 368, 552, 312 },
+    };
+    if (!lv_win_hdmi_fill || !win || !in) return in;
+    if (!(win[1] == 3840 && win[2] == 2160) && !(win[1] == 1920 && win[2] == 1080)) return in;
+    for (int i = 0; i < COUNT(rect); i++)
+        if (in[0] == rect[i][0] && in[1] == rect[i][1] && in[2] == rect[i][2] && in[3] == in[1])
+            return rect[i];
+    return in;
+}
+
+#define OG_STR2(x) #x
+#define OG_STR(x) OG_STR2(x)
+
+extern void og_hdmi_A(void), og_hdmi_B(void);
+
+asm(
+    ".text\n"
+    ".syntax unified\n"
+    ".cpu cortex-a9\n"
+    ".thumb\n"
+    ".align 2\n"
+
+    /* A: r2 = the rectangle, [r4, #8] = HDMI's window; r0, r1, r3 are Canon's arguments */
+    ".global og_hdmi_A\n"
+    ".type og_hdmi_A, %function\n"
+    ".thumb_func\n"
+    "og_hdmi_A:\n"
+    "    add.w   r2, sp, #0x618\n"
+    "    strd    r1, r0, [sp]\n"
+    "    push    {r0, r1, r3, lr}\n"
+    "    mov     r0, r2\n"
+    "    ldr     r1, [r4, #8]\n"
+    "    ldr.w   ip, =og_hdmi_rect\n"
+    "    blx     ip\n"
+    "    mov     r2, r0\n"
+    "    pop     {r0, r1, r3, lr}\n"
+    "    ldr.w   pc, =" OG_STR(OG_HDMI_A_BACK) "\n"
+
+    /* B: r0 = ORCA's object (the shared offset at +0x1C0), r9 = Line1's parameters
+     * {IW, IH, IRW, IRH, ...}. r0-r3, ip and lr are free (a call follows) */
+    ".global og_hdmi_B\n"
+    ".type og_hdmi_B, %function\n"
+    ".thumb_func\n"
+    "og_hdmi_B:\n"
+    "    ldr.w   r1, =lv_win_hdmi_fill\n"
+    "    ldr     r1, [r1]\n"
+    "    cbz     r1, 1f\n"
+    "    ldr.w   r0, [r9]\n"
+    "    ldr.w   r1, [r9, #8]\n"
+    "    subs    r0, r0, r1\n"
+    "    lsrs    r0, r0, #1\n"
+    "    ldr.w   r1, [r9, #4]\n"
+    "    ldr.w   r2, [r9, #12]\n"
+    "    subs    r1, r1, r2\n"
+    "    lsrs    r1, r1, #1\n"
+    "    b       2f\n"
+    "1:  ldrd    r0, r1, [r0, #0x1c0]\n"
+    "2:  ldr.w   ip, =" OG_STR(OG_HDMI_SET_OFFSET) "\n"
+    "    blx     ip\n"
+    "    ldr.w   pc, =" OG_STR(OG_HDMI_B_BACK) "\n"
+    ".ltorg\n"
+    ".arm\n"                                    /* as at the playback hooks below */
+);
+
 /* timing column all 0 (column 9 in Canon's stock table) */
 static int og_tcol_empty(int col)
 {
@@ -1113,6 +1194,12 @@ static int og_prepare(const struct og_rate * r, int mode)
     og_win_num = m43 ? 4 : 3;
     og_win_den = m43 ? 3 : 2;
 
+    /* the HDMI resizer's own rectangle: Canon's values until the option is on */
+    og_add_rom(OG_HDMI_A,     OG_HDMI_A_0, OG_VENEER, 1, "OG HDMI 16:9: input (jump)");
+    og_add_rom(OG_HDMI_A + 4, OG_HDMI_A_1, (uint32_t) og_hdmi_A, 1, "OG HDMI 16:9: input");
+    og_add_rom(OG_HDMI_B,     OG_HDMI_B_0, OG_VENEER, 1, "OG HDMI 16:9: offset (jump)");
+    og_add_rom(OG_HDMI_B + 4, OG_HDMI_B_1, (uint32_t) og_hdmi_B, 1, "OG HDMI 16:9: offset");
+
     if (og_list_error) FAIL("internal: change list full");
     if (!og_check_ram()) FAIL("a Canon value is not stock");
     og_log("prepare %s %s: %d RAM words, %d ROM words", og_mode_size[mode], r->name, og_n_ram, og_n_rom);
@@ -1154,9 +1241,11 @@ static int og_commit(void)
     for (int i = 0; i < og_n_ram; i++) og_set(og_ram[i].addr, og_ram[i].size, og_ram[i].val);
     /* the frame for the LCD / EVF / HDMI window, before the movie LV setup that reads it
      * (also desqueezed when Display > Anamorphic is on) */
+    lv_display_window_set_hdmi_fill(og_hdmi_ui);
     if (og_win_num)
-        og_log("display window %d:%d: %s", og_win_num, og_win_den,
-               lv_display_window_set_frame(og_win_num, og_win_den) ? "set" : "refused by the core");
+        og_log("display window %d:%d: %s, HDMI %s", og_win_num, og_win_den,
+               lv_display_window_set_frame(og_win_num, og_win_den) ? "set" : "refused by the core",
+               lv_win_hdmi_fill ? "16:9" : "whole frame");
     lv_faceyuv_band(og_band_num, og_band_den);
     og_log("commit: done");
     return 1;
@@ -1225,9 +1314,6 @@ struct og_pb_diag
     uint32_t n_count, n_h;          /* +36 decoded-frame set-ups of a tall clip (4 frames), last h */
 };
 struct og_pb_diag og_pb_diag __attribute__((used));    /* written by the asm below */
-
-#define OG_STR2(x) #x
-#define OG_STR(x) OG_STR2(x)
 
 extern void og_pb_K(void), og_pb_N(void), og_pb_W(void), og_pb_R(void), og_pb_D(void), og_pb_T(void),
             og_pb_F(void);
@@ -2508,6 +2594,13 @@ static void og_menu_stop_log(void)
     shown = now;
 }
 
+static int og_hdmi_set = -1;            /* the option's value the core has */
+
+static int og_hdmi_done(void)
+{
+    return !lv_display_window_pending();
+}
+
 static void og_step(void)
 {
     og_menu_stop_sample();
@@ -2515,6 +2608,15 @@ static void og_step(void)
     og_menu_stop_log();
     og_rec_log();
     og_decide_posting();
+    /* the HDMI option: the core writes it with the LV stopped (this menu stops it) */
+    if (og_hdmi_set != og_hdmi_ui)
+    {
+        og_hdmi_set = og_hdmi_ui;
+        lv_display_window_set_hdmi_fill(og_hdmi_ui);
+        /* changed with the LiveView on (during a recording): a short stop, after it */
+        if (og_state == OG_ACTIVE && lv && lv_display_window_pending())
+            lv_stop_request("open gate HDMI", og_hdmi_done, 2000);
+    }
     if (og_ready_shown)
     {
         if (get_ms_clock() - og_ready_shown >= OG_READY_MS) og_ready_shown = 0;
@@ -2786,6 +2888,14 @@ static MENU_UPDATE_FUNC(og_pb_update)
         MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Turned off: %s", og_pb_why);
 }
 
+static MENU_UPDATE_FUNC(og_hdmi_update)
+{
+    /* the core shows a desqueezed frame whole (Display > Anamorphic) */
+    if (og_hdmi_ui && og_hdmi_set == og_hdmi_ui && og_state == OG_ACTIVE && !lv_win_hdmi_fill
+        && !lv_display_window_pending())
+        MENU_SET_WARNING(MENU_WARN_INFO, "Not with Display > Anamorphic: the whole frame then.");
+}
+
 static struct menu_entry og_menu[] =
 {
     {
@@ -2798,6 +2908,15 @@ static struct menu_entry og_menu[] =
         .help2   = "4K 25/29.97/23.98p, crop OFF. On when this menu closes.",
         .submenu_width = 650,
         .children = (struct menu_entry[]) {
+            {
+                .name   = "HDMI",
+                .priv   = &og_hdmi_ui,
+                .max    = 1,
+                .choices = CHOICES("Whole frame", "16:9, full screen"),
+                .update = og_hdmi_update,
+                .help   = "16:9: the centre of the frame fills the HDMI screen, in 4K too.",
+                .help2  = "The clip and the camera's screen keep the whole frame.",
+            },
             {
                 .name   = "Playback",
                 .priv   = &og_pb_ui,
@@ -2857,6 +2976,7 @@ MODULE_INFO_END()
 MODULE_CONFIGS_START()
     MODULE_CONFIG(og_ui)
     MODULE_CONFIG(og_pb_ui)
+    MODULE_CONFIG(og_hdmi_ui)
     MODULE_CONFIG(og_saved_col)
     MODULE_CONFIG(og_saved_vm0)
     MODULE_CONFIG(og_saved_vm1)

@@ -298,6 +298,8 @@ extern int lv_display_is_evf(void);     /* faceyuv.c: the EVF alone is on */
 #define LV_DISP_WIN_RECORDS       { 0x0, 0x4, 0xA, 0xE }
 #define LV_DISP_WIN_FRAME_RECORDS { 0x0, 0xA, 0x32, 0x3C }
 #define LV_DISP_WIN_MOVIE_RECORDS { 0x4, 0xE, 0x36, 0x3D }
+/* HDMI 3:2 record -> the 16:9 one of the same output */
+#define LV_DISP_WIN_FILL_RECORDS  { { 0x32, 0x36 }, { 0x3C, 0x3D } }
 
 /* FEATURE_ANAMORPHIC_PLAYBACK: the display aspect of Canon's playback
  * image box. Graphics.c (photos, movies, review) gets the box of a layout

@@ -3599,6 +3599,10 @@ static int lv_win_frame_num, lv_win_frame_den;      /* module frame (0 = none) *
 static int lv_win_frame_applied;    /* frame aspect written (num << 16 | den) */
 static int lv_win_movie_num, lv_win_movie_den;      /* the same for Canon's movie windows */
 static int lv_win_movie_applied;
+static const uint8_t lv_win_fill_ids[][2] = LV_DISP_WIN_FILL_RECORDS;
+static int lv_win_fill_want;        /* a module's frame fills the HDMI screen, asked for */
+static int lv_win_fill_asked;       /* the same, as of the last update */
+int lv_win_hdmi_fill;               /* the HDMI records do it now: read by the module's hooks */
 
 static void lv_win_add(int id, int use)
 {
@@ -3708,6 +3712,14 @@ static int lv_win_check(void)
     return 1;
 }
 
+/* the record whose stock contents fill the screen in place of this HDMI record, or -1 */
+static int lv_win_fill_id(int id)
+{
+    for (int i = 0; i < COUNT(lv_win_fill_ids); i++)
+        if (lv_win_fill_ids[i][0] == id) return lv_win_fill_ids[i][1];
+    return -1;
+}
+
 static void lv_win_update(void)
 {
     if (!lv_win_check()) return;
@@ -3720,11 +3732,15 @@ static void lv_win_update(void)
     uint32_t old = cli();
     int fn = lv_win_frame_num, fd = lv_win_frame_den;
     int mn = lv_win_movie_num, md = lv_win_movie_den;
+    int ask = lv_win_fill_want, fill = ask && fn && !want;  /* a desqueezed frame is shown whole */
     struct lv_disp_win v;
     for (int i = 0; i < lv_win_n; i++)
     {
         int use = lv_win_all[i].use;
-        if ((use & LV_WIN_FRAME) && fn)                 /* the module's frame, squeezed if on */
+        int full = (use & LV_WIN_FRAME) && fill ? lv_win_fill_id(lv_win_id(i)) : -1;
+        if (full >= 0)                                  /* HDMI: the module crops its frame to 16:9 */
+            v = ((const struct lv_disp_win *) LV_DISP_WIN_ROM)[full];
+        else if ((use & LV_WIN_FRAME) && fn)            /* the module's frame, squeezed if on */
             lv_win_layout(lv_win_rom(i), fn, fd, rn, rd, &v);
         else if ((use & LV_WIN_MOVIE) && mn)
             lv_win_layout(lv_win_rom(i), mn, md, rn, rd, &v);
@@ -3737,6 +3753,8 @@ static void lv_win_update(void)
     lv_win_applied = want;
     lv_win_frame_applied = (fn << 16) | fd;
     lv_win_movie_applied = (mn << 16) | md;
+    lv_win_fill_asked = ask;
+    lv_win_hdmi_fill = fill;
     sei(old);
 }
 
@@ -3873,7 +3891,8 @@ static int lv_win_due(void)
 {
     return anamorphic_preview != lv_win_applied
         || ((lv_win_frame_num << 16) | lv_win_frame_den) != lv_win_frame_applied
-        || ((lv_win_movie_num << 16) | lv_win_movie_den) != lv_win_movie_applied;
+        || ((lv_win_movie_num << 16) | lv_win_movie_den) != lv_win_movie_applied
+        || lv_win_fill_want != lv_win_fill_asked;
 }
 
 static int lv_win_done(void)
@@ -3921,6 +3940,21 @@ int lv_display_window_set_movie_frame(int num, int den)
     if (RECORDING) return 0;
     lv_win_update();
     return lv_win_state > 0;
+}
+
+/* the module's frame (lv_display_window_set_frame) fills the HDMI screen: Canon's 16:9 records,
+ * with the module giving the HDMI resizer only the 16:9 part of the frame while
+ * lv_win_hdmi_fill is 1. Kept until changed; written with the LV stopped, as the rest */
+void lv_display_window_set_hdmi_fill(int on)
+{
+    lv_win_fill_want = on != 0;
+    lv_win_step();
+}
+
+/* a change that waits for an LV stop (lv_stop_request) */
+int lv_display_window_pending(void)
+{
+    return lv_win_due();
 }
 
 static MENU_SELECT_FUNC(anamorphic_preview_toggle)
