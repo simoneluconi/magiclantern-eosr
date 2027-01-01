@@ -1893,7 +1893,20 @@ int _unpatch_memory(uint32_t _addr)
         goto end;
     }
 
+    // cpu1 stands still meanwhile, as in apply_patches(): it never runs a hook that is
+    // only half taken back. If it does not come in time, the bytes go back anyway, as
+    // most callers don't try again; the next patches of a batch then don't wait for it.
+    static int cpu1_late_ms;
+    int stopped = 0;
+    if (is_cpu1_ready && get_cpu_id() == 0
+        && !(cpu1_late_ms && get_ms_clock() - cpu1_late_ms < 1000))
+    {
+        stopped = cpu1_stop(CPU1_TIMEOUT_US, 0) == 0;
+        cpu1_late_ms = stopped ? 0 : get_ms_clock() | 1;
+    }
     err = restore_old_bytes(p);
+    if (stopped)
+        cpu1_go_on();
     if (err)
         goto end;
 
