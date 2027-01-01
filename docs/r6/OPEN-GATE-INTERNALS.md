@@ -188,6 +188,11 @@ and the SSG words from the timing cells, so the module never writes them. [code]
   window records (`lv_display_window_set_frame`, shared with Display > Anamorphic) pillarbox the image.
 - **HDMI 2160p:** the 3:2 window is 3264 wide, a multiple of 64. A width of 3240 left a green column (unwritten YUV),
   and 3232 gave noise. [cam] The 1080p output keeps a multiple of 32 (untested).
+- **HDMI, 16:9 full screen (option):** ORCA has an input rectangle and a crop offset for each output, but Canon's
+  LiveView code gives all of them the shared 4096x2736. Two hooks (E07FFEFC, E07FFD38) give the HDMI resizer, Line1,
+  4096x2304 from row 216 (4:3: 3840x2160 from 128, 360, at 1:1), and the core puts Canon's own 16:9 records into the
+  3:2 HDMI ones. Nothing clips a picture larger than the HDMI buffer, so the size written is always Canon's 3840x2160 or
+  1920x1080. LCD, EVF and encoder keep the whole frame. [code + cam]
 - **Face / AF.** The shrink that feeds Canon's LV/AF/face image keeps Canon's 2886 rows, centred on the stock sensor
   rows, so faces lie inside the AF area. The AF / face frame canvas (E05D8F32) is patched for the taller image. The
   AE window covers the whole frame (section 7).

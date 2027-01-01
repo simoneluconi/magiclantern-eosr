@@ -52,6 +52,9 @@ square and vertical. With an anamorphic lens, choose 4:3: 3840x2880 from the ful
 ready to desqueeze in post. **Display > Anamorphic** shows it desqueezed while you shoot, and
 the clips play back on the camera with the whole picture. At 25p, 29.97p, 23.98p and true 24.00p.
 
+With an external recorder, HDMI can show the whole frame or its 16:9 centre on the full 3840x2160:
+the full sensor width with about 40% less rolling shutter than Canon's 4K.
+
 ## Also included
 
 - **Spotmeter, false color, waveform and vectorscope**, in photo and movie mode, also while recording.

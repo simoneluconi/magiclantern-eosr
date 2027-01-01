@@ -149,8 +149,9 @@ UHD's own chain already develops and stores 4096x2160 (section 2), at 50/59.94p 
 - **Display:** Canon fills its 16:9 windows with the 17:9 picture, squeezed by 6%. The core resizes the movie window
   records of the LCD, the EVF and HDMI (1080p and 2160p; `src/tweaks.c`). [cam]
 - **AF frames and ML's overlays:** AF, face and touch coordinates and the FaceYuv image stay those of the UHD part, so
-  they would be up to 3% off at the sides. Canon's AF canvas (E05D8F32) goes from 640x426 to 683x455, and ML maps the
-  FaceYuv to the centred 15/16 of the width. [code + cam]
+  they would be up to 3% off at the sides. ML maps the FaceYuv to the centred 15/16 of the width. [cam] Canon's AF
+  frames are **not corrected**: another canvas size in E05D8F32 does not move them (read from the frame buffers and
+  compared with the centre of the 5x view). [cam]
 - Up to 29.97p open gate 3:2, cropped to 4096x2160, gives the same width with a faster readout.
 
 ## 4. Warning: a camera stuck in 4K DCI
