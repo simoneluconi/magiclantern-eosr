@@ -445,35 +445,48 @@ static void gl_set_rate(void)
     gl_per_rem = rem % gl_fps_num;
 }
 
+/* the sensor reads 4 rows per line time (27 MHz ticks): the time from the first row of the
+ * picture to the last one, which Gyroflow needs for the rolling shutter */
+#define GL_READOUT_US(rows, ticks) ((rows) / 4 * (ticks) / 27)
+#define GL_HD_4K30  1140                        /* 4K up to 30p: 30.4 ms */
+#define GL_HD_4K60  524                         /* 4K 50p / 59.94p: 15.6 ms */
+#define GL_HD_OG    576                         /* open gate: 21.2 ms */
+#define GL_AF_ROWS  (4 * 84)                    /* read among the picture's rows in the fast modes */
+#define GL_FHD_US   10900                       /* FHD up to 59.94p, from the measure below */
+/* checked on the camera with the bands of a 1000 Hz LED (4K 25p / 50p, open gate, FHD 25p /
+ * 50p): within 2.5% */
+
 /* header + frame 1: the recorded size and the sensor area it comes from (R6: 5472x3648,
- * 6.56 um pixels). 4K UHD and FHD use the full width; open gate the full height. */
+ * 6.56 um pixels; areas measured on the camera over HDMI). FHD uses the full width, 4K UHD
+ * the centre 5130x2886, open gate the full height. */
 static void gl_header(void)
 {
-    int w = 3840, h = 2160, cx = 0, cy = 285, cw = 5472, ch = 3078;
+    int w = 3840, h = 2160, cx = 171, cy = 381, cw = 5130, ch = 2886;
     int ow, oh;
-    gl_readout_us = 0;
+    int fast = video_mode_fps_x100 > 3000;
+    gl_readout_us = 0;                          /* not known: 1.6x crop, high frame rate */
     if (opengate_frame_size(&ow, &oh))
     {
         w = ow; h = oh; cy = 0; ch = 3648;
         cw = w * 3 == h * 4 ? 4864 : 5472;      /* 4:3 from the full height */
         cx = (5472 - cw) / 2;
-    }
-    else if (dci4k_active())
-    {
-        w = 4096; cy = 381; ch = 2886;          /* 17:9, full width */
-        gl_readout_us = 15000;                  /* as 4K UHD at 50p / 59.94p */
-    }
-    else if (video_mode_size_code == 0)
-    {
-        w = 1920; h = 1080;
-    }
-    else if (video_mode_crop || video_mode_movie_crop)
-    {
-        cw = 3420; ch = 1924; cx = (5472 - cw) / 2; cy = (3648 - ch) / 2;   /* 1.6x crop */
+        gl_readout_us = GL_READOUT_US(ch + GL_AF_ROWS, GL_HD_OG);
     }
     else
     {
-        gl_readout_us = 15000;                  /* 4K UHD, full width: about 15 ms */
+        int fhd = video_mode_size_code == 0;
+        if (fhd) { w = 1920; h = 1080; }
+        if (dci4k_active()) { w = 4096; cx = 0; cw = 5472; }    /* 17:9, full width */
+        if (video_mode_crop || video_mode_movie_crop)
+        {
+            cw = 3420; ch = 1924; cx = (5472 - cw) / 2; cy = (3648 - ch) / 2;   /* 1.6x crop */
+        }
+        else if (fhd)
+        {
+            cx = 0; cy = 285; cw = 5472; ch = 3078;
+            if (video_mode_fps_x100 < 6000) gl_readout_us = GL_FHD_US;
+        }
+        else gl_readout_us = fast ? GL_READOUT_US(ch + GL_AF_ROWS, GL_HD_4K60) : GL_READOUT_US(ch, GL_HD_4K30);
     }
     char fps[16];
     gl_milli(fps, gl_fps_num * 1000 / gl_fps_den);
