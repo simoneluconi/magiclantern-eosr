@@ -17,6 +17,11 @@ lsusb | grep -qi 04a9 || { echo "camera not attached"; exit 1; }
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 backup=${BACKUP:-./AUTOEXEC.BIN.backup-$(date +%Y%m%d-%H%M%S)}
+# a transfer of whole 512-byte packets hangs the R6 (see ptp_putfiles.sh): checked before anything is sent
+for pair in "$new_bin A:/AUTOEXEC.BIN" "$new_sym A:/ML/MODULES/R6_190.SYM"; do
+  set -- $pair
+  [ $(( (16 + ${#2} + $(stat -c %s "$1")) % 512 )) != 0 ] || { echo "nothing sent: the size of $1 would hang the R6, send it with ptp_putfiles.sh"; exit 3; }
+done
 P version
 echo "== backup current autoexec.bin -> $backup"
 rm -f "$backup"

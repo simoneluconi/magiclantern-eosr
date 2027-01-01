@@ -18,7 +18,7 @@ Over USB, shell (`ptpcam`):
 | Tool | What it does |
 |---|---|
 | `ptp_flash.sh BIN SYM` | Backs up the current `A:/AUTOEXEC.BIN`, uploads `autoexec.bin` and `R6_190.sym`, downloads both back and compares. Must print `VERIFIED` twice. |
-| `ptp_putfiles.sh LOCAL CAMPATH ...` | Uploads files, each verified by download. |
+| `ptp_putfiles.sh LOCAL CAMPATH ...` | Uploads files, each verified by download. A file whose transfer is a multiple of 512 bytes would hang the R6: it goes up under another name and `camput.py` renames it on the card. |
 | `ptp_dl.sh PATH [DRIVES]` | Downloads `DRIVE:/PATH` (drive A by default) to `$OUT` (default `/tmp`). |
 | `ptp_getshot.sh NAME [DIR]` | Downloads one file from the card root, e.g. `VRAM1.BMP`. |
 | `ptp_getlogs.sh DIR NAME ...` | Downloads files from `A:/ML/LOGS`. |
@@ -84,6 +84,7 @@ From Python:
 - The `.sym` must match the build on the card: with a stale one, every symbol points to the wrong place.
 - Flash only an `autoexec.bin` and `.sym` built together, from a source you trust. Keep the backup that `ptp_flash.sh` writes (`$BACKUP`, default `./AUTOEXEC.BIN.backup-DATE`), and a known good build: a broken `autoexec.bin` hangs the camera at power-on; then remove the battery and copy a good build to the card with a card reader (see [TROUBLESHOOTING.md](../../../docs/r6/TROUBLESHOOTING.md)).
 - The new build only loads at the next power-on (or `camreboot.py`).
+- An upload of whole 512-byte packets (16 bytes + card path + file) hangs the camera. The shell tools check it; your own uploads have to.
 - Keep transfers small: GetMemory reads are split into 128 KiB pieces; files above ~512 KB may fail (USB-PTP.md).
 - USB drains the battery; don't run these tools while recording.
 

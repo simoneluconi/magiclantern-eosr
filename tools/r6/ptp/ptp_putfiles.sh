@@ -11,7 +11,15 @@ tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 while [ $# -ge 2 ]; do
   src=$1; dst=$2; shift 2
-  P "upload $src $dst" >/dev/null
+  [ -s "$src" ] || { echo "MISSING $src (nothing uploaded)"; exit 2; }
+  # a transfer of whole 512-byte packets (16 bytes + path + file) hangs the R6: then under a name
+  # one letter longer, renamed on the card
+  if [ $(( (16 + ${#dst} + $(stat -c %s "$src")) % 512 )) = 0 ]; then
+    P "upload $src ${dst}~" >/dev/null
+    python3 "$here/camput.py" "${dst}~" "$dst" || exit 2
+  else
+    P "upload $src $dst" >/dev/null
+  fi
   rm -f "$tmp/verify.bin"
   P "download $dst $tmp/verify.bin" >/dev/null
   if cmp -s "$src" "$tmp/verify.bin"; then echo "VERIFIED $(sha256sum < "$src" | cut -c1-16) $dst"; else echo "MISMATCH $dst"; exit 2; fi
