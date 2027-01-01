@@ -20,7 +20,7 @@ a { color: inherit; text-decoration-color: var(--hot); text-underline-offset: 3p
 /* one tool: picture and text, the whole of it is the link */
 .tool { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; text-decoration: none; }
 .tool:hover, .tool:focus-visible { border-color: var(--hot); outline: none; }
-.tool img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tool img { width: 100%; height: 100%; object-fit: contain; display: block; background: #16171a; }
 .tool div { padding: 24px; align-self: center; }
 .tool p { margin: 0 0 14px; }
 .go { font-weight: 650; color: var(--hot); }
@@ -37,7 +37,7 @@ footer a { margin-right: 20px; }
 
   <ul class="tools">
     <li><a class="tool" href="pixelshift/">
-      <img src="pixelshift.jpg" width="1204" height="460" alt="The same detail of a book cover: one photo on the left, the merge of 8 photos on the right, sharper and without noise.">
+      <img src="pixelshift.svg" width="560" height="240" alt="Drawing: 8 photos with large pixels, each half a pixel away from the one before, become one photo with much smaller pixels.">
       <div>
         <p class="for">EOS R6</p>
         <h2>Pixel shift merge</h2>
