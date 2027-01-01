@@ -68,9 +68,9 @@ int crm_res_idle(const struct crm_res *t, uint32_t block);
 int crm_heap_free(int *free_bytes, int *largest);
 /* Canon's heap (AllocateMemory pool, 14.5 MB on R6) a take leaves free for Canon: checked before
  * the take and before every frame (the take stops and saves under it). Lucian's recorder kept
- * 4 MB; with ML's buffers and patch pages this build has 3.5-3.7 MB free in movie LV, where Canon
- * records its own 4K. Measured on the R6 (2026-12-09, crm_heap_min in the log): the first take
- * after power-on takes about 0.9 MB once (lowest 2.77 MB free), later takes almost nothing. */
+ * 4 MB; with ML's buffers and patch pages this build has 3.1-3.7 MB free in movie LV, where Canon
+ * records its own 4K. Measured on the R6 (2027-01-01, crm_heap_min in the log): the first take
+ * after power-on takes about 42 KB (lowest 3.18 MB free), later ones a few KB. */
 /* With open gate on, its patch pages leave about 2.23 MB free in movie standby, 672 B under
  * 2 MB + the 128 KiB submit margin: 1 MB is kept then (takes of 10 s to 60 s at 5.5K 3:2 left
  * 2.21 MB free, 2026-12-20), 2 MB otherwise. */
