@@ -1,6 +1,6 @@
 #!/bin/sh
-# Puts the web tools online: branch gh-pages (GitHub Pages) = this folder's index.html and pictures,
-# plus one folder per tool. Uses the committed files of the current branch, not the working copy.
+# Puts the web site online: branch gh-pages (GitHub Pages) = this folder (the welcome page and its pictures)
+# plus one folder per web tool. Uses the committed files of the current branch, not the working copy.
 #   tools/web/publish.sh [REMOTE]     default: eosr
 # A new tool: add its folder below and its entry in index.html.
 set -e
