@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixel shift merge for the Canon EOS R6</title>
+<meta name="description" content="Merge the pixel shift photos of Magic Lantern on the Canon EOS R6 into one picture with about twice the detail, in the browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23ff5a46' d='M1 1h8v8H1z'/%3E%3Cpath fill='%23f2efe9' fill-opacity='.85' d='M7 7h8v8H7z'/%3E%3C/svg%3E">
+<style>
+:root { --ink: #ece9e3; --dim: #a09c95; --back: #141518; --card: #1d1f23; --line: #33363c; --hot: #ff5a46; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--back); color: var(--ink); font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1240px; margin: 0 auto; padding: 28px 24px 48px; }
+h1 { font-size: 30px; line-height: 1.2; letter-spacing: -.01em; margin: 0 0 6px; }
+h2 { font-size: 18px; margin: 0 0 8px; }
+p { margin: 0 0 10px; max-width: 68ch; }
+a { color: inherit; text-decoration-color: var(--hot); text-underline-offset: 3px; }
+.dim { color: var(--dim); }
+#drop { display: block; margin: 24px 0 8px; padding: 52px 24px; border: 2px dashed #555a63; border-radius: 10px; text-align: center; cursor: pointer; background: var(--card); }
+#drop:hover, #drop.over, #drop:focus-within { border-color: var(--hot); }
+#drop b { display: block; font-size: 21px; }
+#files { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#error { color: #ff9384; min-height: 1.5em; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 32px; margin: 20px 0 32px; }
+ol, ul { margin: 0; padding-left: 20px; } li { margin-bottom: 4px; }
+.example { width: 100%; height: auto; display: block; border-radius: 6px; }
+#work { padding: 120px 0; } #step { font-size: 21px; margin-bottom: 14px; }
+.track { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; } #bar { height: 100%; width: 0; background: var(--hot); }
+#frame { position: relative; height: min(68vh, 800px); margin-top: 16px; border-radius: 6px; overflow: hidden; background: #0c0d0f; cursor: grab; user-select: none; }
+#frame:active { cursor: grabbing; } #view { width: 100%; height: 100%; display: block; }
+#handle { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; cursor: ew-resize; }
+#handle::after { content: "◂ ▸"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #fff; color: #141518; border-radius: 16px; padding: 3px 9px; font-size: 13px; white-space: nowrap; }
+.tag { position: absolute; top: 12px; padding: 3px 10px; border-radius: 4px; background: #0c0d0fcc; font-size: 14px; font-weight: 600; pointer-events: none; } #tag1 { left: 12px; } #tag2 { right: 12px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: 14px; }
+.row label { display: flex; align-items: center; gap: 8px; } .push { margin-left: auto; }
+button, select { font: inherit; color: var(--ink); background: var(--card); border: 1px solid #4a4e56; border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+button:hover, select:hover { border-color: #868b95; } button[aria-pressed=true] { background: var(--ink); color: var(--back); border-color: var(--ink); } button:disabled { opacity: .5; cursor: wait; }
+button.main { background: var(--hot); border-color: var(--hot); color: #1b0b08; font-weight: 650; }
+:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; } input[type=range] { accent-color: var(--hot); width: 150px; }
+.zoom { display: flex; } .zoom button { border-radius: 0; margin-left: -1px; } .zoom button:first-child { border-radius: 6px 0 0 6px; } .zoom button:last-child { border-radius: 0 6px 6px 0; }
+footer { border-top: 1px solid var(--line); margin-top: 36px; padding-top: 16px; font-size: 14px; color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pixel shift merge</h1>
+  <p class="dim">For the pixel shift photos of <a href="https://github.com/simoneluconi/magiclantern-eosr">Magic Lantern on the Canon EOS R6</a>. Your photos stay on this computer: nothing is uploaded.</p>
+
+  <section id="start">
+    <label id="drop"><input id="files" type="file" accept=".cr3,.CR3" multiple><b>Drop the CR3 files of one series here</b><span class="dim">or click to choose them: 4, 8 or 16 photos</span></label>
+    <p id="error" role="alert"></p>
+    <img class="example" src="example.jpg" width="2185" height="1822" alt="The same parts of a shelf in one photo and in a merge of 8 photos: small print is readable only in the merge.">
+    <div class="cols">
+      <div>
+        <h2>Taking the photos</h2>
+        <ol>
+          <li>Camera on a tripod, a scene that doesn't move, steady light.</li>
+          <li>RAW, M mode, f/5.6 to f/8, stabilizer off. Up to 1/2 s the electronic shutter is best.</li>
+          <li>In the Magic Lantern menu: Shoot &gt; Pixel shift, then SET.</li>
+        </ol>
+      </div>
+      <div>
+        <h2>How many</h2>
+        <ul>
+          <li><b>4 photos</b>: true colours in every pixel, 20 MP.</li>
+          <li><b>8 photos</b>: about twice the detail, 40 MP. The best choice.</li>
+          <li><b>16 photos</b>: the same detail with less noise.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="work" hidden aria-live="polite"><div id="step"></div><div class="track"><div id="bar"></div></div></section>
+
+  <section id="result" hidden>
+    <div id="frame" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-label="Comparison of one photo, on the left, with the merge. Left and right arrows move the line."><canvas id="view"></canvas><div id="handle"></div><span class="tag" id="tag1">1 photo</span><span class="tag" id="tag2">Pixel shift</span></div>
+    <div class="row">
+      <div class="zoom" role="group" aria-label="Zoom"><button id="zfit">Fit</button><button id="z1">100%</button><button id="z2">200%</button></div>
+      <label>Brightness <input id="light" type="range" min="-2" max="2" step="0.1" value="0"></label>
+      <label>Sharpness <select id="sharp"><option value="off">Off</option><option value="soft">Soft</option><option value="normal" selected>Normal</option></select></label>
+      <label>Size <select id="size"><option value="40" selected>40 MP</option><option value="20">20 MP</option></select></label>
+    </div>
+    <div class="row">
+      <button class="main" id="dng">Save DNG</button><button id="tiff">Save TIFF</button><button id="jpg">Save JPEG</button>
+      <span class="dim" id="facts"></span><button class="push" id="new">Another series</button>
+    </div>
+    <p id="note" style="margin-top:10px"></p>
+    <p class="dim" style="margin-top:6px">The DNG is for Lightroom and Camera Raw: it keeps the whole exposure and the white balance can still be changed. TIFF is 16-bit, with the brightness set here.</p>
+  </section>
+
+  <footer>Free software: <a href="https://github.com/simoneluconi/magiclantern-eosr/tree/main/tools/pixelshift">source</a>. Merge by <a href="https://github.com/JKWTCN/z7ii-extensions">ps_core</a> (MIT), RAW decoding by <a href="https://github.com/ybouane/flashraw">FlashRaw</a> (MIT / Apache-2.0).</footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
