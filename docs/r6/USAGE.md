@@ -105,7 +105,8 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - From the module **dci4k**: **4096x2160** (17:9) at **50p and 59.94p**, from the full sensor width. Canon's 4K cuts 6% off the sides.
 - Set Canon's movie size to 4K 50p or 59.94p, with movie cropping and **Movie digital IS** off, then turn the entry ON. It is on when the menu closes, and it is remembered.
 - Canon Log (10-bit H.265) and H.264 both work, and the clips play on the camera. Canon's screens still say 4K UHD.
-- The camera screen shows the whole picture, very slightly squeezed to fit 16:9. The clip is right.
+- The screen, the viewfinder and HDMI show the whole 17:9 picture, with thin bars above and below. ML's overlays and Canon's AF frames follow it.
+- **REC in photo mode** uses it too, if your movie settings are 4K 50p or 59.94p.
 - With any other size or frame rate it waits, and open gate can be on at the same time: open gate up to 29.97p, 4K DCI at 50p and 59.94p. For 4096x2160 up to 29.97p, crop an open gate 3:2 clip.
 
 ### Movie > ALL-I

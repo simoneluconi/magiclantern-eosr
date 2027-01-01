@@ -145,7 +145,12 @@ UHD's own chain already develops and stores 4096x2160 (section 2), at 50/59.94p 
 - **Nothing is stored in the camera:** Canon's movie size is UHD all the time, so section 4 does not apply.
 - UHD's 50/59.94p encoder rows are already level 5.2, which allows 4096x2160 at 59.94p; bitrates stay UHD's. [data]
 - Camera test of 2027-01-01, 50p and 59.94p, HEVC 10-bit and H.264: LiveView, menu stops, clips and Canon's player
-  work; no frame is missing and the UHD picture sits exactly in the centre of the new one. HDMI is untested. [cam]
+  work; no frame is missing and the UHD picture sits exactly in the centre of the new one. [cam]
+- **Display:** Canon fills its 16:9 windows with the 17:9 picture, squeezed by 6%. The core resizes the movie window
+  records of the LCD, the EVF and HDMI (1080p and 2160p; `src/tweaks.c`). [cam]
+- **AF frames and ML's overlays:** AF, face and touch coordinates and the FaceYuv image stay those of the UHD part, so
+  they would be up to 3% off at the sides. Canon's AF canvas (E05D8F32) goes from 640x426 to 683x455, and ML maps the
+  FaceYuv to the centred 15/16 of the width. [code + cam]
 - Up to 29.97p open gate 3:2, cropped to 4096x2160, gives the same width with a faster readout.
 
 ## 4. Warning: a camera stuck in 4K DCI
@@ -200,7 +205,6 @@ UHD's own chain already develops and stores 4096x2160 (section 2), at 50/59.94p 
 
 - Canon's DCI setting: LV stops without any log capture would show if the capture was the cause. Little to gain now
   that 4096x2160 works without it (3.5).
-- 4096x2160 with UHD's setting: HDMI.
 - Pre-recording: the debug command's sequence (properties 0x8004008A, 0x800000CD, 0x800000C7, then the pre-record
   start) and the MVR state handler (E077C4A8) are the starting points for arm / flush hooks.
 - Clear scan: trace the pointer table that calls the AE conversion.

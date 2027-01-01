@@ -120,7 +120,9 @@ and the SSG words from the timing cells, so the module never writes them. [code]
 - SetP = ROD − round(109,000 / HD), about 4 ms before the readout ends; cartridge = ceil(SetP × HD / 27) + 1000 µs. [code]
 - All three columns are patched, not only the current one. **A PAL/NTSC switch once restarted the LV on a stock
   column under the full-height readout, and the camera froze.** [cam]
-- The rolling shutter of the picture is about 20 ms (943 HD × 21.3 µs), against 31.7 ms in Canon's 4K 25p.
+- The rolling shutter of the picture is about 21 ms, against 30.4 ms in Canon's 4K 25p: 912 HD for the rows and 84
+  more for the AF lines, which are read among them (× 21.3 µs). Measured with the bands of a 1000 Hz LED: 21.7 ms,
+  and 30.5 ms for 4K 25p. [cam]
 - **Slot 9 is also Canon's 4K 50/59.94p**: the property handler puts its HD 524 words back before a 50p LV starts.
 
 ## 4. Raw path, develop, YUV
