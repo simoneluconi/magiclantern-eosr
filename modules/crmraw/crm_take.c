@@ -956,7 +956,7 @@ static const char *start(void)
     shot_read();
     if (store_quarantine) return "store memory of an earlier take not returned";
     if (!crm_src_rom_ok()) return "native ROM entry signatures changed";
-    if (!crm_src_reset(1)) return "source reset refused";
+    if (!crm_src_reset(1)) return "RAW is stuck, restart the camera";
     crm_src_take_start();
     crm_enc_done_sem(crm_direct);
     if (crm_direct && !hold_sem) { struct semaphore *s = create_named_semaphore("crmhold", 0); if (s && !((uint32_t)(uintptr_t)s & 1u)) hold_sem = s; }
