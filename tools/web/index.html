@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magic Lantern tools for Canon EOS R cameras</title>
+<meta name="description" content="Tools for the photos and clips of Magic Lantern on Canon EOS R cameras. They work in the browser: nothing to install, nothing is uploaded.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23ff5a46' d='M1 1h8v8H1z'/%3E%3Cpath fill='%23f2efe9' fill-opacity='.85' d='M7 7h8v8H7z'/%3E%3C/svg%3E">
+<style>
+:root { --ink: #ece9e3; --dim: #a09c95; --back: #141518; --card: #1d1f23; --line: #33363c; --hot: #ff5a46; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--back); color: var(--ink); font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1000px; margin: 0 auto; padding: 48px 24px; }
+h1 { font-size: 30px; line-height: 1.2; letter-spacing: -.01em; margin: 0 0 6px; }
+h2 { font-size: 22px; line-height: 1.25; margin: 0 0 6px; }
+p { margin: 0 0 10px; max-width: 62ch; }
+.dim { color: var(--dim); }
+a { color: inherit; text-decoration-color: var(--hot); text-underline-offset: 3px; }
+.tools { list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 20px; }
+/* one tool: picture and text, the whole of it is the link */
+.tool { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; text-decoration: none; }
+.tool:hover, .tool:focus-visible { border-color: var(--hot); outline: none; }
+.tool img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tool div { padding: 24px; align-self: center; }
+.tool p { margin: 0 0 14px; }
+.go { font-weight: 650; color: var(--hot); }
+.for { font-size: 14px; color: var(--dim); margin: 0 0 4px; }
+@media (max-width: 720px) { .tool { grid-template-columns: 1fr; } }
+footer { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 16px; font-size: 14px; color: var(--dim); }
+footer a { margin-right: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Magic Lantern tools</h1>
+  <p class="dim">For the photos and clips of Magic Lantern on Canon EOS R cameras. They work in the browser: nothing to install, and your files stay on your computer.</p>
+
+  <ul class="tools">
+    <li><a class="tool" href="pixelshift/">
+      <img src="pixelshift.jpg" width="1204" height="460" alt="The same detail of a book cover: one photo on the left, the merge of 8 photos on the right, sharper and without noise.">
+      <div>
+        <p class="for">EOS R6</p>
+        <h2>Pixel shift merge</h2>
+        <p>Turns a pixel shift series of 4, 8 or 16 photos into one picture, up to 40 MP.</p>
+        <span class="go">Open</span>
+      </div>
+    </a></li>
+  </ul>
+
+  <footer>
+    <a href="https://github.com/simoneluconi/magiclantern-eosr">Project on GitHub</a>
+    <a href="https://github.com/simoneluconi/magiclantern-eosr/releases/latest">Download for the EOS R6</a>
+    <a href="https://github.com/simoneluconi/magiclantern-eosr/blob/main/docs/r6/USAGE.md">How to use it</a>
+  </footer>
+</main>
+</body>
+</html>

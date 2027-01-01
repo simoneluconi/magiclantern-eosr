@@ -252,7 +252,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 
 ### Shoot > Pixel shift
 
-- From the module **pixshift**: photos with **about twice the detail** of a normal one, truer colours and less noise. The sensor moves by half a pixel between the shots of a series, and a [web page](https://simoneluconi.github.io/magiclantern-eosr/) merges them: nothing to install, and the photos stay on your computer.
+- From the module **pixshift**: photos with **about twice the detail** of a normal one, truer colours and less noise. The sensor moves by half a pixel between the shots of a series, and a [web page](https://simoneluconi.github.io/magiclantern-eosr/pixelshift/) merges them: nothing to install, and the photos stay on your computer.
 - **SET** starts: ML waits for its own **timer** (0 to 30 s), takes the whole series and puts the sensor back. **MENU** or the shutter button stops it.
 - **Q** chooses the series: **4 shots** (20 MP, true colours), **8 shots** (40 MP, the best choice) or **16 shots** (40 MP, less noise).
 - Use a tripod, a scene that doesn't move and steady light. Set RAW, M mode, f/5.6 to f/8, and turn the stabilizer off. Focus first: the series doesn't touch the focus.
