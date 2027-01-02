@@ -23,6 +23,8 @@ In SET's pick lists the other menu items are hidden until you press SET again. C
 - **Modules** are features you load first: in the **Modules** tab select one, press **SET**, and restart the camera. **Q** on a module shows how to use it. If something goes wrong, hold **SET** while you switch the camera on: it starts without modules.
 - **ML's graphics** (bars, overlays, frames) need **Overlay > Global Draw** ON and, unless it says otherwise, Canon's **clean INFO screen**: press INFO until the icons are gone. They stay off for about 3 seconds after you change mode, while Canon shows its own info.
 
+**Left to Canon**, which already does them well: zebras, focus peaking, the intervalometer, the bulb timer and silent shooting. **Not available:** dual ISO, MLV raw video, and Lua scripts that change camera settings.
+
 ## Features
 
 ### Movie > Open gate 4K and 24.00p

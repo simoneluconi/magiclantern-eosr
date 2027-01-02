@@ -38,7 +38,7 @@ The script did not run. Use **slot 2** and a card of **32 GB or less** formatted
 
 ## Err 70, or the camera freezes while using ML
 
-Take the battery out. Then tell us what you did before it happened: menu item, mode, card, and anything connected over USB, with the files in `ML/LOGS`:
+Take the battery out. Then tell us what you did before it happened: menu item, mode, card, and anything connected over USB. Say how the camera came back (battery out, card out), and add the files in `ML/LOGS`:
 
 - `CRASHnn.LOG` and `CRASHnn.BIN`: saved by themselves at an Err 70, with Canon's own log before it.
 - `FREEZEnn.LOG` and `FREEZEnn.BIN`: saved by themselves when the menus and buttons stop responding for 8 seconds.
