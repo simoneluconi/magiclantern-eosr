@@ -51,9 +51,7 @@ func TestDataAndBlocks(t *testing.T) {
 			got <- fromData(a)
 		})
 		defer block.Release()
-		if _, err := objc.InvokeBlock[objc.ID](block, toData(b), objc.ID(0), objc.ID(0)); err != nil {
-			t.Error(err)
-		}
+		block.Invoke(toData(b), objc.ID(0), objc.ID(0))
 	}); err != nil {
 		t.Fatal(err)
 	}
