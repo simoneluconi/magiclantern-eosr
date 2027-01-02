@@ -4,16 +4,17 @@ Magic Lantern for the Canon EOS R6
 [![Latest version](https://img.shields.io/github/v/release/simoneluconi/magiclantern-eosr?label=latest%20version&color=ff5a46)](https://github.com/simoneluconi/magiclantern-eosr/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/simoneluconi/magiclantern-eosr/total?label=downloads&color=565b64)](https://github.com/simoneluconi/magiclantern-eosr/releases)
 [![Camera: EOS R6, firmware 1.9.0](https://img.shields.io/badge/camera-EOS%20R6%20%C2%B7%20firmware%201.9.0-565b64)](docs/r6/INSTALL.md)
-[![Install tool for Windows, Mac and Linux](https://img.shields.io/badge/install%20tool-Windows%20%C2%B7%20Mac%20%C2%B7%20Linux-565b64)](https://simoneluconi.github.io/magiclantern-eosr/#start)
 [![License: GPL v2](https://img.shields.io/badge/license-GPL%20v2-565b64)](COPYING)
+
+<a href="https://simoneluconi.github.io/magiclantern-eosr/#start"><img src="https://img.shields.io/badge/new-install%20and%20update%20tool-ff5a46?style=for-the-badge&labelColor=1d1f23" alt="New: install and update tool" height="42"></a>
+
+**It sets up your card step by step, on Windows, Mac and Linux.** Already using Magic Lantern? It updates your card and keeps your settings.
 
 **Canon RAW video up to 5.5K (5.3K in 3:2, with open gate), open gate 4K in 3:2 and 4:3, gyro data for Gyroflow, anamorphic preview, shutter angle, fine shutter, ALL-I, true 24.00p, two-hour clips, 40 MP pixel shift photos and more, on the original EOS R6 (firmware 1.9.0).**
 
 Magic Lantern (ML) is free software that adds features to Canon cameras. It starts from the memory card
 and runs next to Canon's firmware, which stays as it is. This is an unofficial version for the R6, with many
 new features made for it, for video and photos.
-
-**New:** the [install and update tool](https://github.com/simoneluconi/magiclantern-eosr/releases/latest) sets up your card step by step, on Windows, Mac and Linux.
 
 > **A community project, still experimental.** It is separate from the official Magic Lantern:
 > for questions and problems, write [here](https://github.com/simoneluconi/magiclantern-eosr/issues).
