@@ -170,7 +170,7 @@ func open() (Conn, error) {
 		return nil, err
 	}
 	if n == 0 {
-		return nil, ErrNone
+		return nil, missing()
 	}
 	ids := make([]*uint16, n)
 	if err := m.call(managerGetDevices, ptr(&ids[0]), ptr(&n)); err != nil {
@@ -192,7 +192,7 @@ func open() (Conn, error) {
 	}
 	i := pick(products)
 	if i < 0 {
-		return nil, ErrNone
+		return nil, missing()
 	}
 	info, err := create(&classValues, &iidValues)
 	if err != nil {
@@ -380,6 +380,30 @@ func answer(r object) Reply {
 		a.Params = append(a.Params, v.v)
 	}
 	return a
+}
+
+// missing looks why there is no camera: maybe one is plugged in, and Windows' driver couldn't start it. That happens
+// after a change of port with the camera on.
+func missing() error {
+	list, err := windows.SetupDiGetClassDevsEx(nil, "USB", 0, windows.DIGCF_PRESENT|windows.DIGCF_ALLCLASSES, 0, "")
+	if err != nil {
+		return ErrNone
+	}
+	defer list.Close()
+	for i := 0; ; i++ {
+		d, err := list.EnumDeviceInfo(i)
+		if err != nil {
+			return ErrNone
+		}
+		id, err := list.DeviceInstanceID(d)
+		if err != nil || !strings.HasPrefix(strings.ToLower(id), fmt.Sprintf(`usb\vid_%04x&pid_`, Vendor)) {
+			continue
+		}
+		var state, problem uint32
+		if windows.CM_Get_DevNode_Status(&state, &problem, d.DevInst, 0) == nil && state&windows.DN_HAS_PROBLEM != 0 {
+			return ErrStuck
+		}
+	}
 }
 
 func CanAllow() bool { return false }

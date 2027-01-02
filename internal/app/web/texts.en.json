@@ -15,6 +15,15 @@
         "list": ["Close other programs that use the camera, for example EOS Utility.", "Try another cable. Some cables only charge.", "If your camera's menu has **Choose USB connection app**, set it to **Photo Import/Remote Control**."]
       }
     },
+    "stuck": {
+      "title": "Switch the camera off and on again",
+      "text": "The camera is connected, but this computer couldn't start it. That happens when the cable moves to another port while the camera is on."
+    },
+    "shaky": {
+      "title": "The connection comes and goes",
+      "text": "The camera was lost several times in a short while. This page keeps trying.",
+      "steps": ["Switch the camera off and on again.", "Try another USB port, on the computer itself, without a hub.", "Try another cable. A USB 2 cable works too, with fewer pictures in the larger sizes."]
+    },
     "busy": {
       "title": "Another program has the camera",
       "text": "Close programs that use the camera: EOS Utility, a photo program, a second webcam program. Then take the cable out and put it in again."
@@ -69,6 +78,11 @@
   "movie": {
     "title": "Turn the dial to movie",
     "text": "Turn the camera's mode dial to the **movie** position."
+  },
+
+  "movierestart": {
+    "title": "Switch the camera off and on again",
+    "text": "The dial is on movie, but the camera didn't follow it while it was connected. It will after a new start."
   },
 
   "choose": {

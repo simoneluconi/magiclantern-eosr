@@ -44,6 +44,7 @@ var (
 	ErrNone       = errors.New("no camera")
 	ErrPermission = errors.New("no permission to use the camera")
 	ErrBusy       = errors.New("another program is using the camera")
+	ErrStuck      = errors.New("the system's driver gave up on the camera")
 )
 
 // Reply is what the camera answers to one operation.
@@ -170,9 +171,10 @@ const (
 // Words of the module for what is in the way, when the program has something to do with it; the others are for the
 // page only. Size and Crop: Canon's movie setting is not the right one, which SetFast changes.
 const (
-	BlockedMovie = "movie" // not in movie mode
-	BlockedSize  = "size"
-	BlockedCrop  = "crop"
+	BlockedMovie   = "movie"   // not in movie mode
+	BlockedRestart = "restart" // the dial is on movie, and the camera didn't follow it
+	BlockedSize    = "size"
+	BlockedCrop    = "crop"
 )
 
 // Size is a picture that the camera can send, with its KB in high quality and with less data.

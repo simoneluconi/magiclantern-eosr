@@ -143,6 +143,7 @@ function draw() {
       return guide("ml-" + w, "ml", t, drawing(CAMERA.back, t.picture || { press: "power" }), more);
     }
     case "movie":
+      if (w === "restart") return guide("movie-restart", "movie", T.movierestart, drawing(CAMERA.back, { press: "power" }));
       return guide("movie", "movie", T.movie, drawing(CAMERA.dial));
     case "setting": {
       const t = T.setting[w] || T.setting.other;

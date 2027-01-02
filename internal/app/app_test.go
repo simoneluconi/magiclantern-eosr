@@ -141,6 +141,24 @@ func TestWayToThePicture(t *testing.T) {
 	r.until("1080p", func() bool { l := r.a.engine.State().Live; return l.Width == 1920 && l.FPS > 15 })
 }
 
+func TestTroubles(t *testing.T) {
+	r := start(t, m{"Open": "stuck"}) // Windows' driver gave up
+	r.at(StepConnect, "stuck")
+	r.set(ready(m{"blocked": "restart"})) // the dial was turned, and the camera didn't follow
+	r.at(StepMovie, "")
+	r.at(StepMovie, "restart")
+	r.set(ready(m{"blocked": "movie"}))
+	r.at(StepMovie, "")
+	for range 3 { // in and out
+		r.set(m{"Open": "none"})
+		r.until("lost", func() bool { return r.a.engine.State().Step == StepConnect })
+		r.set(ready(nil))
+		r.until("found or a quiet moment", func() bool { s := r.a.engine.State(); return s.Step == StepChoose || s.Why == "shaky" })
+	}
+	r.at(StepConnect, "shaky")
+	r.at(StepChoose, "") // it goes on by itself
+}
+
 func TestOldMagicLantern(t *testing.T) {
 	r := start(t, m{"ML": true})
 	r.at(StepML, "old")

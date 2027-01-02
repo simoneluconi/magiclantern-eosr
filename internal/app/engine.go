@@ -199,7 +199,10 @@ var errStop = errors.New("stop")
 func (e *Engine) Run() {
 	runtime.LockOSThread() // Windows wants its camera objects used by one thread
 	defer close(e.done)
-	stopped := false
+	stopped, stuck := false, 0
+	var lost []time.Time
+	// shaky: the camera was lost three times within a minute
+	shaky := func() bool { return len(lost) > 2 && time.Since(lost[len(lost)-3]) < time.Minute }
 	for {
 		select {
 		case <-e.quit:
@@ -222,11 +225,21 @@ func (e *Engine) Run() {
 			switch {
 			case errors.Is(err, camera.ErrPermission):
 				why = "permission"
+			case errors.Is(err, camera.ErrStuck):
+				if stuck++; stuck > 3 { // a driver needs a moment to start
+					why = "stuck"
+				}
 			case errors.Is(err, camera.ErrBusy):
 				why = "busy"
 			case !errors.Is(err, camera.ErrNone):
 				why = "busy"
 				e.log("connect: " + err.Error())
+			}
+			if !errors.Is(err, camera.ErrStuck) {
+				stuck = 0
+			}
+			if why == "none" && shaky() {
+				why = "shaky"
 			}
 			e.show(StepConnect, why, why == "permission" && camera.CanAllow())
 			stopped = e.pause(time.Second, why)
@@ -240,8 +253,14 @@ func (e *Engine) Run() {
 		e.update(func(s *State) { s.Live = Live{} })
 		if stopped = errors.Is(err, errStop); !stopped && err != nil {
 			e.log("camera lost: " + err.Error())
-			e.show(StepConnect, "none", false)
-			e.pause(300*time.Millisecond, "")
+			lost = append(lost, time.Now())
+			if shaky() {
+				e.show(StepConnect, "shaky", false) // not on and off all the time: first a quiet moment
+				stopped = e.pause(5*time.Second, "shaky")
+			} else {
+				e.show(StepConnect, "none", false)
+				stopped = e.pause(300*time.Millisecond, "")
+			}
 		}
 	}
 }
@@ -319,6 +338,7 @@ type session struct {
 	rateAt    time.Time // the last request for another rate
 	rateTries int
 	focusAt   time.Time
+	turnedAt  time.Time // the dial is on movie since, and the camera isn't
 	changeAt  time.Time // the last change of size: pictures of the old one are left out for a moment
 
 	liveAt        time.Time // the last picture
@@ -514,6 +534,15 @@ func (s *session) step() string {
 	case s.st.Refused != "":
 		return show(StepML, "refused", false)
 	case s.st.Blocked == camera.BlockedMovie:
+		s.turnedAt = time.Time{}
+		return show(StepMovie, "", false)
+	case s.st.Blocked == camera.BlockedRestart:
+		if s.turnedAt.IsZero() {
+			s.turnedAt = time.Now()
+		}
+		if time.Since(s.turnedAt) > 4*time.Second { // it had the time to follow
+			return show(StepMovie, "restart", false)
+		}
 		return show(StepMovie, "", false)
 	case s.st.Blocked != "" && !size:
 		return show(StepSetting, s.st.Blocked, false)

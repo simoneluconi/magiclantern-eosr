@@ -66,6 +66,8 @@ func fakeOpen() (Conn, error) {
 	case "permission":
 		Found = 0x32f5
 		return nil, ErrPermission
+	case "stuck":
+		return nil, ErrStuck
 	case "busy":
 		return nil, ErrBusy
 	}
