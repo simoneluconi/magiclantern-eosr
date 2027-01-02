@@ -36,7 +36,7 @@ The symbols file is missing or unreadable. It must come from the same build as `
 
 ## Canon Basic script does nothing (no BOOTFLAG.TXT)
 
-Use **slot 2**, an **SDHC card of 32 GB or less, FAT32**, with the `SCRIPT` flag. Check that `script.req` contains `for DC_scriptdisk` and that `extend.m` is on the card root. Press ▶, then SET. See [INSTALL.md](INSTALL.md#step-1-turn-on-the-boot-flag-once).
+Use **slot 2**, an **SDHC card of 32 GB or less, FAT32**, with the `SCRIPT` flag. Check that `script.req` contains `for DC_scriptdisk` and that `extend.m` is on the card root. Press ▶, then SET. See [INSTALL.md](INSTALL.md#part-1-unlock-the-camera).
 
 ## ERR 70, or the camera freezes while using ML
 
@@ -91,4 +91,4 @@ A crash followed by a battery pull can also damage the file system: on the R6 tw
 
 ## Going back to stock
 
-Turn the boot flag off ([INSTALL.md](INSTALL.md#turning-the-boot-flag-off-again)) and/or use cards without the flags. Canon's firmware itself was never changed.
+Turn the boot flag off ([INSTALL-DETAILS.md](INSTALL-DETAILS.md#turning-the-boot-flag-off-again)) and/or use cards without the flags. Canon's firmware itself was never changed.

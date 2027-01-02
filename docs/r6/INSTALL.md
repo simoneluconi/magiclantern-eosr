@@ -1,153 +1,187 @@
-# Installing and starting Magic Lantern on the EOS R6 (1.9.0)
+# Installing Magic Lantern on the EOS R6
 
-Back to [README](../../README.md). Read [TROUBLESHOOTING.md](TROUBLESHOOTING.md) before you start.
+Take it one step at a time. You don't need to know anything about programming: you copy some files to a memory card and type a few commands, which are all written here.
 
-There are three steps:
+There are three parts:
 
-1. Turn on the camera's **boot flag**, once, with a small Canon Basic script.
-2. Prepare an **ML card**: set two markings ("flags") in the card's boot sector and copy the ML files.
-3. Insert the card and power on.
+1. **Unlock the camera.** You do this only once.
+2. **Prepare the card** that Magic Lantern will run from.
+3. **Switch on.**
 
-## What you need
+Magic Lantern stays on the card. Your camera's own software is not replaced, and with a normal card in, the camera works as it always did.
 
-- An R6 on firmware **1.9.0**.
-- For step 1: an **SDHC card of 32 GB or less**. It can be an old, slow card.
-- For step 2: any SD card. A 256 GB exFAT SDXC card was used in testing.
-- A computer with a card reader, Python 3 and administrator rights: **Windows, Mac or Linux**.
-- The ML build: the zip from the **[latest release](https://github.com/simoneluconi/magiclantern-eosr/releases/latest)**. It contains `autoexec.bin` and the `ML/` folder.
+## Before you start
 
-## About card flags
+- [ ] Your camera is an **EOS R6**. Not the R6 Mark II, and not the R6 V.
+- [ ] Its firmware is **1.9.0**. On the camera: **MENU**, the **wrench** tab, **Firmware**. With any other number, stop here: this version won't work.
+- [ ] You have a memory card of **32 GB or less**. An old, slow one is fine. It's only for part 1.
+- [ ] You have the card you want to use with Magic Lantern. Any SD card works, and it can be the same one.
+- [ ] You have a computer with a card reader: Windows, Mac or Linux.
+- [ ] The battery is charged.
 
-The camera recognises special cards by short text markings at fixed places in the card's boot sector:
+> **Copy your photos and videos off both cards first.** You are going to format them, and formatting erases everything.
 
-| Flag | Purpose | FAT32 offset | exFAT offset |
-|---|---|---|---|
-| `SCRIPT` | run a Canon Basic script | 0x1F0 | not supported |
-| `EOS_DEVELOP` | ML boot card | 0x47 | 0x82 |
-| `BOOTDISK` | ML boot card | 0x5C | 0x7A |
+## Get the computer ready
 
-On exFAT, the flags go into both the main boot region (sectors 0-11) and the backup boot region (sectors 12-23). The boot-region checksum in sectors 11 and 23 must then be recomputed (bytes 106, 107 and 112 are skipped). If you don't recompute it, the card can become unreadable.
+You need two things: **Python**, a free program, and a folder with the files.
 
-**Tools:**
+**1. Python**
 
-- **Mac and Linux: [`edit_card_flags.py`](../../tools/card-flags/edit_card_flags.py)** from ML. It works on FAT16, FAT32 and exFAT, and takes the card's partition: `/dev/disk4s1` on a Mac, `/dev/sdX1` on Linux. Use the version in this repository. Older versions compute the exFAT checksum wrongly.
-- **Windows helper scripts** in [`tools/r6/`](../../tools/r6/):
-  - `write_script_flag.py` writes `SCRIPT` on a FAT32 card. It also writes `SCRIPT` into the sector just before the partition, where Canon looks on larger cards.
-  - `write_boot_flags.py` writes `EOS_DEVELOP` and `BOOTDISK` on FAT32.
-  - `write_exfat_boot_flags.py` writes both flags on exFAT. It recomputes the checksum, and it first checks that the existing checksum is correct.
+- **Windows:** download it from [python.org/downloads](https://www.python.org/downloads/) and open the file. In the first window, tick **Add python.exe to PATH** at the bottom, then click **Install Now**.
+- **Mac:** nothing to do now. The first time, the Mac may offer to install its "command line developer tools": click **Install** and wait for it to finish.
+- **Linux:** it's already there.
 
-  On Windows, raw sectors can only be written as Administrator, with the volume locked and dismounted. The exFAT script does that itself. All three scripts save a backup of the sectors they change and read them back to verify. The boot-flag scripts refuse to run if `autoexec.bin` is not on the card yet.
+**2. The files**
 
-  On Windows, copy the ML files to the card **after** writing the exFAT flags: the flag script dismounts the volume, and files copied just before were lost once in testing. Then check them against the zip.
-- **Canon Basic scripts** for step 1 in [`tools/r6/bootflag-enable/`](../../tools/r6/bootflag-enable/) and [`tools/r6/bootflag-disable/`](../../tools/r6/bootflag-disable/).
+Make a new folder called **`ml`**: on Windows directly in drive `C:`, on a Mac or Linux in your home folder. Put these in it:
 
-Double-check the drive letter or device name every time. Writing to the wrong disk can destroy its data.
+- The small tool that prepares the cards: open [edit_card_flags.py](../../tools/card-flags/edit_card_flags.py) and click the **Download raw file** button (an arrow pointing down, above the text on the right).
+- The same way, [script.req](../../tools/r6/bootflag-enable/script.req) and [extend.m](../../tools/r6/bootflag-enable/extend.m).
+- Magic Lantern itself: from the [latest release](https://github.com/simoneluconi/magiclantern-eosr/releases/latest), the file that starts with `magiclantern-eosr-R6`.
 
----
+**3. Open the window where you type the commands**
 
-## Step 1: turn on the boot flag (once)
+- **Windows:** click Start, type `cmd`, **right-click** on **Command Prompt**, choose **Run as administrator** and answer **Yes**. Then type this and press Enter:
+  ```
+  cd C:\ml
+  ```
+- **Mac:** open **Terminal** (it's in Applications > Utilities). Then type this and press Enter:
+  ```
+  cd ~/ml
+  ```
+- **Linux:** open a terminal and type the same as on a Mac.
 
-Canon Basic scripts ran **only from card slot 2**, and only from an **SDHC card (32 GB or less) formatted FAT32**. They did not run from slot 1 or from SDXC/exFAT cards.
+Keep this window open until the end.
 
-1. Format the SDHC card **in the camera**. The camera formats cards of 32 GB or less as FAT32.
-2. On the computer, set the `SCRIPT` flag.
+## Part 1: unlock the camera
 
-   **Windows:** run `write_script_flag.py` as Administrator. What to give it is at the top of the file.
+You do this once. Afterwards the camera is able to start Magic Lantern from a card.
 
-   **Mac:** open **Terminal** (Applications > Utilities), download the tool and list the disks:
+**1. Format the small card in the camera.** Use the card of 32 GB or less. On the camera: **MENU**, the **wrench** tab, **Format card**.
+
+**2. Put the card in the computer and prepare it.**
+
+*Windows*
+
+1. Open **File Explorer > This PC** and look at the letter of your card, for example **E:**. Be sure it's the card: check its size.
+2. Type this, with your card's letter in place of `E`, and press Enter:
    ```
-   cd ~
-   curl -LO https://raw.githubusercontent.com/simoneluconi/magiclantern-eosr/main/tools/card-flags/edit_card_flags.py
+   python edit_card_flags.py --script E:
+   ```
+
+*Mac*
+
+1. Type this and press Enter:
+   ```
    diskutil list
    ```
-   Find the card by its size. You need the name at the end of the line with its partition (usually `EOS_DIGITAL`), for example `disk4s1`. Use your card's name in place of `disk4s1`:
+   You get a list of disks. Find your card: it's the one with the right size, and its line usually says `EOS_DIGITAL`. At the end of that line there is a name such as **disk4s1**. That's the name you need.
+2. Type these three lines one at a time, with your card's name in place of `disk4s1`:
    ```
    diskutil unmount /dev/disk4s1
    sudo python3 edit_card_flags.py --script /dev/disk4s1
    diskutil mount /dev/disk4s1
    ```
-   `sudo` asks for your Mac's password; nothing shows while you type it. The tool must end with `Written and verified`.
-   - If macOS offers to install the developer tools, accept: Python is in them. Then run the command again.
-   - "Operation not permitted": in System Settings > Privacy & Security > Full Disk Access, turn on **Terminal**, then open it again.
-   - "Resource busy": the card is still mounted. Run the `unmount` line again.
+   The second one asks for your Mac's password. Nothing appears while you type it: that's normal. Press Enter at the end.
 
-   **Linux:** find the card with `lsblk`, then, with its name in place of `sdX1`:
+*Linux*
+
+1. Type `lsblk` and find your card by its size. You need a name such as **sdb1**.
+2. Type these two lines one at a time, with your card's name in place of `sdb1`. Then open the card again in your file manager.
    ```
-   wget https://raw.githubusercontent.com/simoneluconi/magiclantern-eosr/main/tools/card-flags/edit_card_flags.py
-   sudo umount /dev/sdX1
-   sudo python3 edit_card_flags.py --script /dev/sdX1
+   sudo umount /dev/sdb1
+   sudo python3 edit_card_flags.py --script /dev/sdb1
    ```
-   Then mount the card again.
-3. Copy two files from [`tools/r6/bootflag-enable/`](../../tools/r6/bootflag-enable/) to the card root. Check that the names stay the same, without an added `.txt`:
-   - [`script.req`](../../tools/r6/bootflag-enable/script.req), a text file containing exactly `for DC_scriptdisk`
-   - [`extend.m`](../../tools/r6/bootflag-enable/extend.m), the enable script. It computes the firmware signature, calls `EnableBootDisk()` only if the signature matches R6 1.9.0, and writes the result to `BOOTFLAG.TXT` on the card.
-4. Eject the card safely (see the Windows warning in step 2).
-5. Put the card in **slot 2**. Power on, press **Playback (▶)**, then press **SET**. Wait a few seconds, then power off.
-6. Read `BOOTFLAG.TXT` on the PC. You should see:
-   ```
-   fw signature: 0xe95feb0e (expected 0xe95feb0e)
-   EnableBootDisk() called
-   ```
-   - If it says `signature mismatch, boot flag NOT changed`, your firmware is not 1.9.0. Stop here.
-   - If there is no `BOOTFLAG.TXT`, the script did not run. Check the slot, the card type, the `SCRIPT` flag and both files.
 
-> **Important:** some guides also set `EOS_DEVELOP` and `BOOTDISK` on the script card. In testing, the script ran with only `SCRIPT` set. Once the boot flag is on, any card with `BOOTDISK` but no `autoexec.bin` **makes the camera hang at power-on**. Don't power on again with such a card until ML is on it.
+On every computer, the last line must say **`Written and verified`**. If it says something else, look at [If something goes wrong](#if-something-goes-wrong).
 
-### Turning the boot flag off again
+**3. Copy two files to the card.** From your `ml` folder, copy **`script.req`** and **`extend.m`** to the card. Don't put them inside a folder: they go next to the `DCIM` folder.
 
-Do the same procedure with an `extend.m` that calls only `DisableBootDisk()`, using the same `script.req`. This script writes no log file. After that, the camera ignores ML cards.
+**4. Eject the card**, and wait until the computer says you can remove it.
 
----
+**5. On the camera:**
 
-## Step 2: prepare the ML card
+1. With the camera **off**, put the card in **slot 2**. The numbers are next to the slots. It doesn't work in slot 1.
+2. Switch the camera on.
+3. Press the **Playback** button (▶).
+4. Press **SET**.
+5. Wait ten seconds. The screen may not change: that's normal.
+6. Switch the camera off.
 
-Any card works for ML itself, in **slot 1 or 2**, FAT32 or exFAT.
+**6. Check that it worked.** Put the card back in the computer. There is a new file, **`BOOTFLAG.TXT`**. Open it. You should read:
 
-1. Format the card **in the camera**. Cards larger than 32 GB become exFAT.
-2. Unzip the release zip to the **card root**. You should end up with `autoexec.bin` and the `ML/` folder next to `DCIM`.
-3. **On Windows, flush and eject before anything else.** Use "Safely remove hardware" and wait until Windows says the card can be removed. In testing, pulling a card without this lost data that hadn't been written yet. That corrupted the exFAT filesystem, deleted files, and the damaged card then hung the camera at boot.
-4. Set `EOS_DEVELOP` and `BOOTDISK`:
-   - **Mac:** in Terminal, find the card's partition again (its name can change), e.g. `disk4s1`:
-     ```
-     cd ~
-     diskutil list
-     ```
-     Then, with your card's name:
-     ```
-     diskutil unmount /dev/disk4s1
-     sudo python3 edit_card_flags.py --eos-develop --bootdisk /dev/disk4s1
-     diskutil eject /dev/disk4
-     ```
-     The tool must end with `Written and verified`. The last line has the disk's name, without `s1`. macOS leaves small hidden files whose names start with `._` on the card: ML ignores them.
-   - **Linux:** find the card again with `lsblk`, then:
-     ```
-     sudo umount /dev/sdX1
-     sudo python3 edit_card_flags.py --eos-develop --bootdisk /dev/sdX1
-     sync
-     ```
-   - **Windows:** run `write_boot_flags.py <letter> <backup folder>` (FAT32) or `write_exfat_boot_flags.py <letter> <backup folder>` (exFAT) as Administrator.
-     On exFAT, check afterwards that the `ML/` folder is still complete, and copy it again if not (see the note under *Tools* above).
+```
+EnableBootDisk() called
+```
 
-     Step by step, for an exFAT card on drive `E:`:
-     1. Install Python 3 from python.org (tick "Add python.exe to PATH").
-     2. Download [`write_exfat_boot_flags.py`](../../tools/r6/write_exfat_boot_flags.py) (Download raw file) to a folder, e.g. `C:\ml`.
-     3. Start menu, type `cmd`, right-click **Command Prompt**, **Run as administrator**.
-     4. Run:
-        ```
-        cd C:\ml
-        python write_exfat_boot_flags.py E C:\ml\backup
-        ```
-        Use your card's letter, and make sure it is the SD card. The backup folder keeps a copy of the sectors it changes.
-5. Eject safely again, if the card is still in the computer's list.
-6. Optional check: compare the files on the card with the zip, for example with SHA-256 checksums. A read-only `chkdsk` should report no problems; errors that show up only in "System Volume Information" were seen and appear harmless.
+The camera is unlocked. You won't need to do this again.
 
----
+## Part 2: prepare the card for Magic Lantern
 
-## Step 3: first start
+**1. Format the card in the camera**, as before. If you use the same card as in part 1, format it again.
 
-1. With the camera **off**, insert the ML card.
-2. Power on. ML loads automatically, and the camera should look and behave normally.
-3. Press the **Trash (erase)** button. The ML menu should open.
-4. Power off normally. Settings are saved to `ML/SETTINGS/magic.cfg`.
+**2. Put it in the computer and copy Magic Lantern to it.** Open the release file (the zip) from your `ml` folder. Inside there are a file called **`autoexec.bin`** and a folder called **`ML`**. Copy both to the card, next to the `DCIM` folder.
 
-Next: [USAGE.md](USAGE.md). If anything else happens, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+> Do this **before** the next step. A card that is ready to start but has no `autoexec.bin` makes the camera freeze when you switch it on.
+
+**3. Eject the card. Then take it out and put it in again.** This makes sure everything has really been written.
+
+**4. Make the card able to start.**
+
+*Windows.* Check the letter again, then type, with your letter in place of `E`:
+```
+python edit_card_flags.py --eos-develop --bootdisk E:
+```
+
+*Mac.* The name may have changed: look it up again with `diskutil list`. Then type, one line at a time:
+```
+diskutil unmount /dev/disk4s1
+sudo python3 edit_card_flags.py --eos-develop --bootdisk /dev/disk4s1
+diskutil mount /dev/disk4s1
+```
+
+*Linux.* Look up the name again with `lsblk`. Then type, one line at a time, and open the card again in your file manager:
+```
+sudo umount /dev/sdb1
+sudo python3 edit_card_flags.py --eos-develop --bootdisk /dev/sdb1
+```
+
+Again, the last line must say **`Written and verified`**.
+
+**5. Look at the card once more.** `autoexec.bin` and the `ML` folder must still be there. If they aren't, copy them again.
+
+**6. Eject the card**, and wait until the computer says you can remove it.
+
+## Part 3: switch on
+
+1. With the camera **off**, put the card in. Slot 1 or slot 2, both work.
+2. Switch the camera on. It looks the same as always.
+3. Press the **Trash** button. The Magic Lantern menu opens.
+
+That's it. What to do next is in [Using Magic Lantern on the R6](USAGE.md).
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| The camera doesn't react, or the screen stays black | Take the **battery** out, wait a few seconds, put it back, and use another card. Then do part 2 again, from the start. |
+| Windows: `'python' is not recognized` | Install Python again and tick **Add python.exe to PATH**. Then close the command window and open it again. |
+| Windows: `Cannot open E:` | The command window isn't open as administrator. Close it and open it again with **Run as administrator**. |
+| Windows asks to **format the disk** | Click **Cancel**. Take the card out and put it in again. |
+| Mac: `Operation not permitted` | Open System Settings > Privacy & Security > Full Disk Access and turn on **Terminal**. Then close Terminal and open it again. |
+| Mac: `Resource busy` | Type the `diskutil unmount` line again, then the one after it. |
+| `is not a valid filesystem` | You may have picked the wrong disk. Check the letter or the name. If it's right, format the card in the camera again. |
+| `can't open file 'edit_card_flags.py'` | The window isn't in the right folder, or the file isn't in it. Type the `cd` line again and look inside your `ml` folder. |
+| There is no `BOOTFLAG.TXT` on the card | The card was not in **slot 2**, it's bigger than 32 GB, or one of the two files is missing. Check that they are called exactly `script.req` and `extend.m`, without `.txt` at the end, and do part 1 again. |
+| `BOOTFLAG.TXT` says `signature mismatch` | The firmware is not 1.9.0. Nothing was changed on the camera. |
+| The Trash button doesn't open the menu | Do part 2 again. If it still doesn't, see [Troubleshooting](TROUBLESHOOTING.md). |
+
+Still stuck? [Write here](https://github.com/simoneluconi/magiclantern-eosr/issues), and say at which step you are and what you see. A photo of the screen helps.
+
+## Later on
+
+- **A new version is out:** see [Updating ML](USAGE.md#updating-ml). You don't need parts 1 and 2 again.
+- **You format the card in the camera:** choose **Format card, keep ML** and Magic Lantern stays on it.
+- **You want to go back:** use a card without Magic Lantern. To lock the camera again as it was, see [Turning the boot flag off again](INSTALL-DETAILS.md#turning-the-boot-flag-off-again).
+
+How all this works, and the other tools, is in [Installation details](INSTALL-DETAILS.md).

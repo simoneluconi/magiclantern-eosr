@@ -344,7 +344,7 @@ Format the ML card from Canon's menu as usual. The format screen says **Format c
 - ML keeps up to 2 MB of files: fonts, modules and settings first, then the rest of `ML/`. The format screen shows the size, and how many files were not kept.
 - Formatting the other card leaves ML alone.
 
-If the format screen says **ML not kept (no memory)**, ML is removed with the format; set the card up again on a PC ([INSTALL.md](INSTALL.md#step-2-prepare-the-ml-card)).
+If the format screen says **ML not kept (no memory)**, ML is removed with the format; set the card up again on a PC ([INSTALL.md](INSTALL.md#part-2-prepare-the-card-for-magic-lantern)).
 
 ## Two cards
 

@@ -6,7 +6,8 @@ Back to the [main README](../../README.md).
 
 | Page | What's inside |
 |---|---|
-| [INSTALL](INSTALL.md) | Boot flag, card flags (Windows and Linux), first start |
+| [INSTALL](INSTALL.md) | Step by step, for Windows, Mac and Linux |
+| [INSTALL-DETAILS](INSTALL-DETAILS.md) | How it works: boot flag, card flags, all the tools |
 | [USAGE](USAGE.md) | Buttons, every feature, updating |
 | [GYROFLOW](GYROFLOW.md) | Gyro data for Gyroflow: on the camera, in Gyroflow, and how the gyrolog module works |
 | [TROUBLESHOOTING](TROUBLESHOOTING.md) | Hangs at power-on, Err 70, missing files, going back to stock |
