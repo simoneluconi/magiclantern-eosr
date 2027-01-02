@@ -1,6 +1,7 @@
 
 #include "dryos.h"
 #include "bmp.h"
+#include "propvalues.h"
 #include "beep.h"
 #include "rbf_font.h"
 
@@ -402,8 +403,8 @@ int rbf_draw_string_scaled(font *rbf_font, int x, int y, const char *str, int fo
 
 //-------------------------------------------------------------------
 /* one line of text for a camera held vertically: u, v on a 480 x 720 page (u: along the line,
- * v: down), turned into ML's 720 x 480 screen. turn 1: the page's top is the screen's left side,
- * 2: its right side. With the background, unless NO_BG_ERASE. Returns the width */
+ * v: down), turned into ML's 720 x 480 LV area (from row os.y0: higher in the R6's viewfinder).
+ * turn 1: the page's top is the area's left side, 2: its right side. With the background, unless NO_BG_ERASE. Returns the width */
 int rbf_draw_string_turned(font *rbf_font, int u, int v, const char *str, int fontspec, int turn)
 {
     uint8_t * bmp = bmp_vram();
@@ -411,6 +412,7 @@ int rbf_draw_string_turned(font *rbf_font, int u, int v, const char *str, int fo
     int bg = BG_COLOR(fontspec);
     int h = rbf_font->hdr.height;
     int u0 = u;
+    int top = COERCE(os.y0, BMP_H_MINUS, BMP_H_PLUS - 480);
 
     if (!rbf_font->cTable || !bmp)
         return 0;
@@ -431,7 +433,7 @@ int rbf_draw_string_turned(font *rbf_font, int u, int v, const char *str, int fo
                     if (!on && bg == NO_BG_ERASE) continue;
                     int x = turn == 1 ? v + yy : 719 - (v + yy);
                     int y = turn == 1 ? 479 - (u + xx) : u + xx;
-                    bmp_putpixel_fast(bmp, x, y, on ? fg : bg);
+                    bmp_putpixel_fast(bmp, x, top + y, on ? fg : bg);
                 }
             }
         }

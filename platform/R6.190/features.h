@@ -127,7 +127,8 @@
 #define FEATURE_INFO_ON_CANON_SCREENS
 
 // Display > Vertical info: with the camera held vertically ML's info turns, on the camera
-// screen (Canon turns its own only in the viewfinder, in photo mode). OFF by default.
+// screen and, in movie mode, in the viewfinder (Canon turns its own only there, in photo
+// mode). OFF by default.
 #define FEATURE_VERTICAL_INFO
 
 // Shoot > Motion Detect (not native on R6). Reads the FaceYuv image, so it

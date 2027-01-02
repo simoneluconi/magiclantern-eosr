@@ -234,9 +234,9 @@ In movie mode they cover the 16:9 image, and ML's bars sit in the black bands ab
 
 ### Display > Vertical info
 
-- Hold the camera vertically and ML's info turns with it, on the camera screen: two lines at the top and at the bottom instead of ML's bars, in photo and movie mode, also while recording. Hold it level again and the bars are back.
+- Hold the camera vertically and ML's info turns with it, on the camera screen and, for movies, in the viewfinder too: two lines at the top and at the bottom instead of ML's bars, in photo and movie mode, also while recording. Hold it level again and the bars are back.
 - Above: mode, frame rate (photo: image quality), recording time (photo: free space), temperature, battery. Below: shutter, aperture, ISO, white balance, focal length.
-- It needs **Overlay > Global Draw** and Canon's clean INFO screen. Canon's info, the menus and ML's graphs don't turn. In the viewfinder, Canon has its own *VF vertical display* for photos.
+- It needs **Overlay > Global Draw** and Canon's clean INFO screen. Canon's info, the menus and ML's graphs don't turn. For photos in the viewfinder, use Canon's own *VF vertical display*.
 
 ### Display > Info screen with HDMI
 

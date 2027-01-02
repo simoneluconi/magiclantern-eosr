@@ -4196,9 +4196,10 @@ static struct menu_entry canon_info_menus[] = {
 
 #ifdef FEATURE_VERTICAL_INFO
 /* Display > Vertical info: with the camera held vertically, two lines of info across the short
- * sides of the screen instead of ML's bars, readable from there. Only on the camera screen (the
- * viewfinder has Canon's own vertical display) and only what ML's bars show; menus, graphs and
- * Canon's info stay as they are. The posture is Canon's (CAMERA_POSTURE_TURN). */
+ * sides of the screen instead of ML's bars, readable from there. On the camera screen and, in
+ * movie mode, in the viewfinder (for photos Canon turns its own info there), and only what ML's
+ * bars show; menus, graphs and Canon's info stay as they are. The posture is Canon's
+ * (CAMERA_POSTURE_TURN). */
 static CONFIG_INT("vertical.info", vertical_info, 0);
 static int vertical_turn = 0;       /* 1: the top is the screen's left side, 2: the right one */
 
@@ -4232,8 +4233,9 @@ void vertical_info_step()
     extern int lv_display_outputs(void);
     static int seen = 0, since = 0;
     int now = 0;
-    /* the camera screen alone: not the viewfinder, not HDMI */
-    if (vertical_info && lv && !gui_menu_shown() && lv_display_outputs() == DISP_OUTPUT_PANEL)
+    /* the camera screen alone or, for movies, the viewfinder alone: not HDMI */
+    if (vertical_info && lv && !gui_menu_shown()
+        && (lv_display_outputs() == DISP_OUTPUT_PANEL || (EVF_DISPLAY_ACTIVE && is_movie_mode())))
     {
         now = CAMERA_POSTURE_TURN;
         if (now < 0) now = seen;    /* not known: as before */
@@ -4270,7 +4272,7 @@ static void vertical_info_line(int v, int u0, int u1, const char * const * names
 
     /* the whole line at once, with its background: no flicker (the caller has the BMP lock) */
     int x = vertical_turn == 1 ? v : 720 - v - VERTICAL_ROW_H;
-    bmp_fill(COLOR_BG_DARK, x, vertical_turn == 1 ? 480 - u1 : u0, VERTICAL_ROW_H, u1 - u0);
+    bmp_fill(COLOR_BG_DARK, x, os.y0 + (vertical_turn == 1 ? 480 - u1 : u0), VERTICAL_ROW_H, u1 - u0);
     if (!n) return;
     int space = (u1 - u0 - w) / n;
     int u = u0 + space / 2;
@@ -4288,10 +4290,27 @@ void vertical_info_draw()
     static const char * const bottom[] = { "Shutter", "Aperture", "ISO", "White Balance", "Focal len" };
     int movie = is_movie_mode();
     int v = vertical_info_inset();
-    /* Canon's REC indicator, which does not turn, is in one of the corners */
-    int keep = movie ? 36 : v;
-    vertical_info_line(v, vertical_turn == 2 ? keep : v, 480 - v, movie ? top_movie : top_photo, 5);
-    vertical_info_line(720 - v - VERTICAL_ROW_H, v, 480 - (vertical_turn == 1 ? keep : v), bottom, COUNT(bottom));
+    /* rows kept free in the screen's corners for what Canon shows there and doesn't turn: REC at
+     * the top right; in the viewfinder "IS off" at the bottom left and the REC time at the bottom
+     * right (up to column 673: only the line next to a thick red frame reaches it) */
+    int tr = movie ? 36 : v, bl = v, br = v;
+    if (EVF_DISPLAY_ACTIVE)
+    {
+        bl = MAX(v, 31);
+        if (720 - v - VERTICAL_ROW_H < 674) br = MAX(v, 24);
+    }
+    const char * const * top = movie ? top_movie : top_photo;
+    int bottom_v = 720 - v - VERTICAL_ROW_H;
+    if (vertical_turn == 1)     /* the top line on the left, from the bottom up */
+    {
+        vertical_info_line(v, bl, 480 - v, top, 5);
+        vertical_info_line(bottom_v, br, 480 - tr, bottom, COUNT(bottom));
+    }
+    else                        /* the top line on the right, from the top down */
+    {
+        vertical_info_line(v, tr, 480 - br, top, 5);
+        vertical_info_line(bottom_v, v, 480 - bl, bottom, COUNT(bottom));
+    }
 }
 
 static struct menu_entry vertical_info_menu[] = {
@@ -4300,7 +4319,7 @@ static struct menu_entry vertical_info_menu[] = {
         .priv = &vertical_info,
         .max = 1,
         .help = "Hold the camera vertically and ML's info turns with it.",
-        .help2 = "On the camera screen, instead of ML's bars. Photo and movie.",
+        .help2 = "On the camera screen; for movies in the viewfinder too.",
         .depends_on = DEP_GLOBAL_DRAW,
     },
 };

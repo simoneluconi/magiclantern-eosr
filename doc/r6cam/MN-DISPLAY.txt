@@ -22,7 +22,7 @@ Temperature, focal length and battery % on Canon's INFO screens with icons too. 
 Vertical info
 `````````````
 
-Hold the camera vertically and ML's info turns with it, on the camera screen, for photos and movies.
+Hold the camera vertically and ML's info turns with it, on the camera screen and, for movies, in the viewfinder too.
 
 Red display
 ```````````
