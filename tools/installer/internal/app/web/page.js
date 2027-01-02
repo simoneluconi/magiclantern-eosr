@@ -52,7 +52,7 @@ const link = (label, onclick) => el("button", { class: "link", type: "button", o
 const out = (label, href) => el("a", { href, target: "_blank", rel: "noreferrer" }, label);
 const steps = (list) => el("ol", { class: "steps" }, list.map((s) => el("li", {}, rich(s))));
 const row = (...b) => el("div", { class: "row" }, b);
-function picture(which) { const d = el("div", { class: "pic" }); d.innerHTML = PICTURES[which]; return d; } // our own drawings
+function picture(which) { const d = el("div", { class: "pic" }); d.innerHTML = PICTURES[which].replace("1.9.0", cam ? cam.firmware : ""); return d; } // our own drawings
 
 function size(bytes) {
   const gb = bytes / 1e9;
