@@ -47,6 +47,11 @@ static int __attribute__((used)) cc_dial_to_gui_only(int sw_id)
     if (sw_id == 0x35 && shutter_angle_owns_main_dial())
         return 1;
 #endif
+#ifdef FEATURE_PHOTO_FINE_SHUTTER
+    extern int photo_shutter_owns_main_dial(void);      // Shoot > Fine shutter
+    if (sw_id == 0x35 && photo_shutter_owns_main_dial())
+        return 1;
+#endif
     return 0;
 }
 

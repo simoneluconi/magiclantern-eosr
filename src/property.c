@@ -440,6 +440,15 @@ void prop_request_change(unsigned property, const void* addr, size_t len)
     if (property == PROP_TVAF_CONTINUOUS_STATE && len == 4 && addr && *(const uint32_t *)addr <= 1)
         send = 1;
     #endif
+    #ifdef FEATURE_PHOTO_FINE_SHUTTER
+    /* - FEATURE_PHOTO_FINE_SHUTTER: one of Canon's own shutter steps (1/3 or 1/2 stop) from
+     *   1/30 to 1/8000, Code768, len 2 */
+    if (property == PROP_SHUTTER && len == 2 && addr)
+    {
+        int tv = *(const int16_t *)addr;
+        if (tv >= 5 * 768 && tv <= 13 * 768 && (tv % 256 == 0 || tv % 384 == 0)) send = 1;
+    }
+    #endif
     if (send && is_prop_allowed(property))
     {
         extern void _prop_request_change(unsigned property, const void* addr, size_t len);

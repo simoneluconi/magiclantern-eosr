@@ -359,6 +359,7 @@ ML_SRC_OBJS_00 = \
     movtweaks.o \
     heat_timer.o \
     rec_from_photo.o \
+    photo_shutter.o \
     menuhelp.o \
     menuindex.o \
     focus.o \

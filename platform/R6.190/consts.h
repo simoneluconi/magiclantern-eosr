@@ -712,6 +712,38 @@ extern int winsys_bmp_dirty_bit_neg;
 #define FRAME_VD_LINES                  (*(volatile uint32_t *) 0x130A68)
 #define FRAME_LINE_TIME_X100            (*(volatile uint32_t *) 0x11EE0)
 #define FRAME_SHUTTER_LINES_OVERRIDE    (*(volatile uint32_t *) 0x11EBC)
+// The LiveView's AE with a fixed exposure (Canon's lvae_setcontrolaeparam): while the word is 1 it
+// uses these s16 Code768 (768 per stop): Tv, Av, ISO, 0. It knows them, so its gains, metering and
+// auto ISO stay right. (The gain word next to the line count, 0x11E58, only works in whole stops.)
+#define LV_AE_FIXED_ON                  (*(volatile uint32_t *) 0xE228)
+#define LV_AE_FIXED                     ((volatile int16_t *) 0x120376)
+// The LiveView exposure in use: s16 [1] = Av of the open lens, [2] = Tv, [3] = ISO, Code768
+#define LV_AE_STATE                     ((const volatile int16_t *) (0x142464 + 0x90 * *(volatile uint32_t *) 0x1777C))
+
+// FEATURE_PHOTO_FINE_SHUTTER (src/photo_shutter.c).
+// Canon's shutter setting for photos, Code768 (input of the exposure calculation), the lens' lowest
+// Av, and the Av and ISO the calculation gives for the next photo
+#define PHOTO_AE_TV                     (*(volatile int16_t *) 0x146EB2)
+#define PHOTO_AE_AV_MIN                 (*(volatile int16_t *) 0x146EC6)
+#define PHOTO_AE_AV_OUT                 (*(volatile int16_t *) 0x146F96)
+#define PHOTO_AE_ISO_OUT                (*(volatile int16_t *) 0x146F9E)
+// The copy of the chosen exposure into the data of a shot (PhotoOperator, shot, chosen values):
+// a leaf with one caller, replaced whole. Page 0xE0740000, as MVR_TIME_LIMIT_FUNC.
+#define PHOTO_EXP_COPY_FUNC             0xE074C43A
+#define PHOTO_EXP_COPY_FUNC_BYTES       0xD2, 0xF8, 0x9C, 0x30, 0x01, 0x2B, 0x2C, 0xD0 /* ldr.w r3,[r2,#0x9c]; cmp r3,#1; beq */
+// one line of the electronic shutter's readout
+#define PHOTO_LINE_TIME_US              21.33f
+// CameraConductor: GUI state +0x940 is 0 on the shooting screens (1 menu and playback, 9 Q, 0xF AF
+// point), +0x699 bit 5 the dial lock; the main dial's photo function: 0xD, 0x54, 0x56 = Tv
+#define CC_DATA                         (*(volatile uint32_t *) 0x108CC)
+#define PHOTO_MAIN_DIAL_FUNC            (*(volatile uint32_t *) (*(volatile uint32_t *) (CC_DATA + 0x34FC) + 0x1AC))
+// The shutter button half pressed: the camera's, or a remote's (also over USB)
+#define PHOTO_HALF_PRESS()              (*(volatile uint8_t *) (CC_DATA + 0x0DF) || *(volatile uint8_t *) (CC_DATA + 0x118))
+// (not on the rear INFO screen without image, LV_OVERLAYS_MODE 6: it shows Canon's own setting)
+#define PHOTO_MAIN_DIAL_FREE()          (*(volatile uint32_t *) (CC_DATA + 0x940) == 0 \
+                                         && (LV_OVERLAYS_MODE != 6 || EVF_DISPLAY_ACTIVE) \
+                                         && !(*(volatile uint8_t *) (CC_DATA + 0x699) & 0x20) \
+                                         && (PHOTO_MAIN_DIAL_FUNC == 0xD || PHOTO_MAIN_DIAL_FUNC == 0x54 || PHOTO_MAIN_DIAL_FUNC == 0x56))
 // The shutter speed on Canon's LiveView screens. DrawUtil_GetTvStringData (buf, with "1/")
 // makes its text from Canon's setting: for the LiveView field (widget 0xA7, drawn by
 // LV_TV_FIELD_DRAW) and Canon's LiveView Tv dialog; playback, menus and the other screens have

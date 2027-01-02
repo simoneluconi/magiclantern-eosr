@@ -69,6 +69,10 @@
 // (CONFIG_FRAME_SHUTTER_LINES in internals.h). Opt-in, saved.
 #define FEATURE_SHUTTER_ANGLE
 
+// Shoot > Fine shutter: the same for photos in M, with the bands shown in the LiveView
+// (src/photo_shutter.c, PHOTO_* and FRAME_GAIN_OVERRIDE in consts.h). Opt-in, saved.
+#define FEATURE_PHOTO_FINE_SHUTTER
+
 // Movie menu: REC to the card also with Canon's HDMI display "camera +
 // external monitor" (HDMI_DUAL_REC_PATCHES in consts.h). Opt-in, saved.
 #define FEATURE_HDMI_DUAL_REC

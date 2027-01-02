@@ -26,7 +26,7 @@ fork brings it to the R6, with extra video features.
 | 🧭 | **Gyro&nbsp;data&nbsp;for&nbsp;Gyroflow** | The camera's **gyroscope and zoom** saved next to every clip, to stabilize it in [Gyroflow](docs/r6/GYROFLOW.md). *Module, experimental.* |
 | 🔬 | **Pixel&nbsp;shift&nbsp;photos** | **40 MP photos** with about twice the detail: the sensor moves between 8 shots, and a [web page](https://simoneluconi.github.io/magiclantern-eosr/pixelshift/) merges them. [See an example](#pixel-shift-photos). *Module, experimental.* |
 | 🔭 | **Anamorphic&nbsp;preview** | See your anamorphic lens **desqueezed** on the screen, in the viewfinder and on HDMI, also while recording. 1.25x to 2x. |
-| 📐 | **Shutter&nbsp;angle<br>and&nbsp;fine&nbsp;shutter** | The shutter as on cinema cameras, **360° to 45°**, or the **speeds between Canon's**, one sensor line at a time, to clear the bands of LED lights and screens. In the menu or with the main dial, also while recording. |
+| 📐 | **Shutter&nbsp;angle<br>and&nbsp;fine&nbsp;shutter** | The shutter as on cinema cameras, **360° to 45°**, or the **speeds between Canon's**, one sensor line at a time, to clear the bands of LED lights and screens. In the menu or with the main dial, also while recording. The fine shutter works for **photos** too, with the bands shown live. |
 | 🎬 | **True&nbsp;24.00p** | Cinema 24.00 fps in 4K UHD, with Canon's own 24.00p setting. *Module, experimental.* |
 | ✂️ | **ALL-I** | Canon's own **For editing (ALL-I)**, hidden on the R6: 4K UHD and FHD up to 30p, also in Canon Log. |
 | ⏱️ | **Clips&nbsp;up&nbsp;to&nbsp;1:59:59** | **Two hours** in one clip up to 30p, and play it back on the camera. |

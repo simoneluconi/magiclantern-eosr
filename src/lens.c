@@ -43,6 +43,7 @@
 #include "lvinfo.h"
 #include "string.h"
 #include "powersave.h"
+#include "photo_shutter.h"
 
 
 // exact ISO values would break the feature of coloring ISO's :)
@@ -3629,6 +3630,15 @@ static LVINFO_UPDATE_FUNC(tv_update)
     else if (is_movie_mode())
     {
         snprintf(buffer, sizeof(buffer), "%s", lens_format_shutter_reciprocal(get_current_shutter_reciprocal_x1000(), 2));
+    }
+    #endif
+    #ifdef FEATURE_PHOTO_FINE_SHUTTER
+    /* Shoot > Fine shutter */
+    else if (photo_shutter_x100())
+    {
+        char speed[12];
+        shutter_fine_format(speed, sizeof(speed), photo_shutter_x100());
+        snprintf(buffer, sizeof(buffer), SYM_1_SLASH "%s", speed);
     }
     #endif
     /* else Canon's names (1/80, not the exact 1/82), as Canon shows them */

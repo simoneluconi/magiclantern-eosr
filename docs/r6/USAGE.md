@@ -264,6 +264,16 @@ In movie mode they cover the 16:9 image, and ML's bars sit in the black bands ab
 - **Display > Red display** (OFF / 100 / 50 / 25 / 12 %) turns the whole screen and the viewfinder red, for night and astro use. It affects the display only, not the pictures. The setting is saved.
 - **Display > Advanced settings > Color scheme** changes only ML's own graphics; "Pure Red" is the night version.
 
+### Shoot > Fine shutter
+
+- The speeds between Canon's, for photos under LED lights and of screens that show bands. Photo mode **M**, from 1/30 to 1/8000.
+- Turn it on and turn the **main dial** slowly until the bands on the screen or in the viewfinder are gone: ML shows the image with the photo's real exposure time, so what you see is what you get. Each click is one line of the sensor. Canon's shutter field and ML's bar show the real speed, e.g. 1/1149.
+- For a big change, use Canon's **Q** screen or tap the speed: ML starts again from there. In the menus, in the Q screen and on the INFO screen without image, the dial is Canon's.
+- Best with the **electronic shutter**, where the bands can go completely. With the other two they become faint.
+- It works with single shots, bursts and bracketing, and with auto ISO. Flash and bulb use Canon's speed.
+- To see the bands before the shot, leave Canon's **Expo. simulation** on. Without it the photo is right all the same.
+- Canon's own setting stays on the nearest normal step, and the photo's EXIF data shows that one (e.g. 1/1000).
+
 ### Shoot > Motion Detect
 
 - Takes a picture when the image changes ("Expo. change" or "Frame diff.").

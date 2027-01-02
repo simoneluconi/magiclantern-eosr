@@ -19,6 +19,7 @@
 #include "lvinfo.h"
 #include "powersave.h"
 #include "patch.h"
+#include "photo_shutter.h"
 
 
 #ifdef FEATURE_REC_NOTIFY
@@ -529,7 +530,7 @@ int shutter_angle_get_x10(void)
 /* 1 while ML's angle or fine speed replaces Canon's shutter */
 int shutter_angle_active(void)
 {
-    return FRAME_SHUTTER_LINES_OVERRIDE != 0;
+    return FRAME_SHUTTER_LINES_OVERRIDE != 0 && is_movie_mode();    /* photos: photo_shutter.c */
 }
 
 /* the recorded frame rate x1000. High frame rate movies (100 / 119.88p) are set as the clip they
@@ -661,13 +662,15 @@ static void lv_tv_redraw_cbr(int unused, void * arg)
     lv_tv_redraw_pending = 0;
 }
 
-/* from shutter_angle_step, with ML's shutter set or not */
-static void lv_tv_text_step(int active)
+/* from shutter_angle_step, with ML's shutter set or not; photo_x100: the fine speed of photos */
+static void lv_tv_text_step(int active, int photo_x100)
 {
     static int state;                   /* the hook: 0 not yet, 1 installed, -1 refused */
     static int shown;                   /* the value of the last redraw */
-    int x10 = 0, a = shutter_angle_get_x10();
-    if (active && a)
+    int x10 = 0, a = photo_x100 ? 0 : shutter_angle_get_x10();
+    if (photo_x100)
+        x10 = (photo_x100 + 5) / 10;
+    else if (active && a)
         x10 = shutter_fps_x1000() * 36 / a;         /* from the angle itself: 1/50, not 1/49.97 */
     else if (active)
         x10 = (shutter_fine_get_x100() + 5) / 10;
@@ -692,7 +695,7 @@ static void lv_tv_text_step(int active)
         printf("[shutter angle] Canon's shutter speed: %s (%d)\n", err ? "refused" : "on", err);
     }
     if (state != 1) return;
-    lv_tv_fine = active && !a;
+    lv_tv_fine = photo_x100 || (active && !a);
     lv_tv_x10 = x10;
     if (x10 == shown || lv_tv_redraw_pending || !lv || !liveview_display_idle() || gui_menu_shown()) return;
     lv_tv_redraw_pending = 1;
@@ -720,6 +723,17 @@ static void shutter_angle_step(void)
         canon_tv = tv;
     }
 
+    #ifdef FEATURE_PHOTO_FINE_SHUTTER
+    /* Shoot > Fine shutter has the override word while it is in use */
+    if (photo_shutter_step())
+    {
+        #ifdef LV_TV_TEXT_FUNC
+        lv_tv_text_step(0, photo_shutter_x100());
+        #endif
+        return;
+    }
+    #endif
+
     int lines = movie_m && shutter_mode_now ? shutter_angle_lines() : 0;
     /* Fine starts from Canon's speed: the first time, and when Canon's setting was changed since */
     if (movie_m && shutter_mode_now == SHUTTER_FINE && (!shutter_fine_ns || shutter_fine_tv != tv))
@@ -739,7 +753,7 @@ static void shutter_angle_step(void)
     if ((int) FRAME_SHUTTER_LINES_OVERRIDE != lines)
         FRAME_SHUTTER_LINES_OVERRIDE = lines;
     #ifdef LV_TV_TEXT_FUNC
-    lv_tv_text_step(lines != 0);
+    lv_tv_text_step(lines != 0, 0);
     #endif
 }
 
@@ -756,7 +770,7 @@ static void shutter_angle_step(void)
 int shutter_angle_owns_main_dial(void)
 {
     /* called from Canon's CC task: globals only */
-    return shutter_mode_now && shutter_angle_dial && FRAME_SHUTTER_LINES_OVERRIDE != 0;
+    return shutter_mode_now && shutter_angle_dial && shutter_angle_active();
 }
 
 int handle_shutter_angle_dial(struct event * event)
@@ -772,10 +786,7 @@ int handle_shutter_angle_dial(struct event * event)
     if (shutter_mode_now == SHUTTER_FINE)
     {
         shutter_fine_change(clicks, 0);
-        char speed[12];
-        shutter_fine_format(speed, sizeof(speed), shutter_lines_to_x100(shutter_angle_lines()));
-        NotifyBox(1500, "Shutter 1/%s", speed);
-        return 0;
+        return 0;       /* Canon's shutter field and ML's bar show it */
     }
     int idx = shutter_angle_idx + clicks;
     shutter_angle_idx = COERCE(idx, 1, COUNT(shutter_angles_x10) - 1);

@@ -1,15 +1,19 @@
 Shoot
 ~~~~~
 
+Fine shutter
+````````````
+
+For LED lights, in M: turn the **main dial** until the bands on the screen are gone.
+
 Motion Detect
 `````````````
 
-Takes a picture when the image changes. Photo mode, in LiveView. Q: trigger type, level, area size and delay. Opening the ML menu stops it.
+.. raw:: latex
 
-Shoot Preferences
-`````````````````
+    \helplabel{Shoot Preferences}
 
-**Pics at once**: pictures for each Motion Detect trigger.
+Takes a picture when the image changes. Photo mode, in LiveView. Q: trigger type, level, area size and delay. Opening the ML menu stops it. **Shoot Preferences > Pics at once**: pictures for each trigger.
 
 Pixel shift
 ```````````

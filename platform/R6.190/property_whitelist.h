@@ -46,6 +46,9 @@ const uint32_t prop_write_allow[] =
     // len 4, as Canon's firmware update "complete" dialogs request it
     // (0xE07AE806); handled by the CameraConductor (0xE0348A13).
     PROP_REBOOT,
+    // FEATURE_PHOTO_FINE_SHUTTER only (src/photo_shutter.c, src/property.c): one of Canon's
+    // own steps from 1/30 to 1/8000, Code768, len 2, as Canon's dial writes it
+    PROP_SHUTTER,
     // FEATURE_FACE_ONLY_AF only (src/focus.c, src/property.c): values 0 / 1,
     // len 4, as Canon's "Pause Movie Servo AF" button writes them (setter
     // 0xE07AA0BC from CUSTOM_InvokeFunc 0xE0BD4D5C); Canon's GUI, GMT and
