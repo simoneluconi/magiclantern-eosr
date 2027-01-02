@@ -13,7 +13,7 @@ There are three steps:
 - An R6 on firmware **1.9.0**.
 - For step 1: an **SDHC card of 32 GB or less**. It can be an old, slow card.
 - For step 2: any SD card. A 256 GB exFAT SDXC card was used in testing.
-- A PC with a card reader, Python 3, and administrator (Windows) or root (Linux) rights.
+- A computer with a card reader, Python 3 and administrator rights: **Windows, Mac or Linux**.
 - The ML build: the zip from the **[latest release](https://github.com/simoneluconi/magiclantern-eosr/releases/latest)**. It contains `autoexec.bin` and the `ML/` folder.
 
 ## About card flags
@@ -30,7 +30,7 @@ On exFAT, the flags go into both the main boot region (sectors 0-11) and the bac
 
 **Tools:**
 
-- **[`tools/card-flags/edit_card_flags.py`](../../tools/card-flags/edit_card_flags.py)** from ML. It works on FAT16, FAT32 and exFAT and takes a device path such as `/dev/sdX1`, so in practice it runs on **Linux**. Use the version in this repository. Older versions compute the exFAT checksum wrongly.
+- **Mac and Linux: [`edit_card_flags.py`](../../tools/card-flags/edit_card_flags.py)** from ML. It works on FAT16, FAT32 and exFAT, and takes the card's partition: `/dev/disk4s1` on a Mac, `/dev/sdX1` on Linux. Use the version in this repository. Older versions compute the exFAT checksum wrongly.
 - **Windows helper scripts** in [`tools/r6/`](../../tools/r6/):
   - `write_script_flag.py` writes `SCRIPT` on a FAT32 card. It also writes `SCRIPT` into the sector just before the partition, where Canon looks on larger cards.
   - `write_boot_flags.py` writes `EOS_DEVELOP` and `BOOTDISK` on FAT32.
@@ -50,10 +50,37 @@ Double-check the drive letter or device name every time. Writing to the wrong di
 Canon Basic scripts ran **only from card slot 2**, and only from an **SDHC card (32 GB or less) formatted FAT32**. They did not run from slot 1 or from SDXC/exFAT cards.
 
 1. Format the SDHC card **in the camera**. The camera formats cards of 32 GB or less as FAT32.
-2. On the PC, set the `SCRIPT` flag. With ML's tool on Linux, after unmounting the card: `sudo python3 edit_card_flags.py --script /dev/sdX1`
-3. Copy two files to the card root:
-   - `script.req`, a text file containing exactly `for DC_scriptdisk`
-   - `extend.m`, the enable script. It computes the firmware signature, calls `EnableBootDisk()` only if the signature matches R6 1.9.0, and writes the result to `BOOTFLAG.TXT` on the card.
+2. On the computer, set the `SCRIPT` flag.
+
+   **Windows:** run `write_script_flag.py` as Administrator. What to give it is at the top of the file.
+
+   **Mac:** open **Terminal** (Applications > Utilities), download the tool and list the disks:
+   ```
+   cd ~
+   curl -LO https://raw.githubusercontent.com/simoneluconi/magiclantern-eosr/main/tools/card-flags/edit_card_flags.py
+   diskutil list
+   ```
+   Find the card by its size. You need the name at the end of the line with its partition (usually `EOS_DIGITAL`), for example `disk4s1`. Use your card's name in place of `disk4s1`:
+   ```
+   diskutil unmount /dev/disk4s1
+   sudo python3 edit_card_flags.py --script /dev/disk4s1
+   diskutil mount /dev/disk4s1
+   ```
+   `sudo` asks for your Mac's password; nothing shows while you type it. The tool must end with `Written and verified`.
+   - If macOS offers to install the developer tools, accept: Python is in them. Then run the command again.
+   - "Operation not permitted": in System Settings > Privacy & Security > Full Disk Access, turn on **Terminal**, then open it again.
+   - "Resource busy": the card is still mounted. Run the `unmount` line again.
+
+   **Linux:** find the card with `lsblk`, then, with its name in place of `sdX1`:
+   ```
+   wget https://raw.githubusercontent.com/simoneluconi/magiclantern-eosr/main/tools/card-flags/edit_card_flags.py
+   sudo umount /dev/sdX1
+   sudo python3 edit_card_flags.py --script /dev/sdX1
+   ```
+   Then mount the card again.
+3. Copy two files from [`tools/r6/bootflag-enable/`](../../tools/r6/bootflag-enable/) to the card root. Check that the names stay the same, without an added `.txt`:
+   - [`script.req`](../../tools/r6/bootflag-enable/script.req), a text file containing exactly `for DC_scriptdisk`
+   - [`extend.m`](../../tools/r6/bootflag-enable/extend.m), the enable script. It computes the firmware signature, calls `EnableBootDisk()` only if the signature matches R6 1.9.0, and writes the result to `BOOTFLAG.TXT` on the card.
 4. Eject the card safely (see the Windows warning in step 2).
 5. Put the card in **slot 2**. Power on, press **Playback (▶)**, then press **SET**. Wait a few seconds, then power off.
 6. Read `BOOTFLAG.TXT` on the PC. You should see:
@@ -80,8 +107,25 @@ Any card works for ML itself, in **slot 1 or 2**, FAT32 or exFAT.
 2. Unzip the release zip to the **card root**. You should end up with `autoexec.bin` and the `ML/` folder next to `DCIM`.
 3. **On Windows, flush and eject before anything else.** Use "Safely remove hardware" and wait until Windows says the card can be removed. In testing, pulling a card without this lost data that hadn't been written yet. That corrupted the exFAT filesystem, deleted files, and the damaged card then hung the camera at boot.
 4. Set `EOS_DEVELOP` and `BOOTDISK`:
-   - Linux: unmount the card, run `sudo python3 edit_card_flags.py --eos-develop --bootdisk /dev/sdX1`, then `sync`.
-   - Windows: run `write_boot_flags.py <letter> <backup folder>` (FAT32) or `write_exfat_boot_flags.py <letter> <backup folder>` (exFAT) as Administrator.
+   - **Mac:** in Terminal, find the card's partition again (its name can change), e.g. `disk4s1`:
+     ```
+     cd ~
+     diskutil list
+     ```
+     Then, with your card's name:
+     ```
+     diskutil unmount /dev/disk4s1
+     sudo python3 edit_card_flags.py --eos-develop --bootdisk /dev/disk4s1
+     diskutil eject /dev/disk4
+     ```
+     The tool must end with `Written and verified`. The last line has the disk's name, without `s1`. macOS leaves small hidden files whose names start with `._` on the card: ML ignores them.
+   - **Linux:** find the card again with `lsblk`, then:
+     ```
+     sudo umount /dev/sdX1
+     sudo python3 edit_card_flags.py --eos-develop --bootdisk /dev/sdX1
+     sync
+     ```
+   - **Windows:** run `write_boot_flags.py <letter> <backup folder>` (FAT32) or `write_exfat_boot_flags.py <letter> <backup folder>` (exFAT) as Administrator.
      On exFAT, check afterwards that the `ML/` folder is still complete, and copy it again if not (see the note under *Tools* above).
 
      Step by step, for an exFAT card on drive `E:`:
@@ -94,7 +138,7 @@ Any card works for ML itself, in **slot 1 or 2**, FAT32 or exFAT.
         python write_exfat_boot_flags.py E C:\ml\backup
         ```
         Use your card's letter, and make sure it is the SD card. The backup folder keeps a copy of the sectors it changes.
-5. Eject safely again.
+5. Eject safely again, if the card is still in the computer's list.
 6. Optional check: compare the files on the card with the zip, for example with SHA-256 checksums. A read-only `chkdsk` should report no problems; errors that show up only in "System Volume Information" were seen and appear harmless.
 
 ---

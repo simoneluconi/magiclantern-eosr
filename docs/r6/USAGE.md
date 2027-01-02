@@ -319,7 +319,8 @@ In movie mode they cover the 16:9 image, and ML's bars sit in the black bands ab
 1. Copy the new `autoexec.bin` **and** the new `ML/` folder from the same zip over the old ones. You can keep `ML/SETTINGS/`.
    - Always update `autoexec.bin` and `ML/modules/R6_190.sym` together. A mismatch gives a symbol-file warning (see [TROUBLESHOOTING.md](TROUBLESHOOTING.md)).
    - Don't delete `autoexec.bin` first and copy the new one later. A flagged card without it hangs the camera.
-2. Flush and safely eject (Windows), or `sync` and unmount (Linux).
+   - **On a Mac**, **Replace** in Finder deletes the whole old `ML/` folder, your settings included. To keep them, unzip over the card in Terminal instead, with your file and card names: `unzip -o ~/Downloads/magiclantern-eosr-R6-1.9.0-v0.6.3.zip -d /Volumes/EOS_DIGITAL`
+2. Safely eject the card (Windows, Mac), or `sync` and unmount it (Linux).
 3. The card flags stay in place. You don't need to set them again.
 
 On builds with PTP enabled, you can also update over USB (see [USB-PTP.md](USB-PTP.md)).
