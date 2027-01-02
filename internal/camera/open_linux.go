@@ -118,7 +118,16 @@ func open() (Conn, error) {
 			err = p.ioctl(usbClaim, unsafe.Pointer(&p.iface))
 		}
 	}
-	if errors.Is(err, unix.EBUSY) { // a driver of the kernel
+	driver := func() string {
+		l, _ := filepath.Glob(dir + "/*:1.0/driver")
+		for _, d := range l {
+			if t, err := os.Readlink(d); err == nil {
+				return filepath.Base(t)
+			}
+		}
+		return ""
+	}
+	if errors.Is(err, unix.EBUSY) && driver() != "usbfs" { // a driver of the kernel; usbfs is another program, which keeps it
 		x := driverIoctl{code: usbDisconnect}
 		p.ioctl(usbIoctl, unsafe.Pointer(&x))
 		err = p.ioctl(usbClaim, unsafe.Pointer(&p.iface))
