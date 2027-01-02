@@ -16,7 +16,7 @@ jobs:
         continue-on-error: true
         run: |
           set +e; go vet -unsafeptr=false ./... ; go vet -unsafeptr=false -tags fakecam ./internal/...
-          go test -count=1 -v ./internal/camera 2>&1 | grep -v "=== RUN" | head -60; go test -count=1 -v -tags fakecam ./internal/app 2>&1 | grep -E "^(---|ok|FAIL|PASS|    )"
+          go test -count=1 -v ./internal/camera ./cameras ./project 2>&1 | grep -v "=== RUN" | head -60; go test -count=1 -v -tags fakecam ./internal/app 2>&1 | grep -E "^(---|ok|FAIL|PASS|    )"
       - name: screens
         continue-on-error: true
         run: |

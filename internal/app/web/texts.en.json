@@ -1,19 +1,15 @@
 {
   "title": "Magic Lantern Webcam",
+  "camera": "camera",
   "step": "Step {n} of {of}",
   "steps": { "connect": "Camera connected", "ml": "Magic Lantern ready", "movie": "Dial on movie", "picture": "Picture" },
   "looking": "This page goes on by itself as soon as it's done.",
-  "links": {
-    "tool": "https://simoneluconi.github.io/magiclantern-eosr/#start",
-    "help": "https://github.com/simoneluconi/magiclantern-eosr/blob/main/docs/r6/USAGE.md",
-    "ask": "https://github.com/simoneluconi/magiclantern-eosr/issues",
-    "obs": "https://obsproject.com/download"
-  },
+  "obs": "https://obsproject.com/download",
 
   "connect": {
     "none": {
       "title": "Connect your camera",
-      "steps": ["Connect the EOS R6 to this computer with a USB cable.", "Switch the camera on."],
+      "steps": ["Connect your camera to this computer with a USB cable.", "Switch the camera on."],
       "tips": {
         "title": "The camera is connected, but nothing happens?",
         "list": ["Close other programs that use the camera, for example EOS Utility.", "Try another cable. Some cables only charge.", "If your camera's menu has **Choose USB connection app**, set it to **Photo Import/Remote Control**."]
@@ -24,15 +20,15 @@
       "text": "Close programs that use the camera: EOS Utility, a photo program, a second webcam program. Then take the cable out and put it in again."
     },
     "other": {
-      "title": "This camera is not an EOS R6",
-      "text": "A Canon camera is connected, but this program only works with the **EOS R6** (not the R6 Mark II). Connect that one."
+      "title": "This camera can't be a webcam yet",
+      "text": "Magic Lantern's webcam doesn't work with the **{camera}** yet. If you have another camera for it, connect that one."
     },
     "permission": {
       "title": "Allow the camera",
       "text": "Your system doesn't let programs use this camera yet. It needs your OK once, with your password.",
       "button": "Allow",
       "byhand": "Your system can't ask you here. Save this line as the file /etc/udev/rules.d/70-magic-lantern-webcam.rules, then take the cable out and put it in again:",
-      "rule": "SUBSYSTEM==\"usb\", ATTR{idVendor}==\"04a9\", ATTR{idProduct}==\"32f5\", MODE=\"0660\", TAG+=\"uaccess\""
+      "rule": "SUBSYSTEM==\"usb\", ATTR{idVendor}==\"04a9\", ATTR{idProduct}==\"{usb}\", MODE=\"0660\", TAG+=\"uaccess\""
     }
   },
 
@@ -58,7 +54,7 @@
     "byhand": {
       "title": "Switch on the webcam part",
       "text": "It didn't work from here. On the camera:",
-      "steps": ["Press the **Trash** button: Magic Lantern's menu opens.", "Go to the **Modules** tab and choose **usbcam**.", "Press **SET**, then switch the camera off and on again."]
+      "steps": ["Open Magic Lantern's menu.", "Go to the **Modules** tab and choose **usbcam**.", "Press **SET**, then switch the camera off and on again."]
     },
     "restart": {
       "title": "Switch the camera off and on again",
@@ -72,7 +68,7 @@
 
   "movie": {
     "title": "Turn the dial to movie",
-    "text": "On top of the camera, turn the mode dial to the **movie camera**."
+    "text": "Turn the camera's mode dial to the **movie** position."
   },
 
   "choose": {
@@ -80,31 +76,19 @@
     "text": "The choices below are right for most people. You can change them later.",
     "button": "Start"
   },
-  "size": { "title": "Picture size", "names": ["1080p", "1440p", "4K"], "notes": ["right for video calls", "sharper", "the most detail"] },
+  "size": { "title": "Picture size", "names": { "1080": "1080p", "1440": "1440p", "2160": "4K" }, "notes": { "1080": "right for video calls", "1440": "sharper", "2160": "the most detail" } },
   "rate": {
     "title": "Pictures a second",
     "slow": "cooler, for long calls", "fast": "smoother, less distortion when things move",
-    "fixed": "Your camera's movie setting is one that this program doesn't change, because it couldn't put it back. To choose, set Movie rec. quality to a normal 4K one (IPB) in the camera's menu.",
+    "fixed": "Your camera's movie setting is one that this program doesn't change, because it couldn't put it back. To choose, pick another one in the camera's menu.",
     "rec": "You can change this when the camera has stopped recording.",
     "back": "Your own movie setting comes back at the end."
   },
   "quality": { "title": "Quality", "names": ["High", "Less data"], "notes": ["the best", "nearly the same, lighter for the computer"] },
   "usb2": "**USB 2 cable or port:** about {n} pictures a second arrive with these choices. For all of them use a USB 3 cable, straight into a USB 3 port, without a hub.",
-  "about": "about {n} with this cable",
 
   "setting": {
-    "raw": { "title": "Switch RAW video off", "text": "Magic Lantern is set to record RAW. The webcam can't work together with it.",
-      "steps": ["Press the **Trash** button on the camera.", "In the **Movie** tab choose **RAW video (CRM)** and press **SET**, so that it says **OFF**.", "Press **Trash** again."] },
-    "opengate": { "title": "Switch open gate off", "text": "Magic Lantern's **Open gate 4K** is on. The webcam can't work together with it.",
-      "steps": ["Press the **Trash** button on the camera.", "In the **Movie** tab choose **Open gate 4K** and set it to **OFF**.", "Press **Trash** again."] },
-    "dci": { "title": "Switch 4K DCI off", "text": "Magic Lantern's **4K DCI** is on. The webcam can't work together with it.",
-      "steps": ["Press the **Trash** button on the camera.", "In the **Movie** tab choose **4K DCI** and press **SET**, so that it says **OFF**.", "Press **Trash** again."] },
-    "digitalis": { "title": "Switch Movie digital IS off", "text": "Canon's digital stabilizer makes another kind of picture, which can't be sent.",
-      "steps": ["Press **MENU** on the camera.", "In the red camera tab choose **IS (Image Stabilizer) mode**.", "Set **Digital IS** to **Off**."] },
-    "size": { "title": "Set the camera to 4K", "text": "This program didn't do it by itself: it couldn't put your own movie setting back exactly.",
-      "steps": ["Press **MENU** on the camera.", "In the red camera tab choose **Movie rec. quality**.", "Set **High Frame Rate** to **Disable**, and choose **4K** with **IPB**."] },
-    "crop": { "title": "Switch movie cropping off", "text": "The camera is set to use only the middle of the picture.",
-      "steps": ["Press **MENU** on the camera.", "In the red camera tab choose **Movie cropping**.", "Set it to **Disable**."] }
+    "other": { "title": "Change one thing on the camera", "text": "The webcam can't start yet. Your camera says: **{text}**" }
   },
 
   "starting": { "title": "Starting the picture…", "text": "This takes a few seconds." },
@@ -147,6 +131,7 @@
     "temp": "Temperature", "heat": "Left before it gets too warm", "battery": "Battery", "data": "Data over USB", "ml": "Magic Lantern",
     "power": "For long calls use a mains adapter, or USB power if your camera takes it.",
     "log": "Show the details for a question to us",
+    "help": "Help",
     "ask": "Ask us",
     "licences": "Licences"
   },

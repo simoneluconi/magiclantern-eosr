@@ -20,14 +20,16 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"mlwebcam/project"
 )
 
 const syso = "rsrc_windows_amd64.syso"
 
-const (
-	appName = "Magic Lantern Webcam"
-	file    = "Magic-Lantern-Webcam"
-	bundle  = "io.github.simoneluconi.magiclantern-webcam"
+var (
+	appName = project.This.AppName()
+	file    = project.This.Program
+	bundle  = project.This.AppID
 )
 
 var assets = map[string]string{"windows": file + "-Windows.exe", "darwin": file + "-Mac.zip", "linux": file + "-Linux.tar.gz"}

@@ -1,4 +1,4 @@
-// Magic Lantern Webcam: the Canon EOS R6 as a webcam over USB, with Magic Lantern's usbcam module. One page in the
+// Magic Lantern Webcam: a Canon camera as a webcam over USB, with Magic Lantern's usbcam module. One page in the
 // browser shows the way; other programs (OBS) get the picture from an address on this computer.
 package main
 

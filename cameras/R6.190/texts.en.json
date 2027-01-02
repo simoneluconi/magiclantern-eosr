@@ -1,0 +1,30 @@
+{
+  "ml": {
+    "off": { "picture": {"title": "Modules", "rows": [["gyrolog", "OFF"], ["pixshift", "OFF"], ["bleusb", "OFF"], ["usbcam", "ON"]], "mark": 4} },
+    "byhand": {
+      "steps": ["Press the **Trash** button: Magic Lantern's menu opens.", "Go to the **Modules** tab and choose **usbcam**.", "Press **SET**, then switch the camera off and on again."],
+      "picture": {"title": "Modules", "rows": [["gyrolog", "OFF"], ["pixshift", "OFF"], ["bleusb", "OFF"], ["usbcam", "ON"]], "mark": 4, "press": "trash"} }
+  },
+  "movie": { "text": "On top of the camera, turn the mode dial to the **movie camera**." },
+  "rate": { "fixed": "Your camera's movie setting is one that this program doesn't change, because it couldn't put it back. To choose, set Movie rec. quality to a normal 4K one (IPB) in the camera's menu." },
+  "setting": {
+    "raw": { "title": "Switch RAW video off", "text": "Magic Lantern is set to record RAW. The webcam can't work together with it.",
+      "steps": ["Press the **Trash** button on the camera.", "In the **Movie** tab choose **RAW video (CRM)** and press **SET**, so that it says **OFF**.", "Press **Trash** again."],
+      "picture": {"press": "trash", "title": "Movie", "rows": [["Open gate 4K", "OFF"], ["4K DCI", "OFF"], ["RAW video (CRM)", "OFF"], ["Shutter", "Default"]], "mark": 3} },
+    "opengate": { "title": "Switch open gate off", "text": "Magic Lantern's **Open gate 4K** is on. The webcam can't work together with it.",
+      "steps": ["Press the **Trash** button on the camera.", "In the **Movie** tab choose **Open gate 4K** and set it to **OFF**.", "Press **Trash** again."],
+      "picture": {"press": "trash", "title": "Movie", "rows": [["Open gate 4K", "OFF"], ["4K DCI", "OFF"], ["RAW video (CRM)", "OFF"], ["Shutter", "Default"]], "mark": 1} },
+    "dci": { "title": "Switch 4K DCI off", "text": "Magic Lantern's **4K DCI** is on. The webcam can't work together with it.",
+      "steps": ["Press the **Trash** button on the camera.", "In the **Movie** tab choose **4K DCI** and press **SET**, so that it says **OFF**.", "Press **Trash** again."],
+      "picture": {"press": "trash", "title": "Movie", "rows": [["Open gate 4K", "OFF"], ["4K DCI", "OFF"], ["RAW video (CRM)", "OFF"], ["Shutter", "Default"]], "mark": 2} },
+    "digitalis": { "title": "Switch Movie digital IS off", "text": "Canon's digital stabilizer makes another kind of picture, which can't be sent.",
+      "steps": ["Press **MENU** on the camera.", "In the red camera tab choose **IS (Image Stabilizer) mode**.", "Set **Digital IS** to **Off**."],
+      "picture": {"press": "menu", "title": "SHOOT", "rows": [["Movie rec. quality", "4K"], ["Movie cropping", "Disable"], ["IS (Image Stabilizer) mode", ""]], "mark": 3} },
+    "size": { "title": "Set the camera to 4K", "text": "This program didn't do it by itself: it couldn't put your own movie setting back exactly.",
+      "steps": ["Press **MENU** on the camera.", "In the red camera tab choose **Movie rec. quality**.", "Set **High Frame Rate** to **Disable**, and choose **4K** with **IPB**."],
+      "picture": {"press": "menu", "title": "SHOOT", "rows": [["Movie rec. quality", "4K"], ["Movie cropping", "Disable"], ["IS (Image Stabilizer) mode", ""]], "mark": 1} },
+    "crop": { "title": "Switch movie cropping off", "text": "The camera is set to use only the middle of the picture.",
+      "steps": ["Press **MENU** on the camera.", "In the red camera tab choose **Movie cropping**.", "Set it to **Disable**."],
+      "picture": {"press": "menu", "title": "SHOOT", "rows": [["Movie rec. quality", "4K"], ["Movie cropping", "Disable"], ["IS (Image Stabilizer) mode", ""]], "mark": 2} }
+  }
+}

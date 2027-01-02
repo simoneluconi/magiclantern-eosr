@@ -22,6 +22,7 @@ for await (const s of lines()) {
   const wide = (await cdp("Runtime.evaluate", { expression: "document.documentElement.scrollWidth" })).result.value; if (wide > w) console.log(name, "WIDER", wide);
   await cdp("Emulation.setDeviceMetricsOverride", { width: w, height: Math.max(820, tall), deviceScaleFactor: 1, mobile: false }); await sleep(250);
   writeFileSync(out + "/" + name + ".png", Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).data, "base64"));
-  await cdp("Emulation.clearDeviceMetricsOverride"); console.log("shot " + name);
+  await cdp("Emulation.clearDeviceMetricsOverride");
+  console.log("on " + (await cdp("Runtime.evaluate", { expression: "document.getElementById('screen').dataset.screen.split('-')[0]" })).result.value); console.log("shot " + name);
 }
 await cdp("Browser.close").catch(() => {}); ws.close(); process.exit(0);

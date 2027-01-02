@@ -56,10 +56,8 @@ func newBulk(p pipe) (*bulkConn, error) {
 	return c, nil
 }
 
-func (c *bulkConn) Close() {
-	c.Do(opCloseSession, nil, nil, false)
-	c.pipe.close()
-}
+// Close leaves the session open, see Camera.Local; the next program finds it so.
+func (c *bulkConn) Close() { c.pipe.close() }
 
 func container(kind, code uint16, id uint32, params []uint32, payload []byte) []byte {
 	le := binary.LittleEndian

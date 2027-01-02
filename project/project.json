@@ -1,0 +1,7 @@
+{
+  "repo": "simoneluconi/magiclantern-eosr",
+  "guide": "blob/main/docs/r6/USAGE.md",
+  "install": "https://simoneluconi.github.io/magiclantern-eosr/#start",
+  "program": "Magic-Lantern-Webcam",
+  "app_id": "io.github.simoneluconi.magiclantern-webcam"
+}

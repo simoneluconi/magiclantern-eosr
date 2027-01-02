@@ -2,6 +2,7 @@ package camera
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -175,23 +176,22 @@ func open() (Conn, error) {
 	if err := m.call(managerGetDevices, ptr(&ids[0]), ptr(&n)); err != nil {
 		return nil, err
 	}
-	id, other := "", false
+	var found []string
+	var products []int
 	for _, p := range ids[:min(int(n), len(ids))] {
 		if p == nil {
 			continue
 		}
 		s := strings.ToLower(windows.UTF16PtrToString(p))
 		windows.CoTaskMemFree(unsafe.Pointer(p))
-		if strings.Contains(s, fmt.Sprintf("vid_%04x&pid_%04x", Vendor, Product)) {
-			id = s
-		} else if strings.Contains(s, fmt.Sprintf("vid_%04x&pid_", Vendor)) {
-			other = true
+		if _, rest, ok := strings.Cut(s, fmt.Sprintf("vid_%04x&pid_", Vendor)); ok && len(rest) >= 4 {
+			if n, err := strconv.ParseInt(rest[:4], 16, 32); err == nil {
+				found, products = append(found, s), append(products, int(n))
+			}
 		}
 	}
-	if id == "" {
-		if other {
-			return nil, ErrOther
-		}
+	i := pick(products)
+	if i < 0 {
 		return nil, ErrNone
 	}
 	info, err := create(&classValues, &iidValues)
@@ -206,7 +206,7 @@ func open() (Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	w, _ := windows.UTF16PtrFromString(id)
+	w, _ := windows.UTF16PtrFromString(found[i])
 	if err := dev.call(deviceOpen, ptr(w), uintptr(info)); err != nil {
 		dev.free()
 		if err == hresult(0x80070005) || err == hresult(0x80070020) || err == hresult(0x800700aa) {

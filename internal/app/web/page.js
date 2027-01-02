@@ -1,8 +1,8 @@
 // The page follows the program: once a second it asks where things are, and shows that one screen. All texts are in
-// texts.en.json; **two stars** make bold.
+// texts.en.json, and what one camera says differently in cameras/; **two stars** make bold.
 "use strict";
 
-let T, info = { system: "", version: "", address: "" }, state = null, shown = "", ended = false, lost = 0;
+let T, BASE, CAMERA = {}, info = { system: "", version: "", address: "", links: {} }, state = null, shown = "", ended = false, lost = 0;
 let parts = {}; // of the live screen: what changes without drawing it again
 const main = document.getElementById("screen");
 
@@ -38,7 +38,9 @@ function screen(id, ...children) {
   const again = shown === id;
   shown = id;
   parts = {};
+  const old = main.querySelector("img.view");
   main.replaceChildren(...children.flat(Infinity).filter(Boolean));
+  if (old && !old.isConnected) old.src = ""; // ends its stream: a browser has only six connections for a page
   main.id = "screen";
   main.dataset.screen = id;
   if (!again) { main.focus({ preventScroll: true }); scrollTo(0, 0); }
@@ -55,29 +57,42 @@ function way(step) {
     WAY.map((k, i) => el("li", { class: i < at ? "ok" : i === at ? "run" : "" }, T.steps[k])));
 }
 
+// what belongs to the camera: its words over ours, and its drawings. A camera without its own gets only ours
+async function camera(port) {
+  const c = { port, texts: {}, back: "", dial: "" };
+  if (port) {
+    const get = async (f) => { const r = await fetch("cameras/" + port + "/" + f); if (!r.ok) throw new Error(f); return r; };
+    c.texts = await (await get("texts.en.json")).json();
+    c.back = await (await get("camera.svg")).text();
+    c.dial = await (await get("dial.svg")).text();
+  }
+  const over = (a, b) => {
+    const plain = (x) => x && typeof x === "object" && !Array.isArray(x);
+    const r = { ...a };
+    for (const [k, v] of Object.entries(b)) r[k] = plain(v) && plain(a[k]) && k !== "picture" ? over(a[k], v) : v;
+    return r;
+  };
+  T = over(BASE, c.texts);
+  CAMERA = c;
+}
+
 function guide(id, step, t, picture, ...more) {
   screen(id, el("div", { class: "split" },
     el("div", {},
       p(fill(T.step, { n: PLACE[step] + 1, of: WAY.length }), "lead"),
       el("h1", {}, t.title),
-      t.text && p(t.text),
+      t.text && p(fill(t.text, { camera: state.cam.name || T.camera, text: state.text || "" })),
       t.steps && ol(t.steps),
       more),
     el("div", {}, picture && el("div", { class: "pic" }), way(step), step !== "choose" && p(T.looking, "dim small"))));
-  if (picture) main.querySelector(".pic").innerHTML = PICTURES[picture]; // our own drawings
+  if (picture) main.querySelector(".pic").append(picture);
 }
 
 // ---- choices
 
-const KB = [[594, 365], [1050, 635], [2230, 1395]]; // a detailed picture of each size and quality, measured
-const USB2 = 35000; // KB a second
-const possible = (size, quality) => Math.floor(USB2 / KB[size][quality]);
-
-function rates() {
-  const c = state.cam;
-  const slow = c.fps && c.fps <= 30 ? Math.round(c.fps) : c.ntsc ? 30 : 25;
-  return [slow, c.ntsc ? 60 : 50];
-}
+// how many pictures a second USB 2 passes: the camera says how large they are
+const possible = (size, quality) => Math.floor(state.cam.usb2 / size.kb[quality]);
+const rates = () => state.cam.rates.map(Math.round);
 
 // one row of choices; on click the order goes out
 function options(what, title, names, notes, value, off) {
@@ -90,16 +105,16 @@ function options(what, title, names, notes, value, off) {
 
 function choices() {
   const s = state.prefs, c = state.cam, r = rates();
-  const usb2 = c.usb === 2, want = r[s.fast ? 1 : 0];
+  const usb2 = c.usb === 2, want = r[s.fast && r.length > 1 ? 1 : 0];
   const canRate = c.canRate || !c.fps || state.step === "choose";
-  const actual = c.fps > 30 ? 1 : 0;
-  const list = [
-    options("size", T.size.title, T.size.names, T.size.notes, s.size),
-    options("fast", T.rate.title, r.map(String), [T.rate.slow, T.rate.fast], canRate ? (s.fast ? 1 : 0) : actual, !canRate),
-  ];
-  if (!canRate) list.push(p(c.rec ? T.rate.rec : T.rate.fixed, "dim small"));
+  const actual = r.length > 1 && c.fps > (r[0] + r[1]) / 2 ? 1 : 0;
+  const list = [options("size", T.size.title, c.sizes.map((z) => T.size.names[z.h] || z.w + " × " + z.h), c.sizes.map((z) => T.size.notes[z.h]), state.size)];
+  if (r.length > 1) {
+    list.push(options("fast", T.rate.title, r.map(String), [T.rate.slow, T.rate.fast], canRate ? (s.fast ? 1 : 0) : actual, !canRate));
+    if (!canRate) list.push(p(c.rec ? T.rate.rec : T.rate.fixed, "dim small"));
+  }
   list.push(options("quality", T.quality.title, T.quality.names, T.quality.notes, s.quality));
-  const n = possible(s.size, s.quality);
+  const n = possible(c.sizes[state.size], s.quality);
   if (usb2 && n < (canRate ? want : c.fps) - 2) list.push(p(fill(T.usb2, { n }), "warn"));
   return list;
 }
@@ -114,28 +129,30 @@ function draw() {
       const more = [];
       if (w === "permission") {
         if (s.can) more.push(el("div", { class: "row" }, button(t.button, (e) => { e.target.disabled = true; order("allow"); }, "btn main")));
-        else more.push(p(t.byhand), el("code", { class: "line" }, t.rule));
+        else more.push(p(t.byhand), el("code", { class: "line" }, fill(t.rule, { usb: s.usbid })));
       }
       if (t.tips) more.push(el("div", { class: "tips" }, el("h2", {}, t.tips.title), el("ul", { class: "needs" }, t.tips.list.map((x) => el("li", {}, rich(x))))));
-      return guide("connect-" + w, "connect", t, "connect", more);
+      return guide("connect-" + w, "connect", t, connection(CAMERA.back), more);
     }
     case "ml": {
       const t = T.ml[w] || T.ml.none;
       const more = [];
       if (w === "off") more.push(el("div", { class: "row" }, button(t.button, (e) => { e.target.disabled = true; order("enable"); }, "btn main")));
       if (t.after) more.push(p(t.after));
-      if (t.link) more.push(el("div", { class: "row" }, link(t.link, T.links.tool)));
-      return guide("ml-" + w, "ml", t, { off: "usbcam", byhand: "modules" }[w] || "power", more);
+      if (t.link) more.push(el("div", { class: "row" }, link(t.link, info.links.install)));
+      return guide("ml-" + w, "ml", t, drawing(CAMERA.back, t.picture || { press: "power" }), more);
     }
     case "movie":
-      return guide("movie", "movie", T.movie, "dial");
-    case "setting":
-      return guide("setting-" + w, "setting", T.setting[w], ["raw", "opengate", "dci"].includes(w) ? "trash" : "menu");
+      return guide("movie", "movie", T.movie, drawing(CAMERA.dial));
+    case "setting": {
+      const t = T.setting[w] || T.setting.other;
+      return guide("setting-" + w, "setting", t, drawing(CAMERA.back, t.picture));
+    }
     case "choose":
-      return guide("choose", "choose", T.choose, "", choices(),
+      return guide("choose", "choose", T.choose, null, choices(),
         el("div", { class: "row" }, button(T.choose.button, () => order("go"), "btn main")));
     case "starting":
-      if (shown !== "live") return guide("starting", "starting", T.starting, "camera");
+      if (shown !== "live") return guide("starting", "starting", T.starting, drawing(CAMERA.back));
       return; // a change of size or rate: the live screen stays
     case "live":
       return live();
@@ -146,11 +163,10 @@ function draw() {
 }
 
 function live() {
-  const img = el("img", { class: "view", src: "picture?" + Date.now(), alt: T.live.title });
   const c = state.cam;
-  const focusText = c.manual ? T.live.manual : !c.servo ? T.live.servooff : c.faceOnly ? T.live.faceonly : T.live.servoon;
+  const focusText = c.manual ? T.live.manual : !c.canServo || !c.servo ? T.live.servooff : c.faceOnly ? T.live.faceonly : T.live.servoon;
   const on = state.prefs.servo ? state.prefs.servo === 1 : c.servo;
-  const keep = shown === "live" ? main.querySelector("img.view") : null;
+  const img = shown === "live" && main.querySelector("img.view") || el("img", { class: "view", src: "picture?" + Date.now(), alt: T.live.title });
   const now = el("p", { class: "now" });
   const rec = el("p", { class: "dim small", hidden: !c.rec }, T.live.rec);
   const seen = el("p", { class: "seen", hidden: true }, T.use.seen);
@@ -162,18 +178,18 @@ function live() {
     copy.textContent = T.use.copied;
     setTimeout(() => { copy.textContent = T.use.copy; }, 2000);
   }, "btn main");
-  const s = state.prefs, [w, h] = [[1920, 1080], [2560, 1440], [3840, 2160]][s.size];
+  const s = state.prefs, { w, h } = c.sizes[state.size];
   const fps = c.canRate ? rates()[s.fast ? 1 : 0] : Math.round(c.fps);
   const log = el("textarea", { readonly: true, hidden: true, "aria-label": T.more.log });
   screen("live",
     el("div", { class: "title" }, el("span", { class: "dot" }), el("h1", {}, T.live.title)),
     now,
     el("div", { class: "stage" },
-      el("div", {}, el("div", { class: "frame" }, keep || img), rec,
+      el("div", {}, el("div", { class: "frame" }, img), rec,
         el("fieldset", { class: "opts" }, el("legend", {}, T.live.focus),
           el("div", { class: "focus" },
             button(T.live.focusonce, (e) => { e.target.disabled = true; setTimeout(() => { e.target.disabled = false; }, 2500); order("focus"); }),
-            el("label", { class: "switch" }, el("input", { type: "checkbox", checked: on, disabled: c.manual, onchange: (e) => order("servo", e.target.checked ? 1 : 0) }), el("span", {}, T.live.servo))),
+            c.canServo && el("label", { class: "switch" }, el("input", { type: "checkbox", checked: on, disabled: c.manual, onchange: (e) => order("servo", e.target.checked ? 1 : 0) }), el("span", {}, T.live.servo))),
           p(focusText, "dim small"))),
       el("div", { class: "panel" }, choices())),
     el("div", { class: "row end" }, button(T.live.stop, (e) => { e.target.disabled = true; order("stop"); }, "btn"), p(T.live.open, "dim small")),
@@ -182,7 +198,7 @@ function live() {
         el("div", {}, ol((T.use.steps[info.system] || T.use.steps.linux).map((t) => fill(t, { w, h })))),
         el("div", {}, el("div", { class: "ask" }, el("h3", {}, T.use.address), address, el("div", { class: "row" }, copy)),
           fps > 30 && p(fill(T.use.smooth, { n: fps }), "small"), p(T.use.sound, "small"),
-          p(""), link(T.use.get, T.links.obs, "btn")))),
+          p(""), link(T.use.get, T.obs, "btn")))),
     el("section", { class: "more" }, el("h2", {}, T.more.title), facts,
       p(T.more.power, "dim small"), c.canRate && p(T.rate.back, "dim small"),
       button(T.more.log, async (e) => { log.value = await (await fetch("api/log")).text(); log.hidden = false; e.target.hidden = true; log.focus(); log.select(); }, "link"), log));
@@ -193,7 +209,7 @@ function live() {
 // what makes the live screen different enough to draw it again
 function liveKey() {
   const c = state.cam;
-  return JSON.stringify([state.prefs, c.canRate, c.rec && !c.canRate, c.manual, c.servo, c.faceOnly, c.usb, c.ntsc, c.fps > 30]);
+  return JSON.stringify([state.prefs, c.canRate, c.rec && !c.canRate, c.manual, c.servo, c.faceOnly, c.usb, c.sizes, c.rates, c.fps > 30]);
 }
 
 function refresh() {
@@ -209,12 +225,17 @@ function refresh() {
 
 // ---- following the program
 
-const key = () => state.step + "|" + state.why + "|" + state.can + (state.step === "choose" ? JSON.stringify([state.prefs, state.cam.ntsc, state.cam.usb, state.cam.fps]) : "");
+const key = () => state.step + "|" + state.why + "|" + state.can + (state.step === "choose" ? JSON.stringify([state.prefs, state.cam.sizes, state.cam.rates, state.cam.usb, state.cam.fps]) : state.text || "");
 let last = "";
 
 async function look() {
   if (ended) return;
-  try { state = await (await api("state")).json(); lost = 0; } catch { if (++lost > 2) end(); return; }
+  try {
+    const s = await (await api("state")).json();
+    if (s.port !== CAMERA.port) await camera(s.port);
+    state = s;
+    lost = 0;
+  } catch { if (++lost > 2) end(); return; }
   if (state.step === "live" && shown === "live") {
     if (parts.key !== liveKey()) live(); else refresh();
     last = key();
@@ -235,11 +256,11 @@ async function close() {
 }
 
 async function start() {
-  T = await (await fetch("texts.en.json")).json();
+  T = BASE = await (await fetch("texts.en.json")).json();
   info = await (await api("info")).json();
   document.title = T.title;
   const foot = document.getElementById("foot");
-  foot.append(p(T.foot), link(T.more.ask, T.links.ask, "link"), link(T.more.licences, "licences.txt", "link"), el("span", {}, info.version));
+  foot.append(p(T.foot), link(T.more.help, info.links.guide, "link"), link(T.more.ask, info.links.ask, "link"), link(T.more.licences, "licences.txt", "link"), el("span", {}, info.version));
   new EventSource("api/alive"); // the program ends some time after this connection does
   addEventListener("pagehide", () => { if (!ended) fetch("api/bye", { method: "POST", headers: { "X-Webcam": "1" }, body: "{}", keepalive: true }); });
   await look();

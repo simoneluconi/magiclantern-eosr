@@ -59,6 +59,11 @@ code.line { display: block; padding: 14px 16px; margin: 10px 0; background: #0e0
 .count { font-size: 30px; font-weight: 680; color: var(--hot); }
 
 .pic svg { width: 100%; height: auto; display: block; }
+.pic .part .ring { display: none; }
+.pic .part.on .ring { display: inline; }
+.pic .part.on .key { fill: var(--hot); }
+.pic .part.on .mark { fill: #1b0b08; }
+.pic .part.on .line { stroke: #1b0b08; }
 .pic .ring { fill: none; stroke: var(--hot); stroke-width: 5; transform-box: fill-box; transform-origin: center; animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { transform: scale(1.12); opacity: .55; } }
 

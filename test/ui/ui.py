@@ -24,35 +24,42 @@ def want(step,why,t=8):
     bad+=1; print('FAIL: wanted',step,why,'got',s['step'],s['why'])
 B=subprocess.Popen(['node',os.path.join(here,'shot.mjs'),U,out,'-'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,bufsize=1)
 def shot(name,w=1180,js=''):
+    global bad
     time.sleep(1.1) # the page asks once a second
     B.stdin.write('%s:%d%s\n'%(name,w,':'+js if js else '')); B.stdin.flush()
     while True:
         l=B.stdout.readline().strip()
         if l=='shot '+name or not l: break
-        print('  ',name,l)
+        if l.startswith('on '): # the screen that the page really shows
+            if l[3:]!=state()['step']: bad+=1; print('FAIL:',name,'shows',l[3:],'not',state()['step'])
+        else: print('  ',name,l)
 def done(): pass
 on=dict(ML=True,Module=True)
 fake(Open='none'); want('connect','none'); time.sleep(2); shot('01-connect'); done()
 fake(Open='busy'); want('connect','busy'); shot('02-busy'); done()
-fake(Open='other'); want('connect','other'); shot('03-other'); done()
+fake(Name='Canon EOS X9'); want('connect','other'); shot('03-other'); done()
 fake(Open='permission'); want('connect','permission'); shot('04-permission-linux'); done()
 fake(); want('ml','none'); shot('05-no-magic-lantern'); done()
 fake(Open='none'); want('connect','none'); fake(ML=True); want('ml','old'); shot('06-old-magic-lantern'); done()
 fake(Open='none'); want('connect','none'); fake(ML=True,Files={'ML/MODULES/USBCAM.MO':'x'}); want('ml','off'); shot('07-module-off'); done()
 do('enable'); want('ml','restart'); shot('08-module-restart'); done()
-fake(Open='none'); want('connect','none'); fake(**on,Status={'movie':'0','blocked':'1'}); want('movie',''); shot('09-dial'); done()
-for n,(b,w) in enumerate((('2','raw'),('3','opengate'),('4','dci'),('7','digitalis'))):
+fake(Open='none'); want('connect','none'); fake(**on,Status={'blocked':'movie'}); want('movie',''); shot('09-dial'); done()
+for n,(b,w) in enumerate((('raw','raw'),('opengate','opengate'),('dci','dci'),('digitalis','digitalis'))):
     fake(**on,Status={'blocked':b}); want('setting',w); shot('1%d-%s'%(n,w)); done()
+fake(**on,Status={'blocked':'lid','blockedtext':'Close the lid.'}); want('setting','lid'); shot('13b-other-setting'); done()
 fake(**on); want('choose',''); shot('14-choose'); shot('14-choose-phone',420); done()
 fake(**on,Status={'usb':'2'}); do('size',2); do('fast',1); time.sleep(.8); shot('15-choose-usb2'); done(); do('size',0); do('fast',0)
 fake(**on,Status={'usb':'3'}); do('go'); s=want('live','',12); shot('20-live'); shot('20-live-phone',420); done()
 fake(**on,Status={'usb':'2'},Rate=25); do('size',2); do('fast',1); time.sleep(4); print('4K 50 usb2',state()['live'],state()['step']); shot('21-live-usb2'); done()
 fake(Open='none'); want('connect','none'); fake(**on,Status={'setok':'0','fps':'2400'}); do('size',1); time.sleep(6); print(state()['step']); shot('22-live-rate-fixed'); done()
-fake(Open='none'); want('connect','none'); fake(**on,Status={'setok':'0','blocked':'5','fps':'12000'}); want('setting','size',14); shot('23-size'); done()
-fake(Open='none'); want('connect','none'); fake(**on,Status={'setok':'0','blocked':'6','fps':'2500'}); want('setting','crop',14); shot('24-crop'); done()
+fake(Open='none'); want('connect','none'); fake(**on,Status={'setok':'0','blocked':'size','fps':'12000'}); want('setting','size',14); shot('23-size'); done()
+fake(Open='none'); want('connect','none'); fake(**on,Status={'setok':'0','blocked':'crop','fps':'2500'}); want('setting','crop',14); shot('24-crop'); done()
 fake(**on); want('live','',12)
 fake(Open='none'); want('connect','none'); fake(**on); s=want('live','',12); print('back to live after the cable:',s and s['prefs'])
-fake(**on,Status={'movie':'0','blocked':'1'}); want('movie',''); fake(**on); want('live','',12)
+fake(**on,Status={'blocked':'movie'}); want('movie',''); fake(**on); want('live','',12)
+fake(Open='none'); want('connect','none'); fake(Name='Canon EOS X9',**on,Status={'port':'X9.100','name':'EOS X9','sizes':'1600x900:300:200,3200x1800:900:600','rates':'2500','servo':'-1'}); want('live','',12); shot('25-another-camera'); done()
+fake(Open='none'); want('connect','none'); fake(**on); want('live','',12)
+for i in range(7): fake(Open='none'); want('connect','none'); time.sleep(1.1); fake(**on); want('live','',12); time.sleep(1.1) # old pictures must not use up the browser's connections
 do('stop'); want('stopped','',12); shot('30-stopped'); done()
 do('start'); want('live','',12)
 urllib.request.urlopen(urllib.request.Request(U+'api/quit',b'{}',{'X-Webcam':'1'}))

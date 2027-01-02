@@ -3,12 +3,15 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
+	"mlwebcam/cameras"
 	"mlwebcam/internal/camera"
 )
 
@@ -33,7 +36,11 @@ type State struct {
 	Why   string `json:"why"`            // more about it, a key of the page's texts
 	Busy  bool   `json:"busy,omitempty"` // a button's work is going on
 	Can   bool   `json:"can,omitempty"`  // the program can do it with a button
+	Text  string `json:"text,omitempty"` // what the camera says about it
+	Port  string `json:"port"`           // whose drawings and texts to show: a folder of cameras/, or "" for none
+	USBID string `json:"usbid"`          // the camera's USB product number
 	Prefs Prefs  `json:"prefs"`
+	Size  int    `json:"size"` // the chosen one of cam.sizes
 	Cam   Cam    `json:"cam"`
 	Live  Live   `json:"live"`
 	Views int    `json:"views"` // programs that show the picture now, without the page itself
@@ -41,10 +48,15 @@ type State struct {
 
 // Cam is the camera's own state.
 type Cam struct {
+	Name     string        `json:"name"`
+	Sizes    []camera.Size `json:"sizes"`
+	Rates    []float64     `json:"rates"`
+	USB2     int           `json:"usb2"` // KB a second that USB 2 passes
+	CanServo bool          `json:"canServo"`
+
 	ML       string  `json:"ml"`
 	FPS      float64 `json:"fps"`
-	NTSC     bool    `json:"ntsc"`
-	CanRate  bool    `json:"canRate"` // the frame rate can be chosen here
+	CanRate  bool    `json:"canRate"` // the frame rate can be chosen now
 	Active   string  `json:"active"`
 	Rec      bool    `json:"rec"`
 	Temp     int     `json:"temp"`
@@ -69,16 +81,21 @@ type Live struct {
 // Prefs are the person's choices, kept for the next time.
 type Prefs struct {
 	Chosen  bool `json:"chosen"`
-	Size    int  `json:"size"`
+	Width   int  `json:"width"` // of the picture; 0 the first of the camera's sizes
 	Quality int  `json:"quality"`
 	Fast    bool `json:"fast"`
 	Servo   int  `json:"servo"` // 0 as the camera is set, 1 on, 2 off
+	// the last camera, for the drawings before there is one
+	Camera string `json:"camera"`
 	// the address for other programs stays the same
 	Port int    `json:"port"`
 	View string `json:"view"`
 }
 
-var sizes = [][2]int{{1920, 1080}, {2560, 1440}, {3840, 2160}}
+// size finds the chosen picture among those of the camera.
+func (p Prefs) size(list []camera.Size) int {
+	return max(0, slices.IndexFunc(list, func(s camera.Size) bool { return s.W == p.Width }))
+}
 
 type order struct {
 	what  string
@@ -105,10 +122,11 @@ func NewEngine(dir string) *Engine {
 	if b, err := os.ReadFile(e.file()); err == nil {
 		json.Unmarshal(b, &e.prefs)
 	}
-	if e.prefs.Size < 0 || e.prefs.Size >= len(sizes) {
-		e.prefs.Size = 0
+	if cameras.ByPort(e.prefs.Camera) == nil {
+		e.prefs.Camera = cameras.All[0].Port
 	}
-	e.state = State{Step: StepConnect, Why: "none"}
+	camera.Prefer = cameras.Products()
+	e.state = State{Step: StepConnect, Why: "none", Port: e.prefs.Camera}
 	return e
 }
 
@@ -126,6 +144,8 @@ func (e *Engine) State() State {
 	defer e.mu.Unlock()
 	s := e.state
 	s.Prefs = e.prefs
+	s.Size = e.prefs.size(s.Cam.Sizes)
+	s.USBID = fmt.Sprintf("%04x", camera.Found)
 	s.Views = e.pics.outside()
 	return s
 }
@@ -137,6 +157,9 @@ func (e *Engine) show(step, why string, can bool) {
 		e.log(step + " " + why)
 	}
 	e.state.Step, e.state.Why, e.state.Can = step, why, can
+	if step == StepConnect && why != "other" {
+		e.state.Port = e.prefs.Camera
+	}
 }
 
 func (e *Engine) update(f func(*State)) {
@@ -197,8 +220,6 @@ func (e *Engine) Run() {
 		if err != nil {
 			why := "none"
 			switch {
-			case errors.Is(err, camera.ErrOther):
-				why = "other"
 			case errors.Is(err, camera.ErrPermission):
 				why = "permission"
 			case errors.Is(err, camera.ErrBusy):
@@ -212,7 +233,7 @@ func (e *Engine) Run() {
 			continue
 		}
 		e.log("camera found")
-		s := session{e: e, cam: cam, was: time.Now()}
+		s := session{e: e, cam: cam}
 		err = s.run()
 		cam.Close()
 		e.pics.put(nil)
@@ -261,8 +282,8 @@ func (e *Engine) choice(o order) bool {
 	case "go":
 		p.Chosen = true
 	case "size":
-		if o.value >= 0 && o.value < len(sizes) {
-			p.Size = o.value
+		if s := e.state.Cam.Sizes; o.value >= 0 && o.value < len(s) {
+			p.Width = s[o.value].W
 		}
 	case "quality":
 		p.Quality = min(max(o.value, 0), 1)
@@ -287,7 +308,9 @@ type session struct {
 	st     camera.Status
 	module bool
 	remote bool // the live view for the computer is on
-	was    time.Time
+
+	named   bool   // the camera was asked for its name
+	unknown string // the name of a camera that the program doesn't know
 
 	checked string // what is on the card when the module doesn't answer: "off", "old", "restart"
 	isML    bool
@@ -385,8 +408,43 @@ func (s *session) run() (err error) {
 	}
 }
 
+// know takes the drawings and texts of the camera that is there; "" for one without its own.
+func (s *session) know(port, name string) {
+	e := s.e
+	if cameras.ByPort(port) == nil {
+		port = ""
+	}
+	e.mu.Lock()
+	e.state.Port = port
+	if name != "" {
+		e.state.Cam.Name = name
+	}
+	changed := port != "" && e.prefs.Camera != port
+	if changed {
+		e.prefs.Camera = port
+	}
+	e.mu.Unlock()
+	if changed {
+		e.save()
+	}
+}
+
 func (s *session) status() error {
 	e := s.e
+	if !s.named {
+		s.named = true
+		name, err := s.cam.Model()
+		if err != nil {
+			return err
+		}
+		e.log("it says: " + name)
+		if c := cameras.ByModel(name); c != nil {
+			s.know(c.Port, c.Name)
+		} else if name != "" {
+			s.unknown = name
+			s.know("", name)
+		}
+	}
 	if !s.isML {
 		ok, err := s.cam.HasML()
 		if err != nil {
@@ -419,8 +477,14 @@ func (s *session) status() error {
 		return nil
 	}
 	s.st = st
+	if !st.Supported {
+		s.know("", st.Model)
+		return nil
+	}
+	s.know(st.Port, st.Name)
 	e.update(func(x *State) {
-		x.Cam = Cam{ML: st.ML, FPS: st.FPS, NTSC: st.NTSC, CanRate: st.CanSet, Active: st.Active, Rec: st.Rec, Temp: st.Temp,
+		x.Cam = Cam{Name: st.Name, Sizes: st.Sizes, Rates: st.Rates, USB2: st.USB2, CanServo: st.CanServo,
+			ML: st.ML, FPS: st.FPS, CanRate: st.CanSet && len(st.Rates) > 1, Active: st.Active, Rec: st.Rec, Temp: st.Temp,
 			Heat: st.Heat, Battery: st.Battery, Servo: st.Servo, Manual: st.Manual, FaceOnly: st.FaceOnly, USB: st.USB}
 	})
 	if !st.On && st.Refused == "" {
@@ -438,23 +502,21 @@ func (s *session) step() string {
 	p := e.prefs
 	e.mu.Unlock()
 	show := func(step, why string, can bool) string { e.show(step, why, can); return step }
+	size := s.st.Blocked == camera.BlockedSize || s.st.Blocked == camera.BlockedCrop
+	e.update(func(x *State) { x.Text = s.st.Text })
 	switch {
+	case s.module && !s.st.Supported, !s.module && s.unknown != "" && (!s.isML || s.checked != ""):
+		return show(StepConnect, "other", false)
 	case !s.isML:
 		return show(StepML, "none", false)
 	case !s.module:
 		return show(StepML, s.checked, s.checked == "off")
 	case s.st.Refused != "":
 		return show(StepML, "refused", false)
-	case !s.st.Movie:
+	case s.st.Blocked == camera.BlockedMovie:
 		return show(StepMovie, "", false)
-	case s.st.Blocked == camera.WhyRaw:
-		return show(StepSetting, "raw", false)
-	case s.st.Blocked == camera.WhyOpenGate:
-		return show(StepSetting, "opengate", false)
-	case s.st.Blocked == camera.WhyDCI:
-		return show(StepSetting, "dci", false)
-	case s.st.Blocked == camera.WhyDigitalIS:
-		return show(StepSetting, "digitalis", false)
+	case s.st.Blocked != "" && !size:
+		return show(StepSetting, s.st.Blocked, false)
 	case !p.Chosen:
 		return show(StepChoose, "", false)
 	}
@@ -466,9 +528,8 @@ func (s *session) step() string {
 		s.remote, s.changeAt, s.statsAt, s.liveAt = true, time.Now(), time.Now(), time.Now()
 	}
 	s.wishes(p)
-	if b := s.st.Blocked; (b == camera.WhyNot4K || b == camera.WhyCrop) && s.st.LiveView &&
-		(!s.st.CanSet && !s.st.Rec && time.Since(s.rateAt) > 4*time.Second || s.rateTries >= 3) {
-		return show(StepSetting, map[int]string{camera.WhyNot4K: "size", camera.WhyCrop: "crop"}[b], false)
+	if size && s.st.LiveView && (!s.st.CanSet && !s.st.Rec && time.Since(s.rateAt) > 4*time.Second || s.rateTries >= 3) {
+		return show(StepSetting, s.st.Blocked, false)
 	}
 	if time.Since(s.liveAt) > 3*time.Second || s.width == 0 {
 		return show(StepStarting, "", false)
@@ -479,28 +540,29 @@ func (s *session) step() string {
 // wishes brings the camera to the person's choices.
 func (s *session) wishes(p Prefs) {
 	a := &s.asked
-	if s.st.Size != p.Size || !a.done {
-		s.cam.Set(camera.SetSize, p.Size)
+	size := p.size(s.st.Sizes)
+	if s.st.Size != size || !a.done {
+		s.cam.Set(camera.SetSize, size)
 		s.changeAt = time.Now()
 	}
 	if s.st.Quality != p.Quality || !a.done {
 		s.cam.Set(camera.SetQuality, p.Quality)
 	}
 	a.done = true
-	s.st.Size, s.st.Quality = p.Size, p.Quality
-	if p.Servo != 0 && !s.st.Manual && s.st.Servo != (p.Servo == 1) && a.servo != p.Servo {
+	s.st.Size, s.st.Quality = size, p.Quality
+	if p.Servo != 0 && s.st.CanServo && !s.st.Manual && s.st.Servo != (p.Servo == 1) && a.servo != p.Servo {
 		a.servo = p.Servo // once: on the camera it can be changed again
 		s.cam.Set(camera.SetServo, 2-p.Servo)
 	}
-	// Canon's movie setting: 4K at the chosen rate
-	right := s.st.Blocked == camera.WhyOK && (s.st.FPS > 30) == p.Fast
-	if right {
+	// Canon's movie setting: one that the larger picture works with, at the chosen rate
+	fast := p.Fast && len(s.st.Rates) > 1
+	if s.st.Blocked == "" && (len(s.st.Rates) < 2 || (s.st.FPS > (s.st.Rates[0]+s.st.Rates[1])/2) == fast) {
 		s.rateTries = 0
 	} else if s.st.CanSet && s.st.LiveView && s.rateTries < 3 && time.Since(s.rateAt) > 4*time.Second {
 		s.rateAt = time.Now()
 		s.rateTries++
 		v := 0
-		if p.Fast {
+		if fast {
 			v = 1
 		}
 		s.cam.Set(camera.SetFast, v)
@@ -524,10 +586,10 @@ func (s *session) picture() error {
 	}
 	s.worst = max(s.worst, time.Since(t))
 	s.e.mu.Lock()
-	want := sizes[s.e.prefs.Size]
+	want := s.st.Sizes[s.e.prefs.size(s.st.Sizes)]
 	s.e.mu.Unlock()
 	// while the size changes, the last pictures of the old one and a mixed one still come
-	if [2]int{w, h} != want && time.Since(s.changeAt) < 4*time.Second {
+	if (w != want.W || h != want.H) && time.Since(s.changeAt) < 4*time.Second {
 		s.liveAt = time.Now()
 		return nil
 	}

@@ -21,6 +21,7 @@ import (
 
 type fakeState struct {
 	Open      string // "", "none", "other", "permission", "busy"
+	Name      string // what it says it is; "" the EOS R6
 	ML        bool
 	Module    bool
 	Files     map[string]string // on the card
@@ -62,9 +63,8 @@ func fakeOpen() (Conn, error) {
 	case "":
 		fakeDid("open")
 		return &fakeConn{set: map[string]string{}}, nil
-	case "other":
-		return nil, ErrOther
 	case "permission":
+		Found = 0x32f5
 		return nil, ErrPermission
 	case "busy":
 		return nil, ErrBusy
@@ -75,8 +75,10 @@ func fakeOpen() (Conn, error) {
 func (c *fakeConn) Close() { fakeDid("close") }
 
 func (c *fakeConn) status(s fakeState) map[string]string {
-	m := map[string]string{"proto": "1", "ml": "2027-01-02.R6.190", "on": "1", "size": "0", "quality": "0", "blocked": "0", "refused": "",
-		"movie": "1", "lv": "0", "rec": "0", "fps": "2500", "setok": "0", "ntsc": "0", "kind": "58", "back": "0", "temp": "44", "heat": "93",
+	m := map[string]string{"proto": "1", "ml": "2027-01-02.R6.190", "model": "Canon EOS R6", "supported": "1", "port": "R6.190", "name": "EOS R6",
+		"sizes": "1920x1080:594:365,2560x1440:1050:635,3840x2160:2230:1395", "usb2kb": "35000", "rates": "2500,5000",
+		"on": "1", "size": "0", "quality": "0", "blocked": "", "blockedtext": "", "refused": "",
+		"lv": "0", "rec": "0", "fps": "2500", "setok": "0", "back": "0", "temp": "44", "heat": "93",
 		"battery": "86", "servo": "1", "mf": "0", "faceonly": "0", "usb": "3", "usbshort": "0"}
 	for k, v := range s.Status {
 		m[k] = v
@@ -93,6 +95,30 @@ func (c *fakeConn) status(s fakeState) map[string]string {
 	return m
 }
 
+func fakeAnswer(m map[string]string) string {
+	var b strings.Builder
+	for k, v := range m {
+		fmt.Fprintf(&b, "%s=%s\n", k, v)
+	}
+	return b.String()
+}
+
+// deviceInfo is the standard answer with only what the program reads.
+func deviceInfo(name string) []byte {
+	text := func(s string) []byte {
+		b := []byte{byte(len(s) + 1)}
+		for _, c := range []byte(s + "\x00") {
+			b = append(b, c, 0)
+		}
+		return b
+	}
+	b := append(make([]byte, 8), 0, 0, 0) // no text, no mode
+	for range 5 {
+		b = append(b, 1, 0, 0, 0, 7, 7)
+	}
+	return append(append(b, text("Canon Inc.")...), text(name)...)
+}
+
 func (c *fakeConn) Do(op uint16, p []uint32, send []byte, receive bool) (Reply, error) {
 	s := fakeRead()
 	if s.Open != "" {
@@ -100,6 +126,11 @@ func (c *fakeConn) Do(op uint16, p []uint32, send []byte, receive bool) (Reply, 
 	}
 	ok := Reply{Code: OK}
 	switch op {
+	case opDeviceInfo:
+		if s.Name == "" {
+			s.Name = "Canon EOS R6"
+		}
+		ok.Data = deviceInfo(s.Name)
 	case opRemoteMode:
 		c.remote = p[0] == 1
 		fakeDid("remote %d", p[0])
@@ -137,11 +168,7 @@ func (c *fakeConn) Do(op uint16, p []uint32, send []byte, receive bool) (Reply, 
 				delete(c.set, "blocked")
 				fakeDid("the user's setting is back")
 			}
-			var b strings.Builder
-			for k, v := range c.status(s) {
-				fmt.Fprintf(&b, "%s=%s\n", k, v)
-			}
-			ok.Data = []byte(b.String())
+			ok.Data = []byte(fakeAnswer(c.status(s)))
 			return ok, nil
 		}
 		fakeDid("set %d %d", p[1], p[2])
@@ -155,7 +182,7 @@ func (c *fakeConn) Do(op uint16, p []uint32, send []byte, receive bool) (Reply, 
 			c.set["quality"] = v
 		case SetFast:
 			if c.status(s)["setok"] == "1" {
-				c.set["fps"], c.set["blocked"], c.set["back"] = map[string]string{"0": "2500", "1": "5000"}[v], "0", "1"
+				c.set["fps"], c.set["blocked"], c.set["back"] = map[string]string{"0": "2500", "1": "5000"}[v], "", "1"
 			}
 		case SetServo:
 			c.set["servo"] = v
@@ -177,9 +204,8 @@ func (c *fakeConn) Do(op uint16, p []uint32, send []byte, receive bool) (Reply, 
 			return Reply{Code: NotReady}, nil
 		}
 		w, h := 1024, 576
-		if m["blocked"] == "0" {
-			w = map[string]int{"0": 1920, "1": 2560, "2": 3840}[m["size"]]
-			h = w * 9 / 16
+		if st, err := ParseStatus([]byte(fakeAnswer(m))); err == nil && st.Blocked == "" {
+			w, h = st.Sizes[st.Size].W, st.Sizes[st.Size].H
 		}
 		j := fakePicture(w, h, c.n)
 		b := binary.LittleEndian.AppendUint32(nil, uint32(8+len(j)))

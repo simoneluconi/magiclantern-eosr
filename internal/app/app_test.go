@@ -126,10 +126,10 @@ func TestWayToThePicture(t *testing.T) {
 	}
 	r.set(m{"Open": "none"})
 	r.at(StepConnect, "none")
-	r.set(ready(m{"movie": "0", "blocked": "1", "on": "0"}))
+	r.set(ready(m{"blocked": "movie", "on": "0"}))
 	r.at(StepMovie, "")
 	r.until("the module on", func() bool { return strings.Contains(r.did(), "set 1 1") })
-	r.set(ready(m{"blocked": "2"}))
+	r.set(ready(m{"blocked": "raw"}))
 	r.at(StepSetting, "raw")
 	r.set(ready(nil))
 	r.at(StepChoose, "")
@@ -144,6 +144,59 @@ func TestWayToThePicture(t *testing.T) {
 func TestOldMagicLantern(t *testing.T) {
 	r := start(t, m{"ML": true})
 	r.at(StepML, "old")
+}
+
+func TestOtherCameras(t *testing.T) {
+	// one that nobody knows, without Magic Lantern
+	r := start(t, m{"Name": "Canon EOS X9"})
+	if s := r.at(StepConnect, "other"); s.Port != "" || s.Cam.Name != "Canon EOS X9" {
+		t.Fatal(s)
+	}
+	// with Magic Lantern, but its module has nothing for this camera
+	r.set(m{"Open": "none"})
+	r.at(StepConnect, "none")
+	r.set(m{"Name": "Canon EOS X9", "ML": true, "Module": true, "Status": m{"supported": "0", "model": "Canon EOS X9", "sizes": ""}})
+	r.at(StepConnect, "other")
+	// one that the module knows and this program doesn't: it works, with what the module says
+	r.set(m{"Open": "none"})
+	r.at(StepConnect, "none")
+	r.set(m{"Name": "Canon EOS X9", "ML": true, "Module": true, "Status": m{"port": "X9.100", "name": "EOS X9",
+		"sizes": "1600x900:300:200,3200x1800:900:600", "rates": "2500", "servo": "-1"}})
+	s := r.at(StepChoose, "")
+	if s.Port != "" || s.Cam.Name != "EOS X9" || len(s.Cam.Sizes) != 2 || s.Cam.CanServo || s.Cam.CanRate {
+		t.Fatal(s)
+	}
+	r.do("size", 1)
+	r.do("fast", 1) // not one of its choices
+	r.do("go", 0)
+	r.at(StepLive, "")
+	r.until("its large picture", func() bool { return r.a.engine.State().Live.Width == 3200 })
+	if strings.Contains(r.did(), "set 4 1") || strings.Contains(r.did(), "set 5") {
+		t.Fatal(r.did())
+	}
+	// a word of the module that the program doesn't know
+	r.set(m{"ML": true, "Module": true, "Status": m{"blocked": "somethingelse", "blockedtext": "Close the lid."}})
+	if s := r.at(StepSetting, "somethingelse"); s.Text != "Close the lid." {
+		t.Fatal(s)
+	}
+}
+
+func TestCameraFiles(t *testing.T) {
+	r := start(t, m{"Open": "none"})
+	if s := r.a.engine.State(); s.Port == "" {
+		t.Fatal("no drawings before the first camera")
+	}
+	for path, want := range map[string]int{"cameras/R6.190/camera.svg": 200, "cameras/R6.190/dial.svg": 200, "cameras/R6.190/texts.en.json": 200,
+		"cameras/R6.190/camera.json": 404, "cameras/X9.100/camera.svg": 404} {
+		resp, err := http.Get(r.url + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Error(path, resp.Status)
+		}
+	}
 }
 
 func live(t *testing.T, status m) *rig {
@@ -184,14 +237,14 @@ func TestStopGivesTheCameraBack(t *testing.T) {
 	r.do("stop", 0)
 	r.at(StepStopped, "")
 	d := r.did()
-	a, b, c, e := strings.Index(d, "set 6 0"), strings.Index(d, "the user's setting is back"), strings.Index(d, "remote 0"), strings.LastIndex(d, "close")
+	a, b, c, e := strings.Index(d, "set 6 0"), strings.Index(d, "the user's setting is back"), strings.Index(d, "prop d1b0 1"), strings.LastIndex(d, "close")
 	if a < 0 || b < a || c < b || e < c {
 		t.Fatal(d)
 	}
 	r.do("start", 0)
 	r.at(StepLive, "")
 	r.stop()
-	if !strings.HasSuffix(strings.TrimSpace(r.did()), "close") || strings.Count(r.did(), "remote 0") != 2 {
+	if !strings.HasSuffix(strings.TrimSpace(r.did()), "close") || strings.Count(r.did(), "prop d1b0 1") != 2 {
 		t.Fatal(r.did())
 	}
 }
@@ -205,14 +258,14 @@ func TestCableOutAndBack(t *testing.T) {
 	}
 	r.set(ready(nil))
 	r.at(StepLive, "")
-	r.set(ready(m{"movie": "0", "blocked": "1"}))
+	r.set(ready(m{"blocked": "movie"}))
 	r.at(StepMovie, "")
 	r.set(ready(nil))
 	r.at(StepLive, "")
 }
 
 func TestSettingWeDontChange(t *testing.T) { // the user's movie setting couldn't be put back: theirs to change
-	r := start(t, ready(m{"blocked": "5", "setok": "0", "fps": "10000"}))
+	r := start(t, ready(m{"blocked": "size", "setok": "0", "fps": "10000"}))
 	r.at(StepChoose, "")
 	r.do("go", 0)
 	r.at(StepSetting, "size")
@@ -318,7 +371,7 @@ func TestPageClosed(t *testing.T) {
 	case <-time.After(byeGrace + 10*time.Second):
 		t.Fatal("still running")
 	}
-	if !strings.Contains(r.did(), "remote 0") {
+	if !strings.Contains(r.did(), "prop d1b0 1") {
 		t.Fatal("the camera wasn't given back\n" + r.did())
 	}
 }

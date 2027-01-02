@@ -12,7 +12,7 @@ import (
 // What can be checked of the Mac's camera service without a camera.
 func TestCameraService(t *testing.T) {
 	for range 3 {
-		if c, err := open(); !errors.Is(err, ErrNone) && !errors.Is(err, ErrOther) {
+		if c, err := open(); !errors.Is(err, ErrNone) {
 			if err == nil {
 				c.Close()
 				t.Skip("there is a camera")
@@ -27,7 +27,7 @@ func TestCameraService(t *testing.T) {
 	class := objc.ID(objc.GetClass("ICCameraDevice"))
 	has := objc.RegisterName("instancesRespondToSelector:")
 	for name, sel := range map[string]objc.SEL{"vendor": selVendor, "product": selProduct, "delegate": selSetDelegate, "open": selOpenSession,
-		"close": selCloseSession, "is open": selIsOpen, "PTP": selSendPTP} {
+		"is open": selIsOpen, "PTP": selSendPTP} {
 		if !objc.Send[bool](class, has, sel) {
 			t.Error("this macOS has no", name)
 		}

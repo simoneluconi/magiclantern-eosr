@@ -6,6 +6,7 @@ import (
 	"errors"
 	"image"
 	"image/jpeg"
+	"strings"
 	"testing"
 	"time"
 )
@@ -169,14 +170,58 @@ func TestPicture(t *testing.T) {
 	}
 }
 
+const answer6 = "proto=1\nml=2027-01-02.R6.190\nmodel=Canon EOS R6\nfirmware=1.9.0\nsupported=1\nport=R6.190\nname=EOS R6\n" +
+	"sizes=1920x1080:594:365,3840x2160:2230:1395\nusb2kb=35000\nrates=2997,5994\non=1\nsize=1\nquality=1\nactive=3840x2160\nblocked=\n" +
+	"blockedtext=\nrefused=\nlv=1\nrec=0\nfps=5994\nsetok=1\nmovie=185\nback=55\ntemp=61\nheat=79\nbattery=100\nservo=1\nmf=0\n" +
+	"faceonly=1\nusb=2\nusbshort=1\n\x00"
+
 func TestStatus(t *testing.T) {
-	s, err := ParseStatus([]byte("proto=1\nml=2027-01-02.R6.190\non=1\nsize=2\nquality=1\nactive=3840x2160\nblocked=0\nrefused=\nmovie=1\nlv=1\nrec=0\nfps=5994\n" +
-		"setok=1\nntsc=1\nkind=185\nback=55\ntemp=61\nheat=79\nbattery=100\nservo=1\nmf=0\nfaceonly=1\nusb=2\nusbshort=1\n\x00"))
-	if err != nil || !s.On || s.Size != 2 || s.Quality != 1 || s.Active != "3840x2160" || !s.Movie || !s.LiveView || s.FPS != 59.94 || !s.CanSet ||
-		!s.NTSC || !s.Changed || s.Temp != 61 || !s.Servo || !s.FaceOnly || s.Manual || s.USB != 2 {
+	s, err := ParseStatus([]byte(answer6))
+	if err != nil || !s.Supported || s.Port != "R6.190" || s.Name != "EOS R6" || len(s.Sizes) != 2 || s.Sizes[1] != (Size{3840, 2160, [2]int{2230, 1395}}) ||
+		s.USB2 != 35000 || len(s.Rates) != 2 || s.Rates[1] != 59.94 || !s.On || s.Size != 1 || s.Quality != 1 || s.Active != "3840x2160" ||
+		s.Blocked != "" || !s.LiveView || s.FPS != 59.94 || !s.CanSet || !s.Changed || s.Temp != 61 || !s.Servo || !s.CanServo || !s.FaceOnly || s.Manual || s.USB != 2 {
 		t.Fatalf("%v %+v", err, s)
 	}
-	if _, err := ParseStatus([]byte("hello")); err == nil {
-		t.Fatal("no error")
+	if s, err := ParseStatus([]byte("proto=1\nmodel=Canon EOS X9\nsupported=0\n")); err != nil || s.Supported || s.Model != "Canon EOS X9" {
+		t.Fatal(s, err)
+	}
+	for _, bad := range []string{"hello", strings.Replace(answer6, "size=1", "size=2", 1), strings.Replace(answer6, "1920x1080", "0x0", 1),
+		strings.Replace(answer6, "rates=2997", "rates=", 1), strings.Replace(answer6, "sizes=", "sizes=x,", 1)} {
+		if _, err := ParseStatus([]byte(bad)); err == nil {
+			t.Error("taken:", bad)
+		}
+	}
+}
+
+func TestModel(t *testing.T) {
+	text := func(s string) []byte {
+		b := []byte{byte(len(s) + 1)}
+		for _, c := range []byte(s + "\x00") {
+			b = append(b, c, 0)
+		}
+		return b
+	}
+	b := append(make([]byte, 8), text("canon.com: 1.0")...)
+	b = append(b, 0, 0)
+	for n := range 5 {
+		b = append(append(b, byte(n), 0, 0, 0), make([]byte, 2*n)...)
+	}
+	b = append(append(b, text("Canon Inc.")...), text("Canon EOS R6")...)
+	if m := model(append(b, text("3-1.9.0")...)); m != "Canon EOS R6" {
+		t.Fatal(m)
+	}
+	for i := range b {
+		model(b[:i]) // cut off anywhere: no panic
+	}
+	if m := model(bytes.Repeat([]byte{0xff}, 100)); m != "" {
+		t.Fatal(m)
+	}
+}
+
+func TestPick(t *testing.T) {
+	defer func() { Prefer, Found = nil, 0 }()
+	Prefer = []int{7}
+	if pick(nil) != -1 || pick([]int{3, 4}) != 0 || pick([]int{3, 7, 4}) != 1 || Found != 7 {
+		t.Fatal(Found)
 	}
 }

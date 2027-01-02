@@ -19,13 +19,16 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"mlwebcam/cameras"
+	"mlwebcam/project"
 )
 
 //go:embed web
 var webFiles embed.FS
 
 // Folder is where the choices are kept, inside the person's settings folder.
-const Folder = "Magic Lantern Webcam"
+var Folder = project.This.AppName()
 
 const (
 	firstPort  = 18490 // the same at every start, so that OBS finds the picture again
@@ -78,7 +81,7 @@ func newApp(version, dir string) (*App, error) {
 	}
 	a := &App{Version: version, dir: dir, engine: NewEngine(dir), log: &diary{}, tickets: map[string]bool{}, quit: make(chan struct{})}
 	a.engine.log = a.log.line
-	a.log.line("Magic Lantern Webcam " + version + " on " + runtime.GOOS + "/" + runtime.GOARCH)
+	a.log.line(project.This.AppName() + " " + version + " on " + runtime.GOOS + "/" + runtime.GOARCH)
 	return a, nil
 }
 
@@ -257,7 +260,21 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("GET /licences.txt", func(w http.ResponseWriter, r *http.Request) { a.file(w, "licences.txt", "text/plain; charset=utf-8") })
 	m.HandleFunc("GET /picture", func(w http.ResponseWriter, r *http.Request) { a.stream(w, r, 15) })
 	m.HandleFunc("GET /api/info", func(w http.ResponseWriter, r *http.Request) {
-		send(w, map[string]string{"system": pageSystem, "version": a.Version, "address": "http://" + a.host + "/camera-" + a.view})
+		send(w, map[string]any{"system": pageSystem, "version": a.Version, "address": "http://" + a.host + "/camera-" + a.view,
+			"links": project.This.Links()})
+	})
+	m.HandleFunc("GET /cameras/{port}/{file}", func(w http.ResponseWriter, r *http.Request) {
+		b := cameras.File(r.PathValue("port"), r.PathValue("file"))
+		if b == nil {
+			http.NotFound(w, r)
+			return
+		}
+		kind := "application/json"
+		if strings.HasSuffix(r.PathValue("file"), ".svg") {
+			kind = "image/svg+xml"
+		}
+		w.Header().Set("Content-Type", kind)
+		w.Write(b)
 	})
 	m.HandleFunc("GET /api/ticket", func(w http.ResponseWriter, r *http.Request) { send(w, map[string]string{"url": a.Ticket()}) })
 	m.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { send(w, a.engine.State()) })

@@ -19,12 +19,12 @@ import (
 const mainThreadTime = 10 * time.Second
 
 var (
-	selAlloc, selInit, selRelease, selRetain   objc.SEL
-	selDevices, selCount, selAt, selUTF8       objc.SEL
-	selVendor, selProduct, selSetDelegate      objc.SEL
-	selOpenSession, selCloseSession, selIsOpen objc.SEL
-	selSendPTP, selData, selBytes, selLength   objc.SEL
-	selDescription, selResponds, selString     objc.SEL
+	selAlloc, selInit, selRelease, selRetain objc.SEL
+	selDevices, selCount, selAt, selUTF8     objc.SEL
+	selVendor, selProduct, selSetDelegate    objc.SEL
+	selOpenSession, selIsOpen                objc.SEL
+	selSendPTP, selData, selBytes, selLength objc.SEL
+	selDescription, selResponds, selString   objc.SEL
 
 	classNSData, classNSString objc.Class
 
@@ -72,7 +72,7 @@ func symbols() error {
 		&selAlloc: "alloc", &selInit: "init", &selRelease: "release", &selRetain: "retain",
 		&selDevices: "devices", &selCount: "count", &selAt: "objectAtIndex:", &selUTF8: "UTF8String",
 		&selVendor: "usbVendorID", &selProduct: "usbProductID", &selSetDelegate: "setDelegate:",
-		&selOpenSession: "requestOpenSession", &selCloseSession: "requestCloseSession", &selIsOpen: "hasOpenSession",
+		&selOpenSession: "requestOpenSession", &selIsOpen: "hasOpenSession",
 		&selSendPTP: "requestSendPTPCommand:outData:completion:", &selData: "dataWithBytes:length:",
 		&selBytes: "bytes", &selLength: "length", &selDescription: "localizedDescription",
 		&selResponds: "respondsToSelector:", &selString: "stringWithUTF8String:",
@@ -250,15 +250,16 @@ func open() (Conn, error) {
 		if list == 0 {
 			return
 		}
+		var found []objc.ID
+		var products []int
 		for i := range objc.Send[uintptr](list, selCount) {
 			d := list.Send(selAt, i)
-			if !objc.Send[bool](d, selResponds, selVendor) || objc.Send[int32](d, selVendor) != Vendor {
-				continue
+			if objc.Send[bool](d, selResponds, selVendor) && objc.Send[int32](d, selVendor) == Vendor {
+				found, products = append(found, d), append(products, int(objc.Send[int32](d, selProduct)))
 			}
-			if objc.Send[int32](d, selProduct) != Product {
-				err = ErrOther
-				continue
-			}
+		}
+		if i := pick(products); i >= 0 {
+			d := found[i]
 			if !objc.Send[bool](d, selResponds, selSendPTP) {
 				err = errors.New("this macOS is too old: 11 or later is needed")
 				return
@@ -294,11 +295,9 @@ func open() (Conn, error) {
 	return c, nil
 }
 
+// Close leaves the session to the system, which keeps it as long as it wants: see Camera.Local.
 func (c *icc) Close() {
 	onMain(func() {
-		if objc.Send[bool](c.dev, selIsOpen) {
-			c.dev.Send(selCloseSession)
-		}
 		c.dev.Send(selSetDelegate, objc.ID(0))
 		c.dev.Send(selRelease)
 	})

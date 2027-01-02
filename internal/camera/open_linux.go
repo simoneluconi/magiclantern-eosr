@@ -57,14 +57,14 @@ func hexFile(dir, name string) int {
 // find returns the device file of the camera and its still image interface.
 func find() (path, dir string, err error) {
 	list, _ := filepath.Glob(sysUSB + "/*/idVendor")
-	err = ErrNone
+	var paths, dirs []string
+	var products []int
 	for _, v := range list {
 		d := filepath.Dir(v)
 		if hexFile(d, "idVendor") != Vendor {
 			continue
 		}
-		if hexFile(d, "idProduct") != Product {
-			err = ErrOther
+		if hexFile(d+"/"+filepath.Base(d)+":1.0", "bInterfaceClass") != 6 { // a printer, a scanner; or not ready yet
 			continue
 		}
 		bus, _ := os.ReadFile(d + "/busnum")
@@ -72,10 +72,13 @@ func find() (path, dir string, err error) {
 		b, e1 := strconv.Atoi(strings.TrimSpace(string(bus)))
 		n, e2 := strconv.Atoi(strings.TrimSpace(string(dev)))
 		if e1 == nil && e2 == nil {
-			return fmt.Sprintf("/dev/bus/usb/%03d/%03d", b, n), d, nil
+			paths, dirs, products = append(paths, fmt.Sprintf("/dev/bus/usb/%03d/%03d", b, n)), append(dirs, d), append(products, hexFile(d, "idProduct"))
 		}
 	}
-	return "", "", err
+	if i := pick(products); i >= 0 {
+		return paths[i], dirs[i], nil
+	}
+	return "", "", ErrNone
 }
 
 func open() (Conn, error) {
@@ -225,13 +228,15 @@ func (p *usbfs) close() {
 // CanAllow says whether this system can be asked for the permission in a window.
 func CanAllow() bool { _, err := exec.LookPath("pkexec"); return err == nil }
 
-const rule = `# Magic Lantern Webcam: the person at this computer may use the Canon EOS R6 (04a9:32f5)
-SUBSYSTEM=="usb", ATTR{idVendor}=="04a9", ATTR{idProduct}=="32f5", MODE="0660", TAG+="uaccess"
-`
+func rule() string {
+	return fmt.Sprintf(`# Magic Lantern Webcam: the person at this computer may use this Canon camera
+SUBSYSTEM=="usb", ATTR{idVendor}=="%04x", ATTR{idProduct}=="%04x", MODE="0660", TAG+="uaccess"
+`, Vendor, Found)
+}
 
 // Allow gives the person at this computer the use of the camera, for good. The system asks for the password.
 func Allow() error {
 	const file = "/etc/udev/rules.d/70-magic-lantern-webcam.rules"
-	cmd := exec.Command("pkexec", "sh", "-c", `printf '%s' "$1" > "$2" && udevadm control --reload && udevadm trigger --subsystem-match=usb --attr-match=idVendor=04a9`, "sh", rule, file)
+	cmd := exec.Command("pkexec", "sh", "-c", `printf '%s' "$1" > "$2" && udevadm control --reload && udevadm trigger --subsystem-match=usb --attr-match=idVendor=04a9`, "sh", rule(), file)
 	return cmd.Run()
 }
