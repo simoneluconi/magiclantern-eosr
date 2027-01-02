@@ -283,8 +283,13 @@ void vectorscope_redraw()
 {
     if(vectorscope_draw)
     {
+        /* inside the red REC frame and the vertical info, as the other graphs */
+        extern void graph_place(int * x, int * y, int w, int h);
+        int x = os.x0 + 32, y = 64;
+        graph_place(&x, &y, vectorscope_width, vectorscope_height);
         /* make sure memory address of bvram will be 4 byte aligned */
-        BMP_LOCK( vectorscope_draw_image(os.x0 + 32, 64); )
+        x &= ~3;
+        BMP_LOCK( vectorscope_draw_image(x, y); )
     }
 
 }

@@ -417,13 +417,14 @@ end:
         /* bitmap cropmarks and overriden default cropmarks? show a simple rectangle */
         cropmarks_draw_frame();
     }
-    #ifdef FEATURE_REC_NOTIFY
-    rec_frame_draw();   /* back in the same step, so it doesn't blink */
-    #endif
     cropmarks_frame_save();
     cropmark_cache_dirty = 0;
     zoom_overlay_dirty = 1;
     crop_dirty = 0;
+    #ifdef FEATURE_REC_NOTIFY
+    /* back in the same step, so it doesn't blink. Last: when it goes, it asks for a redraw */
+    rec_frame_draw();
+    #endif
 }
 
 static int cropmark_cache_sig = 0;
@@ -749,11 +750,28 @@ static int rec_frame_gap(int x, int y)
     return 0;
 }
 
+/* the background of ML's bars with the frame in the corner they take it from (lvinfo.c): the
+ * cropmark's colour next to the frame and the bar, or the bars' own. Not in the bar: after the
+ * screen was cleared the bar may come first, and the cropmark then leaves its rows alone */
+int rec_frame_bar_bg(int top)
+{
+    extern int rec_frame_size_now();
+    uint8_t * const m = get_bvram_mirror();
+    int t1, t2, b1, b2;
+    crop_guide_bars(&t1, &t2, &b1, &b2);
+    int y = top ? t2 + 2 : b1 - 3;
+    if (y <= os.y0 || y >= os.y_max) return COLOR_BG_DARK;
+    int c = m ? m[BM(os.x0 + rec_frame_size_now() + 2, y)] : 0;
+    if (!(c & 0x80) || c == (COLOR_REC_FRAME | 0x80) || c == (COLOR_RED | 0x80) || c == 0x80) return COLOR_BG_DARK;
+    return c & 0x7F;
+}
+
 static void rec_frame_paint(const struct rec_frame_rect * r, int color)
 {
     uint8_t * const b = bmp_vram();
     uint8_t * const m = get_bvram_mirror();
     if (!b || !m) return;
+    int bg1 = rec_frame_bar_bg(1), bg2 = rec_frame_bar_bg(0);
     int changed = 0;
     int t1, t2, b1, b2;
     crop_guide_bars(&t1, &t2, &b1, &b2);
@@ -768,8 +786,10 @@ static void rec_frame_paint(const struct rec_frame_rect * r, int color)
             if (color)
             {
                 if (rec_frame_gap(x, y)) continue;
-                /* ML's bars reach the edge of the screen: the frame goes behind their text */
-                if (bar && b[i] != color && b[i] != COLOR_EMPTY && b[i] != COLOR_BG_DARK) continue;
+                /* ML's bars reach the edge of the screen: the frame goes over their background
+                 * and the cropmark's (as in the mirror), behind their text */
+                if (bar && b[i] != color && b[i] != COLOR_EMPTY && b[i] != COLOR_BG_DARK
+                    && b[i] != (y < t2 ? bg1 : bg2) && (b[i] | 0x80) != m[i]) continue;
                 if (b[i] != color) { b[i] = color; changed = 1; }
                 m[i] = color | 0x80;
             }

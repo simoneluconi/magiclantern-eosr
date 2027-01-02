@@ -71,6 +71,9 @@ void green_screen_step()
     int high_delta_factor = 1024 / high_delta; // replace division with multiplication
     int low_delta_factor = 1024 / low_delta;
 
+   extern int get_x_skip_offset_for_overlays();
+   int off_x = get_x_skip_offset_for_overlays();   // bands at the sides of the image (open gate 4:3)
+
    for(int y = os.y0 + os.off_169; y < os.y_max - os.off_169; y += 2 )
    {
       uint32_t * const v_row = (uint32_t*)( lv        + BM2LV_R(y)    );  // 2 pixels
@@ -81,7 +84,7 @@ void green_screen_step()
       uint16_t* bp;  // through bmp vram
       uint16_t* mp;  // through mirror
       
-      for (int x = os.x0; x < os.x_max; x += 2)
+      for (int x = os.x0 + off_x; x < os.x_max - off_x; x += 2)
       {
          lvp = (uint8_t *) (v_row + BM2LV_X(x)/2); lvp++;
          bp = b_row + x/2;
