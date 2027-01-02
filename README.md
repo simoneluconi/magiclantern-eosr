@@ -23,7 +23,7 @@ Already using Magic Lantern? It updates your card and keeps your settings.
 **Magic Lantern (ML)** is free software that adds features to Canon cameras. It starts from the memory card and runs next to Canon's firmware, which stays as it is. This is an unofficial version for the R6, with many new features made for it.
 
 > [!IMPORTANT]
-> **A community project, still experimental.** Tested on one camera, with no warranty: not for work that matters yet.
+> **A community project, still experimental.** It comes with no warranty: not for work that matters yet.
 > It is separate from the official Magic Lantern, so [write here](https://github.com/simoneluconi/magiclantern-eosr/issues) for questions and problems.
 
 ## Features
