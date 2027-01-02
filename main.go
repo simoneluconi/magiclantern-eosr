@@ -34,7 +34,11 @@ func run() {
 			app.Alert("Your browser didn't open. Open it yourself and go to this address:\n\n" + ticket)
 		}
 	}
-	if url := app.Running(); url != "" { // opened twice: show the page of the one that is there
+	if url, alone := app.Alone(); !alone { // opened twice: show the page of the one that is there
+		if url == "" {
+			app.Alert("The program is running already, but it doesn't answer. Switch the camera off and on, and try again in a moment.")
+			return
+		}
 		show(url, url)
 		return
 	}

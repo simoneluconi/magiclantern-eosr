@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -157,6 +158,136 @@ func TestTroubles(t *testing.T) {
 	}
 	r.at(StepConnect, "shaky")
 	r.at(StepChoose, "") // it goes on by itself
+}
+
+func TestStrangeError(t *testing.T) {
+	r := start(t, m{"Open": "strange"})
+	if s := r.at(StepConnect, "error"); s.Text != "the moon is in the way" {
+		t.Fatal(s.Text)
+	}
+	time.Sleep(2200 * time.Millisecond)
+	if n := strings.Count(r.a.log.String(), "the moon"); n != 1 {
+		t.Fatal("in the log", n, "times")
+	}
+}
+
+func TestNoAnswer(t *testing.T) { // the page says it, and the program ends all the same
+	r := live(t, nil)
+	s := ready(nil)
+	s["Hang"] = true
+	r.set(s)
+	time.Sleep(noAnswer + 2*time.Second)
+	r.at(StepConnect, "noanswer")
+	began := time.Now()
+	r.a.Quit()
+	select {
+	case <-r.end:
+	case <-time.After(14 * time.Second):
+		t.Fatal("it doesn't end")
+	}
+	t.Log("ended after", time.Since(began))
+}
+
+func TestNoLiveView(t *testing.T) { // a menu or playback on the camera: no frozen picture, and back by itself
+	r := live(t, nil)
+	r.set(ready(m{"lv": "0"}))
+	r.at(StepStarting, "dark")
+	if r.a.engine.pics.live() {
+		t.Fatal("a frozen picture")
+	}
+	r.set(ready(nil))
+	r.at(StepLive, "")
+}
+
+func TestStartNotForEver(t *testing.T) {
+	r := start(t, ready(m{"lv": "0"}))
+	r.at(StepChoose, "")
+	r.do("go", 0)
+	r.at(StepStarting, "")
+	r.at(StepStarting, "dark")
+}
+
+func TestOffOnTheCamera(t *testing.T) {
+	r := live(t, m{"on": "0"})
+	n := strings.Count(r.did(), "set 1 1")
+	if n != 1 {
+		t.Fatal("switched on", n, "times")
+	}
+	s := ready(nil)
+	s["Off"] = true
+	r.set(s)
+	r.at(StepML, "switchedoff")
+	time.Sleep(1500 * time.Millisecond)
+	if strings.Count(r.did(), "set 1 1") != 1 {
+		t.Fatal("switched on again without the person")
+	}
+	r.do("retry", 0)
+	r.at(StepLive, "")
+}
+
+func TestRefused(t *testing.T) {
+	r := start(t, ready(m{"refused": "Too many ML features on"}))
+	if s := r.at(StepML, "toomuch"); s.Text != "Too many ML features on" || !strings.Contains(r.a.log.String(), s.Text) {
+		t.Fatal(s.Text, r.a.log)
+	}
+	r.do("retry", 0)
+	r.at(StepChoose, "")
+	r.set(m{"Open": "none"})
+	r.at(StepConnect, "none")
+	r.set(ready(m{"refused": "Low memory: restart the camera", "restart": "1"}))
+	r.at(StepML, "refused")
+}
+
+func TestStopWhileRecording(t *testing.T) { // the person's setting can't come back before the clip ends
+	r := live(t, nil)
+	r.do("fast", 1)
+	r.until("50", func() bool { return r.a.engine.State().Cam.FPS == 50 })
+	r.set(ready(m{"rec": "1"}))
+	r.do("stop", 0)
+	r.at(StepStopped, "rec")
+}
+
+func TestPort(t *testing.T) { // another program has our port once: that time only
+	r := start(t, m{"Open": "none"})
+	dir, first := r.a.dir, r.a.host
+	r.stop()
+	l, err := net.Listen("tcp4", first)
+	if err != nil {
+		t.Skip(err)
+	}
+	r.again(dir)
+	if r.a.host == first || !r.a.moved {
+		t.Fatal(r.a.host, r.a.moved)
+	}
+	r.stop()
+	l.Close()
+	r.again(dir)
+	if r.a.host != first || r.a.moved {
+		t.Fatal("the address for OBS is another one now:", r.a.host)
+	}
+}
+
+func TestAlone(t *testing.T) {
+	r := start(t, m{"Open": "none"})
+	dir := r.a.dir
+	if _, alone := only(dir, 0); !alone {
+		t.Fatal("the first one isn't alone")
+	}
+	if url, alone := only(dir, time.Second); alone || !strings.Contains(url, "/open/") { // the lock is kept by this process
+		t.Fatal(url, alone)
+	}
+}
+
+func TestTicketOnce(t *testing.T) {
+	r := start(t, m{"Open": "none"})
+	u := r.a.Ticket()
+	for i, want := range []int{200, 403} {
+		resp, err := http.Get(u)
+		if err != nil || resp.StatusCode != want {
+			t.Fatal(i, err, resp.StatusCode)
+		}
+		resp.Body.Close()
+	}
 }
 
 func TestOldMagicLantern(t *testing.T) {

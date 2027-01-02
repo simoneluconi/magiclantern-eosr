@@ -48,6 +48,7 @@ type App struct {
 	host    string
 	token   string // of the page, new at every start
 	view    string // of the picture for other programs, always the same
+	moved   bool   // another program has our port: that address is another one this time
 	server  *http.Server
 
 	mu       sync.Mutex
@@ -92,11 +93,12 @@ func (a *App) Serve() (url string, wait func(), err error) {
 	if len(e.prefs.View) != 16 {
 		e.prefs.View = secret(8)
 	}
-	port := e.prefs.Port
+	saved := e.prefs.Port
 	e.mu.Unlock()
-	if port < firstPort || port >= firstPort+ports {
-		port = firstPort
+	if saved < firstPort || saved >= firstPort+ports {
+		saved = 0
 	}
+	port := max(saved, firstPort)
 	var l net.Listener
 	for i := range ports {
 		p := firstPort + (port-firstPort+i)%ports
@@ -109,7 +111,10 @@ func (a *App) Serve() (url string, wait func(), err error) {
 		return "", nil, err
 	}
 	e.mu.Lock()
-	e.prefs.Port = port
+	if saved == 0 { // the address in OBS has it: once chosen it stays, also when it's taken this time
+		e.prefs.Port = port
+	}
+	a.moved = saved != 0 && port != saved
 	a.view = e.prefs.View
 	e.mu.Unlock()
 	e.save()
@@ -133,13 +138,31 @@ func (a *App) Serve() (url string, wait func(), err error) {
 
 func (a *App) pageFile() string { return filepath.Join(a.dir, "page.txt") }
 
-// Running finds this program already open, and returns an address for its page, or "".
-func Running() string {
+// Alone makes sure that only this one runs: two would take the camera from each other. When another one is there it
+// returns an address for its page, and "" if that one doesn't answer. The lock goes with the process.
+func Alone() (url string, alone bool) {
 	base, err := os.UserConfigDir()
 	if err != nil {
-		return ""
+		return "", true // New says what is wrong
 	}
-	return running(filepath.Join(base, Folder))
+	return only(filepath.Join(base, Folder), 10*time.Second)
+}
+
+func only(dir string, patience time.Duration) (string, bool) {
+	if os.MkdirAll(dir, 0o700) != nil {
+		return "", true
+	}
+	for end := time.Now().Add(patience); ; time.Sleep(200 * time.Millisecond) {
+		if lock(filepath.Join(dir, "lock")) {
+			return "", true
+		}
+		if url := running(dir); url != "" { // maybe it has only just started, or is ending
+			return url, false
+		}
+		if time.Now().After(end) {
+			return "", false
+		}
+	}
 }
 
 func running(dir string) string {
@@ -195,6 +218,7 @@ func (a *App) guard(next http.Handler) http.Handler {
 		if ticket, ok := strings.CutPrefix(r.URL.Path, "/open/"); ok && r.Method == "GET" {
 			a.mu.Lock()
 			ok := a.tickets[ticket]
+			delete(a.tickets, ticket) // it was in a command line: good for one visit
 			a.mu.Unlock()
 			if ok {
 				http.Redirect(w, r, "/"+a.token+"/", http.StatusSeeOther)
@@ -261,7 +285,7 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("GET /picture", func(w http.ResponseWriter, r *http.Request) { a.stream(w, r, 15) })
 	m.HandleFunc("GET /api/info", func(w http.ResponseWriter, r *http.Request) {
 		send(w, map[string]any{"system": pageSystem, "version": a.Version, "address": "http://" + a.host + "/camera-" + a.view,
-			"links": project.This.Links()})
+			"links": project.This.Links(), "moved": a.moved})
 	})
 	m.HandleFunc("GET /cameras/{port}/{file}", func(w http.ResponseWriter, r *http.Request) {
 		b := cameras.File(r.PathValue("port"), r.PathValue("file"))

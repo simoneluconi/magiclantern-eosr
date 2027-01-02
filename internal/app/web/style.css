@@ -58,6 +58,7 @@ progress { width: 100%; max-width: 420px; height: 10px; accent-color: var(--hot)
 code.line { display: block; padding: 14px 16px; margin: 10px 0; background: #0e0f11; border-radius: 8px; font: 14px/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
 .count { font-size: 30px; font-weight: 680; color: var(--hot); }
 
+.heard { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pic svg { width: 100%; height: auto; display: block; }
 .pic .part .ring { display: none; }
 .pic .part.on .ring { display: inline; }

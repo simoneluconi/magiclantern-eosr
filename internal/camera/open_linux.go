@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -115,7 +116,7 @@ func open() (Conn, error) {
 	}
 	err = p.ioctl(usbClaim, unsafe.Pointer(&p.iface))
 	if errors.Is(err, unix.EBUSY) {
-		letGo()
+		letGo(path)
 		for i := 0; i < 20 && errors.Is(err, unix.EBUSY); i++ {
 			time.Sleep(100 * time.Millisecond)
 			err = p.ioctl(usbClaim, unsafe.Pointer(&p.iface))
@@ -149,11 +150,35 @@ func open() (Conn, error) {
 	return c, nil
 }
 
-// letGo asks the desktop to let the camera go: the file manager opens every camera that is plugged in.
-func letGo() {
+// letGo asks the desktop to let this camera go: the file manager opens every camera that is plugged in. Others stay.
+func letGo(path string) {
 	if g, err := exec.LookPath("gio"); err == nil {
-		exec.Command(g, "mount", "-s", "gphoto2").Run()
+		list, _ := exec.Command(g, "mount", "-li").Output()
+		if root := mounted(string(list), path); root != "" {
+			exec.Command(g, "mount", "-u", root).Run()
+		}
 	}
+}
+
+// mounted finds the address of a camera in what "gio mount -li" says: each volume has the device file and the address.
+// Without the device file: the only camera there is, if it's only one.
+func mounted(list, path string) string {
+	root, only, n := "", "", 0
+	for _, volume := range regexp.MustCompile(`(?m)^ *Volume\(`).Split(list, -1) {
+		if m := regexp.MustCompile(`gphoto2://[^\s']+`).FindString(volume); m != "" {
+			if m != only {
+				only = m
+				n++
+			}
+			if strings.Contains(volume, "'"+path+"'") {
+				root = m
+			}
+		}
+	}
+	if root == "" && n == 1 {
+		root = only
+	}
+	return root
 }
 
 func (p *usbfs) ioctl(code uintptr, arg unsafe.Pointer) error {
@@ -236,7 +261,7 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="%04x", ATTR{idProduct}=="%04x", MODE="0660", 
 
 // Allow gives the person at this computer the use of the camera, for good. The system asks for the password.
 func Allow() error {
-	const file = "/etc/udev/rules.d/70-magic-lantern-webcam.rules"
+	file := fmt.Sprintf("/etc/udev/rules.d/70-magic-lantern-webcam-%04x.rules", Found) // one for each model
 	cmd := exec.Command("pkexec", "sh", "-c", `printf '%s' "$1" > "$2" && udevadm control --reload && udevadm trigger --subsystem-match=usb --attr-match=idVendor=04a9`, "sh", rule(), file)
 	return cmd.Run()
 }

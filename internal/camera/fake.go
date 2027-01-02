@@ -29,6 +29,8 @@ type fakeState struct {
 	Rate      float64           // pictures a second
 	KB        int               // at least
 	CantAllow bool
+	Off       bool // the person switched the webcam off in Magic Lantern's menu
+	Hang      bool // the camera answers no more
 }
 
 type fakeConn struct {
@@ -37,6 +39,7 @@ type fakeConn struct {
 	temp    string
 	last    time.Time
 	n       int
+	onAgain bool   // after Off
 	kind    string // the user's movie setting, while ours is in
 	goodbye time.Time
 	set     map[string]string // what the program set; it goes before the file
@@ -66,6 +69,8 @@ func fakeOpen() (Conn, error) {
 	case "permission":
 		Found = 0x32f5
 		return nil, ErrPermission
+	case "strange":
+		return nil, fmt.Errorf("the moon is in the way")
 	case "stuck":
 		return nil, ErrStuck
 	case "busy":
@@ -87,6 +92,11 @@ func (c *fakeConn) status(s fakeState) map[string]string {
 	}
 	for k, v := range c.set {
 		m[k] = v
+	}
+	if !s.Off {
+		c.onAgain = false
+	} else if !c.onAgain {
+		m["on"] = "0"
 	}
 	if c.remote && s.Status["lv"] == "" {
 		m["lv"] = "1"
@@ -123,6 +133,9 @@ func deviceInfo(name string) []byte {
 
 func (c *fakeConn) Do(op uint16, p []uint32, send []byte, receive bool) (Reply, error) {
 	s := fakeRead()
+	if s.Hang {
+		select {} // as Windows' driver: no time limit
+	}
 	if s.Open != "" {
 		return Reply{}, ErrNone // the cable is out
 	}
@@ -164,7 +177,7 @@ func (c *fakeConn) Do(op uint16, p []uint32, send []byte, receive bool) (Reply, 
 			return Reply{Code: NotSupported}, nil
 		}
 		if p[0] == 1 {
-			if c.set["back"] == "1" && !c.goodbye.IsZero() && time.Since(c.goodbye) > 500*time.Millisecond {
+			if c.set["back"] == "1" && s.Status["rec"] != "1" && !c.goodbye.IsZero() && time.Since(c.goodbye) > 500*time.Millisecond {
 				delete(c.set, "back")
 				delete(c.set, "fps")
 				delete(c.set, "blocked")
@@ -178,6 +191,10 @@ func (c *fakeConn) Do(op uint16, p []uint32, send []byte, receive bool) (Reply, 
 		switch p[1] {
 		case SetOn:
 			c.set["on"] = v
+			c.onAgain = s.Off
+			if s.Status["refused"] != "" {
+				c.set["refused"] = "" // it tries again
+			}
 		case SetSize:
 			c.set["size"] = v
 		case SetQuality:

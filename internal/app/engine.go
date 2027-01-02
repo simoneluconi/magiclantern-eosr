@@ -114,6 +114,17 @@ type Engine struct {
 	done   chan struct{}
 	pics   hub
 	log    func(string)
+
+	beat time.Time // the engine's last sign of life, under mu
+}
+
+// A camera that answers no more holds the engine: Windows' driver has no time limit.
+const noAnswer = 15 * time.Second
+
+func (e *Engine) alive() {
+	e.mu.Lock()
+	e.beat = time.Now()
+	e.mu.Unlock()
 }
 
 func NewEngine(dir string) *Engine {
@@ -146,6 +157,9 @@ func (e *Engine) State() State {
 	s.Prefs = e.prefs
 	s.Size = e.prefs.size(s.Cam.Sizes)
 	s.USBID = fmt.Sprintf("%04x", camera.Found)
+	if !e.beat.IsZero() && time.Since(e.beat) > noAnswer && !s.Busy {
+		s.Step, s.Why, s.Can = StepConnect, "noanswer", false
+	}
 	s.Views = e.pics.outside()
 	return s
 }
@@ -171,7 +185,7 @@ func (e *Engine) update(f func(*State)) {
 // Order takes a click of the page.
 func (e *Engine) Order(what string, value int) bool {
 	switch what {
-	case "go", "size", "quality", "fast", "servo", "focus", "stop", "start", "enable", "allow":
+	case "go", "size", "quality", "fast", "servo", "focus", "stop", "start", "enable", "allow", "retry":
 	default:
 		return false
 	}
@@ -183,14 +197,19 @@ func (e *Engine) Order(what string, value int) bool {
 	}
 }
 
-// Quit gives the camera back and ends the engine.
+// Quit gives the camera back and ends the engine. Not for ever: with a camera that answers no more the program ends
+// without it, and the module puts the person's settings back when it hears nothing.
 func (e *Engine) Quit() {
 	select {
 	case <-e.quit:
 	default:
 		close(e.quit)
 	}
-	<-e.done
+	select {
+	case <-e.done:
+	case <-time.After(12 * time.Second):
+		e.log("the camera doesn't answer, end without it")
+	}
 }
 
 var errStop = errors.New("stop")
@@ -199,8 +218,9 @@ var errStop = errors.New("stop")
 func (e *Engine) Run() {
 	runtime.LockOSThread() // Windows wants its camera objects used by one thread
 	defer close(e.done)
-	stopped, stuck := false, 0
+	stopped, stuck, back := false, 0, ""
 	var lost []time.Time
+	failed := "" // the last unknown error, for the log
 	// shaky: the camera was lost three times within a minute
 	shaky := func() bool { return len(lost) > 2 && time.Since(lost[len(lost)-3]) < time.Minute }
 	for {
@@ -209,13 +229,15 @@ func (e *Engine) Run() {
 			return
 		default:
 		}
+		e.alive()
 		if stopped {
-			e.show(StepStopped, "", false)
+			e.show(StepStopped, back, false)
 			select {
 			case <-e.quit:
 				return
 			case o := <-e.orders:
 				stopped = o.what != "start"
+			case <-time.After(time.Second):
 			}
 			continue
 		}
@@ -232,8 +254,12 @@ func (e *Engine) Run() {
 			case errors.Is(err, camera.ErrBusy):
 				why = "busy"
 			case !errors.Is(err, camera.ErrNone):
-				why = "busy"
-				e.log("connect: " + err.Error())
+				why = "error"
+				e.update(func(s *State) { s.Text = err.Error() })
+				if err.Error() != failed {
+					failed = err.Error()
+					e.log("connect: " + failed)
+				}
 			}
 			if !errors.Is(err, camera.ErrStuck) {
 				stuck = 0
@@ -249,6 +275,7 @@ func (e *Engine) Run() {
 		s := session{e: e, cam: cam}
 		err = s.run()
 		cam.Close()
+		back = s.back
 		e.pics.put(nil)
 		e.update(func(s *State) { s.Live = Live{} })
 		if stopped = errors.Is(err, errStop); !stopped && err != nil {
@@ -328,8 +355,13 @@ type session struct {
 	module bool
 	remote bool // the live view for the computer is on
 
-	named   bool   // the camera was asked for its name
-	unknown string // the name of a camera that the program doesn't know
+	back    string    // at the end: are the person's settings back (camera.Restored ...)
+	on      bool      // the module was switched on by us: once, so that OFF on the camera lasts
+	sawLive time.Time // the camera has a live view since
+	dark    time.Time // ... or has none since
+	startAt time.Time // the live view for the computer was asked for
+	named   bool      // the camera was asked for its name
+	unknown string    // the name of a camera that the program doesn't know
 
 	checked string // what is on the card when the module doesn't answer: "off", "old", "restart"
 	isML    bool
@@ -357,7 +389,7 @@ func (s *session) run() (err error) {
 	defer func() {
 		if errors.Is(err, errStop) || err == nil {
 			if s.remote {
-				s.cam.Restore()
+				s.back = s.cam.Restore()
 				s.cam.Local()
 			}
 		}
@@ -375,6 +407,7 @@ func (s *session) run() (err error) {
 				return err
 			}
 		}
+		e.alive()
 		now := time.Now()
 		every := 500 * time.Millisecond
 		if now.Sub(statusAt) >= every {
@@ -496,6 +529,20 @@ func (s *session) status() error {
 		}
 		return nil
 	}
+	if st.LiveView {
+		if s.sawLive.IsZero() { // again: the first pictures have Canon's size
+			s.sawLive, s.changeAt = time.Now(), time.Now()
+		}
+		s.dark = time.Time{}
+	} else {
+		if s.dark.IsZero() {
+			s.dark = time.Now()
+		}
+		s.sawLive = time.Time{}
+	}
+	if st.Refused != "" && st.Refused != s.st.Refused {
+		e.log("the module refuses: " + st.Refused)
+	}
 	s.st = st
 	if !st.Supported {
 		s.know("", st.Model)
@@ -507,10 +554,14 @@ func (s *session) status() error {
 			ML: st.ML, FPS: st.FPS, CanRate: st.CanSet && len(st.Rates) > 1, Active: st.Active, Rec: st.Rec, Temp: st.Temp,
 			Heat: st.Heat, Battery: st.Battery, Servo: st.Servo, Manual: st.Manual, FaceOnly: st.FaceOnly, USB: st.USB}
 	})
-	if !st.On && st.Refused == "" {
+	if st.On {
+		s.on = true
+	} else if st.Refused == "" && !s.on {
+		s.on = true
 		if _, err := s.cam.Set(camera.SetOn, 1); err != nil {
 			return err
 		}
+		s.st.On = true // the next answer says it
 	}
 	return nil
 }
@@ -524,6 +575,9 @@ func (s *session) step() string {
 	show := func(step, why string, can bool) string { e.show(step, why, can); return step }
 	size := s.st.Blocked == camera.BlockedSize || s.st.Blocked == camera.BlockedCrop
 	e.update(func(x *State) { x.Text = s.st.Text })
+	if s.st.Refused != "" {
+		e.update(func(x *State) { x.Text = s.st.Refused })
+	}
 	switch {
 	case s.module && !s.st.Supported, !s.module && s.unknown != "" && (!s.isML || s.checked != ""):
 		return show(StepConnect, "other", false)
@@ -532,7 +586,12 @@ func (s *session) step() string {
 	case !s.module:
 		return show(StepML, s.checked, s.checked == "off")
 	case s.st.Refused != "":
-		return show(StepML, "refused", false)
+		if s.st.Restart {
+			return show(StepML, "refused", false)
+		}
+		return show(StepML, "toomuch", false)
+	case !s.st.On:
+		return show(StepML, "switchedoff", false)
 	case s.st.Blocked == camera.BlockedMovie:
 		s.turnedAt = time.Time{}
 		return show(StepMovie, "", false)
@@ -554,13 +613,19 @@ func (s *session) step() string {
 		if s.cam.Remote() != nil {
 			return StepStarting // the next operation says what is wrong
 		}
-		s.remote, s.changeAt, s.statsAt, s.liveAt = true, time.Now(), time.Now(), time.Now()
+		s.remote, s.changeAt, s.statsAt, s.liveAt, s.startAt = true, time.Now(), time.Now(), time.Now(), time.Now()
 	}
 	s.wishes(p)
 	if size && s.st.LiveView && (!s.st.CanSet && !s.st.Rec && time.Since(s.rateAt) > 4*time.Second || s.rateTries >= 3) {
 		return show(StepSetting, s.st.Blocked, false)
 	}
 	if time.Since(s.liveAt) > 3*time.Second || s.width == 0 {
+		switch {
+		case !s.dark.IsZero() && time.Since(s.dark) > 4*time.Second && time.Since(s.startAt) > 6*time.Second:
+			return show(StepStarting, "dark", false) // a menu, playback: pictures come by themselves after it
+		case time.Since(s.liveAt) > 12*time.Second && s.dark.IsZero():
+			return show(StepStarting, "nothing", false)
+		}
 		return show(StepStarting, "", false)
 	}
 	return show(StepLive, "", false)
@@ -650,6 +715,12 @@ func (s *session) order(o order) error {
 			} else {
 				s.checked = "byhand"
 			}
+		}
+	case "retry":
+		if s.module && (!s.st.On || s.st.Refused != "") {
+			_, err := s.cam.Set(camera.SetOn, 1)
+			s.st.On, s.st.Refused = true, ""
+			return err
 		}
 	case "fast":
 		s.rateTries, s.rateAt = 0, time.Time{}

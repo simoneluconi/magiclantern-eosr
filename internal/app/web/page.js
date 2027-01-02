@@ -38,13 +38,19 @@ function screen(id, ...children) {
   const again = shown === id;
   shown = id;
   parts = {};
-  const old = main.querySelector("img.view");
+  const old = main.querySelector("img.view"), at = document.activeElement && main.contains(document.activeElement) ? document.activeElement.dataset.key : "";
   main.replaceChildren(...children.flat(Infinity).filter(Boolean));
   if (old && !old.isConnected) old.src = ""; // ends its stream: a browser has only six connections for a page
   main.id = "screen";
   main.dataset.screen = id;
-  if (!again) { main.focus({ preventScroll: true }); scrollTo(0, 0); }
+  if (!again) { main.focus({ preventScroll: true }); scrollTo(0, 0); say(main.querySelector("h1").textContent); }
+  else if (at) { // drawn again after a choice: the keyboard stays where it was
+    const e = main.querySelector(`[data-key="${at}"]`);
+    if (e) e.focus({ preventScroll: true });
+  }
 }
+// for people who listen to the page
+function say(text) { const e = document.getElementById("said"); if (e.textContent !== text) e.textContent = text; }
 
 // ---- the way to the picture: what is done, and what we wait for
 
@@ -97,9 +103,19 @@ const rates = () => state.cam.rates.map(Math.round);
 // one row of choices; on click the order goes out
 function options(what, title, names, notes, value, off) {
   const pick = (v) => { if (v !== value) order(what, v); };
+  const arrows = (e) => { // as in every group of choices: the arrows choose, Tab goes to the next group
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step || off) return;
+    e.preventDefault();
+    const to = (value + step + names.length) % names.length;
+    const b = main.querySelector(`[data-key="${what}-${to}"]`);
+    if (b) { b.tabIndex = 0; b.focus(); }
+    pick(to);
+  };
   return el("fieldset", { class: "opts" }, el("legend", {}, title),
-    el("div", { role: "radiogroup", "aria-label": title }, names.map((n, i) =>
-      el("button", { type: "button", role: "radio", "aria-checked": String(i === value), disabled: off && i !== value, onclick: () => pick(i) },
+    el("div", { role: "radiogroup", "aria-label": title, onkeydown: arrows }, names.map((n, i) =>
+      el("button", { type: "button", role: "radio", "aria-checked": String(i === value), disabled: off && i !== value, onclick: () => pick(i),
+        "data-key": what + "-" + i, tabindex: i === value ? "0" : "-1" },
         el("b", {}, n), notes[i] && el("span", {}, notes[i])))));
 }
 
@@ -129,7 +145,7 @@ function draw() {
       const more = [];
       if (w === "permission") {
         if (s.can) more.push(el("div", { class: "row" }, button(t.button, (e) => { e.target.disabled = true; order("allow"); }, "btn main")));
-        else more.push(p(t.byhand), el("code", { class: "line" }, fill(t.rule, { usb: s.usbid })));
+        else more.push(p(fill(t.byhand, { usb: s.usbid })), el("code", { class: "line" }, fill(t.rule, { usb: s.usbid })));
       }
       if (t.tips) more.push(el("div", { class: "tips" }, el("h2", {}, t.tips.title), el("ul", { class: "needs" }, t.tips.list.map((x) => el("li", {}, rich(x))))));
       return guide("connect-" + w, "connect", t, connection(CAMERA.back), more);
@@ -137,6 +153,7 @@ function draw() {
     case "ml": {
       const t = T.ml[w] || T.ml.none;
       const more = [];
+      if (w === "toomuch" || w === "switchedoff") more.push(el("div", { class: "row" }, button(t.button, (e) => { e.target.disabled = true; order("retry"); }, "btn main")));
       if (w === "off") more.push(el("div", { class: "row" }, button(t.button, (e) => { e.target.disabled = true; order("enable"); }, "btn main")));
       if (t.after) more.push(p(t.after));
       if (t.link) more.push(el("div", { class: "row" }, link(t.link, info.links.install)));
@@ -153,12 +170,13 @@ function draw() {
       return guide("choose", "choose", T.choose, null, choices(),
         el("div", { class: "row" }, button(T.choose.button, () => order("go"), "btn main")));
     case "starting":
+      if (w) return guide("starting-" + w, "starting", T["starting" + w], drawing(CAMERA.back, w === "nothing" ? { press: "power" } : {}));
       if (shown !== "live") return guide("starting", "starting", T.starting, drawing(CAMERA.back));
       return; // a change of size or rate: the live screen stays
     case "live":
       return live();
     case "stopped":
-      return screen("stopped", el("h1", {}, T.stopped.title), p(T.stopped.text),
+      return screen("stopped", el("h1", {}, T.stopped.title), p(w ? T.stopped[w] : T.stopped.text),
         el("div", { class: "row" }, button(T.stopped.again, () => order("start"), "btn main"), button(T.stopped.close, close)));
   }
 }
@@ -179,6 +197,7 @@ function live() {
     copy.textContent = T.use.copied;
     setTimeout(() => { copy.textContent = T.use.copy; }, 2000);
   }, "btn main");
+  copy.dataset.key = "copy";
   const s = state.prefs, { w, h } = c.sizes[state.size];
   const fps = c.canRate ? rates()[s.fast ? 1 : 0] : Math.round(c.fps);
   const log = el("textarea", { readonly: true, hidden: true, "aria-label": T.more.log });
@@ -190,14 +209,14 @@ function live() {
         el("fieldset", { class: "opts" }, el("legend", {}, T.live.focus),
           el("div", { class: "focus" },
             button(T.live.focusonce, (e) => { e.target.disabled = true; setTimeout(() => { e.target.disabled = false; }, 2500); order("focus"); }),
-            c.canServo && el("label", { class: "switch" }, el("input", { type: "checkbox", checked: on, disabled: c.manual, onchange: (e) => order("servo", e.target.checked ? 1 : 0) }), el("span", {}, T.live.servo))),
+            c.canServo && el("label", { class: "switch" }, el("input", { type: "checkbox", "data-key": "servo", checked: on, disabled: c.manual, onchange: (e) => order("servo", e.target.checked ? 1 : 0) }), el("span", {}, T.live.servo))),
           p(focusText, "dim small"))),
       el("div", { class: "panel" }, choices())),
     el("div", { class: "row end" }, button(T.live.stop, (e) => { e.target.disabled = true; order("stop"); }, "btn"), p(T.live.open, "dim small")),
     el("section", {}, el("h2", {}, T.use.title), p(T.use.text), seen,
       el("div", { class: "split" },
         el("div", {}, ol((T.use.steps[info.system] || T.use.steps.linux).map((t) => fill(t, { w, h })))),
-        el("div", {}, el("div", { class: "ask" }, el("h3", {}, T.use.address), address, el("div", { class: "row" }, copy)),
+        el("div", {}, el("div", { class: "ask" }, el("h3", {}, T.use.address), address, el("div", { class: "row" }, copy), info.moved && p(T.use.moved, "small")),
           fps > 30 && p(fill(T.use.smooth, { n: fps }), "small"), p(T.use.sound, "small"),
           p(""), link(T.use.get, T.obs, "btn")))),
     el("section", { class: "more" }, el("h2", {}, T.more.title), facts,
@@ -219,6 +238,7 @@ function refresh() {
   parts.now.textContent = l.width && l.fps ? fill(T.live.now, { w: l.width, h: l.height, n: Math.round(l.fps) }) : T.starting.title;
   parts.rec.hidden = !c.rec;
   parts.seen.hidden = !state.views;
+  if (c.active) say(fill(T.live.said, { size: c.active.replace("x", " × "), n: Math.round(c.fps) }) + (c.rec ? " " + T.live.rec : ""));
   const rows = [[T.more.temp, c.temp + " °C"], [T.more.battery, c.battery + " %"], [T.more.heat, c.heat >= 0 ? c.heat + " %" : "–"],
     [T.more.data, l.mb.toFixed(0) + " MB a second, USB " + (c.usb || "?")], [T.more.ml, c.ml]];
   parts.facts.replaceChildren(...rows.flatMap(([a, b]) => [el("dt", {}, a), el("dd", {}, b)]));

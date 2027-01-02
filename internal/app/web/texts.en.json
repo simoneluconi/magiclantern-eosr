@@ -12,7 +12,7 @@
       "steps": ["Connect your camera to this computer with a USB cable.", "Switch the camera on."],
       "tips": {
         "title": "The camera is connected, but nothing happens?",
-        "list": ["Close other programs that use the camera, for example EOS Utility.", "Try another cable. Some cables only charge.", "If your camera's menu has **Choose USB connection app**, set it to **Photo Import/Remote Control**."]
+        "list": ["Switch the camera off and on again, above all when the cable came out during a picture.", "Close other programs that use the camera, for example EOS Utility.", "Try another cable. Some cables only charge.", "If your camera's menu has **Choose USB connection app**, set it to **Photo Import/Remote Control**."]
       }
     },
     "stuck": {
@@ -21,8 +21,17 @@
     },
     "shaky": {
       "title": "The connection comes and goes",
-      "text": "The camera was lost several times in a short while. This page keeps trying.",
-      "steps": ["Switch the camera off and on again.", "Try another USB port, on the computer itself, without a hub.", "Try another cable. A USB 2 cable works too, with fewer pictures in the larger sizes."]
+      "text": "The camera was lost several times in a short while. Most of the time it's the cable. This page keeps trying.",
+      "steps": ["Try **another cable**. A USB 2 cable works too, with fewer pictures in the larger sizes.", "Try another USB port, on the computer itself, without a hub.", "Switch the camera off and on again."]
+    },
+    "noanswer": {
+      "title": "The camera doesn't answer",
+      "text": "Switch the camera off and on again. If nothing helps, close this page and open the program again."
+    },
+    "error": {
+      "title": "The camera can't be opened",
+      "text": "This computer says: **{text}**",
+      "steps": ["Close other programs that use the camera, for example EOS Utility.", "Switch the camera off and on again.", "Take the cable out and put it in again."]
     },
     "busy": {
       "title": "Another program has the camera",
@@ -36,7 +45,7 @@
       "title": "Allow the camera",
       "text": "Your system doesn't let programs use this camera yet. It needs your OK once, with your password.",
       "button": "Allow",
-      "byhand": "Your system can't ask you here. Save this line as the file /etc/udev/rules.d/70-magic-lantern-webcam.rules, then take the cable out and put it in again:",
+      "byhand": "Your system can't ask you here. Save this line as the file /etc/udev/rules.d/70-magic-lantern-webcam-{usb}.rules, then take the cable out and put it in again:",
       "rule": "SUBSYSTEM==\"usb\", ATTR{idVendor}==\"04a9\", ATTR{idProduct}==\"{usb}\", MODE=\"0660\", TAG+=\"uaccess\""
     }
   },
@@ -71,7 +80,18 @@
     },
     "refused": {
       "title": "Switch the camera off and on again",
-      "text": "Magic Lantern needs a fresh start before it can send the large picture."
+      "text": "Magic Lantern needs a fresh start before it can send the large picture. It says: **{text}**"
+    },
+    "toomuch": {
+      "title": "The webcam couldn't start",
+      "text": "Magic Lantern says: **{text}**",
+      "steps": ["In Magic Lantern's menu switch off what you don't need now.", "Then press the button."],
+      "button": "Try again"
+    },
+    "switchedoff": {
+      "title": "The webcam is off on the camera",
+      "text": "**USB webcam** was switched off in Magic Lantern's menu.",
+      "button": "Switch it on"
     }
   },
 
@@ -107,7 +127,18 @@
 
   "starting": { "title": "Starting the picture…", "text": "This takes a few seconds." },
 
+  "startingdark": {
+    "title": "The camera shows no live picture now",
+    "text": "It's in a menu or in playback, for example. Press the **shutter button** halfway. The picture comes back by itself."
+  },
+  "startingnothing": {
+    "title": "No pictures are coming",
+    "text": "The camera is there, but sends nothing.",
+    "steps": ["Close other programs that use the camera, for example EOS Utility.", "Switch the camera off and on again."]
+  },
+
   "live": {
+    "said": "The picture is {size}, {n} a second.",
     "title": "Your camera is live",
     "now": "{w} × {h}, {n} pictures a second",
     "open": "Keep this page open. When you close it, the camera goes back to how it was.",
@@ -119,13 +150,14 @@
     "faceonly": "Magic Lantern's Face-only AF is on: the focus follows faces, and stays put when nobody is in the picture.",
     "manual": "The lens is set to MF. Move its switch to AF to focus from here.",
     "stop": "Stop",
-    "rec": "The camera is recording too."
+    "rec": "The camera is recording too. Another size or quality comes after the clip."
   },
 
   "use": {
     "title": "Use it in video calls",
     "text": "OBS Studio, a free program, takes the picture from here and gives it to Teams, Zoom, Meet and others.",
     "address": "The address of your picture",
+    "moved": "Another program uses the usual address now, so this one is different. Copy it to OBS again, or close the other program and open this one again.",
     "copy": "Copy",
     "copied": "Copied",
     "seen": "OBS is showing your camera",
@@ -153,6 +185,8 @@
   "stopped": {
     "title": "The webcam is off",
     "text": "The camera has your own settings again. You can take the cable out.",
+    "rec": "The camera is still recording. Your own settings come back when the clip has ended.",
+    "later": "I couldn't see whether your own settings are back. Magic Lantern does it by itself, at the latest when the camera starts the next time.",
     "again": "Start again",
     "close": "Close the program"
   },

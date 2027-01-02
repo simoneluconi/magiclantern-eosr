@@ -205,7 +205,8 @@ type Status struct {
 	Active   string
 	Blocked  string // a word, "" nothing is in the way
 	Text     string // the same for people
-	Refused  string
+	Refused  string // why the module switched itself off
+	Restart  bool   // ... and a new start of the camera helps
 	LiveView bool
 	Rec      bool
 	FPS      float64
@@ -217,7 +218,7 @@ type Status struct {
 	Manual   bool // the lens is on MF
 	FaceOnly bool // Magic Lantern's Face-only AF
 	USB      int  // 2, 3, or 0 not known
-	Changed  bool // Canon's movie setting is ours, the user's has still to come back
+	Changed  bool // a Canon setting is ours, the user's has still to come back
 }
 
 func ParseStatus(b []byte) (Status, error) {
@@ -234,7 +235,7 @@ func ParseStatus(b []byte) (Status, error) {
 	s := Status{
 		ML: m["ml"], Model: m["model"], Supported: n("supported") == 1, Port: m["port"], Name: m["name"], USB2: n("usb2kb"),
 		CanServo: n("servo") >= 0, On: n("on") == 1, Size: n("size"), Quality: n("quality"), Active: m["active"],
-		Blocked: m["blocked"], Text: m["blockedtext"], Refused: m["refused"], LiveView: n("lv") == 1, Rec: n("rec") != 0,
+		Blocked: m["blocked"], Text: m["blockedtext"], Refused: m["refused"], Restart: n("restart") == 1, LiveView: n("lv") == 1, Rec: n("rec") != 0,
 		FPS: float64(n("fps")) / 100, CanSet: n("setok") == 1, Temp: n("temp"), Heat: n("heat"), Battery: n("battery"),
 		Servo: n("servo") == 1, Manual: n("mf") == 1, FaceOnly: n("faceonly") == 1, USB: n("usb"), Changed: n("back") != 0,
 	}
@@ -272,21 +273,35 @@ func (c *Camera) Status() (s Status, ok bool, err error) {
 	return s, bad == nil, nil
 }
 
-// Restore says goodbye and waits until the user's own movie setting is back: it needs the live view for that.
-func (c *Camera) Restore() {
+// What Restore found.
+const (
+	Restored  = ""      // the user's own settings are back
+	Recording = "rec"   // they come back when the clip has ended
+	Unknown   = "later" // not seen; the module does it by itself as soon as it can
+)
+
+// Restore says goodbye and waits until the user's own settings are back: it needs the live view for that.
+func (c *Camera) Restore() string {
 	if ok, err := c.Set(Goodbye, 0); err != nil || !ok {
-		return
+		return Unknown
 	}
 	for end := time.Now().Add(6 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
 		r, err := c.conn.Do(opModule, []uint32{1, 0}, nil, true) // 0: no sign of life
 		if err != nil || r.Code != OK {
-			return
+			return Unknown
 		}
-		if s, err := ParseStatus(r.Data); err != nil || !s.Changed {
+		s, err := ParseStatus(r.Data)
+		switch {
+		case err != nil:
+			return Unknown
+		case !s.Changed:
 			time.Sleep(700 * time.Millisecond) // the live view starts again with it
-			return
+			return Restored
+		case s.Rec:
+			return Recording
 		}
 	}
+	return Unknown
 }
 
 // Set changes one of the module's settings.

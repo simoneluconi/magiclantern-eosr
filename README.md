@@ -35,7 +35,7 @@ The way to the camera:
 
 Each picture is a JPEG made by the camera: the program hands it on as it is.
 
-The module answers one PTP operation, `0x9998`: parameter 1 is `1` for the state, lines of `name=value`, or `2` to change something. So the program knows no address of the camera, and works with every build of Magic Lantern that has the module. The same question, asked again and again, tells the module that the program is there. When it stops, the module puts the person's own camera settings back.
+The module answers one PTP operation, `0x9998`: parameter 1 is `1` for the state, lines of `name=value`, or `2` to change something. So the program knows no address of the camera, and works with every build of Magic Lantern that has the module. The same question, asked again and again, tells the module that the program is there. When it stops, the module puts the person's own camera settings back. The larger picture is there only while somebody takes the pictures, this program or another one.
 
 Only this computer can reach the program. The page has a secret in its address that changes at every start. The address for OBS stays the same, so that OBS finds it again, and has a secret of its own. Requests that come from other web sites are refused.
 

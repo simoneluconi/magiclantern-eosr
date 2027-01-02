@@ -225,3 +225,17 @@ func TestPick(t *testing.T) {
 		t.Fatal(Found)
 	}
 }
+
+// Whatever comes, no panic and no empty lists.
+func FuzzAnswers(f *testing.F) {
+	f.Add([]byte(answer6))
+	f.Add([]byte{0x10, 0, 0, 0, 1, 0, 0, 0, 0xff, 0xd8, 0xff, 0xc0, 0, 0, 0, 0})
+	f.Fuzz(func(t *testing.T, b []byte) {
+		if s, err := ParseStatus(b); err == nil && s.Supported && (len(s.Sizes) == 0 || len(s.Rates) == 0) {
+			t.Fatal("empty lists")
+		}
+		Dimensions(Picture(b))
+		Dimensions(b)
+		model(b)
+	})
+}
