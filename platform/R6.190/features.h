@@ -42,7 +42,7 @@
 #define FEATURE_DISPLAY_RED_MATRIX
 
 // Enable remapping ROM pages to RAM (patch_mmu), as on M50 / 850D.
-// No patches yet: include/platform/mmu_patches.h is empty.
+// The patches are in include/platform/mmu_patches.h.
 #define CONFIG_SGI_HANDLERS
 #define CONFIG_MMU_REMAP
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Download named files from A:/ML/LOGS over PTP into a local folder.
-# usage: ptp_getlogs.sh DEST_DIR NAME1 [NAME2 ...]   e.g. ptp_getlogs.sh ./logs OPENGATE.LOG OGASSERT.BIN
+# usage: ptp_getlogs.sh DEST_DIR NAME1 [NAME2 ...]   e.g. ptp_getlogs.sh ./logs DEBUG.LOG OGASSERT.BIN
 # PTPCAM: ptpcam binary (default: tools/ptpcam/ptpcam of this repo). Paths without spaces.
 here=$(cd "$(dirname "$0")" && pwd)
 PTPCAM=${PTPCAM:-$here/../../ptpcam/ptpcam}

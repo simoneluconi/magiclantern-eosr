@@ -1,0 +1,45 @@
+Magic Lantern for the Canon EOS R6, unofficial version
+======================================================
+
+Free software under the GNU General Public License, version 2 or later: see
+COPYING.TXT in this folder. It comes without any warranty.
+
+Source, for every release under the tag with its name:
+  https://github.com/simoneluconi/magiclantern-eosr
+Questions and problems: the Issues page there.
+
+It is based on Magic Lantern (https://www.magiclantern.fm) and is not made by
+the Magic Lantern team or by Canon. It was changed for this camera; what, by
+whom and when is in the history of the repository. The port to the EOS R6
+started from andrewpoison's; the RAW video recorder comes from Lucian
+Paraian's; the script that unlocks the camera builds on lclevy's Canon Basic
+examples and on Coon's work.
+
+Parts with a licence of their own, compatible with the GPL:
+
+- dietlibc, Copyright (C) Felix von Leitner and others: GNU GPL version 2.
+- TCC, the Tiny C Compiler, Copyright (C) Fabrice Bellard and others: GNU
+  Lesser General Public License, version 2.1. Its source, licence included,
+  is in the folder tcc of the repository.
+- Lua (module lua), Copyright (C) 1994-2015 Lua.org, PUC-Rio: MIT licence.
+- umm_malloc (module lua), Copyright (C) 2015 Ralph Hempel: MIT licence.
+
+The MIT licence of the last two:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -173,7 +173,7 @@
 
 /** SW1() / SW2() call Canon's shutter switch callbacks CC_SW1_CBR /
  * CC_SW2_CBR (stubs.S) instead of writing PROP_REMOTE_SW1 / SW2:
- * CONFIG_PROP_REQUEST_CHANGE is off and prop_write_allow[] is empty, so the
+ * CONFIG_PROP_REQUEST_CHANGE is off and prop_write_allow[] lists other properties, so the
  * property path does nothing here. The callbacks are what Canon's MPU
  * interrupt calls for the real button; andrewpoison took pictures with them
  * (227138ec7). Guards and RAM words: src/lens.c, consts.h (CC_*). */

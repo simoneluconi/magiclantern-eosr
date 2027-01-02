@@ -234,6 +234,8 @@ $(ZIP_DIR): | $(BUILD_DIR)
 	$(CP) $(TOP_DIR)/scripts/*.lua $(BUILD_DIR)/zip/ML/scripts
 	$(CP) $(TOP_DIR)/scripts/lib/*.lua $(BUILD_DIR)/zip/ML/scripts/lib
 	-$(CP) $(TOP_DIR)/doc/README.user $(BUILD_DIR)/zip/ML/README
+	$(CP) $(TOP_DIR)/COPYING $(BUILD_DIR)/zip/ML/COPYING.TXT
+	$(CP) $(TOP_DIR)/doc/LICENCES.user $(BUILD_DIR)/zip/ML/LICENCES.TXT
 
 zip_contents:: $(ZIP_DIR) $(BUILD_DIR)/autoexec.bin $(BUILD_DIR)/magiclantern.bin | $(BUILD_DIR)
 	$(CP) $(BUILD_DIR)/autoexec.bin $(ZIP_DIR)/

@@ -62,9 +62,9 @@ With the camera on, ML running and the cable plugged in, Canon shows its PC conn
     python3 $T/ogptp.py call get_ms_clock
     python3 $T/ogptp.py peek lv
     python3 $T/ogptp.py --remote key menu wait 1000 shot menu1
-    python3 $T/ogptp.py tail ML/LOGS/OPENGATE.LOG 40
+    python3 $T/ogptp.py tail ML/LOGS/DEBUG.LOG 40
     python3 $T/ogls.py A:/DCIM --last 5
-    python3 $T/menushot.py remote open sel Movie "Shutter angle" wait 1 shot angle close
+    python3 $T/menushot.py remote open sel Movie "Shutter" wait 1 shot shutter close
     $T/ptp_flash.sh platform/R6.190/build/autoexec.bin platform/R6.190/build/R6_190.sym
     $T/ptp_putfiles.sh modules/opengate/opengate.mo A:/ML/MODULES/OPENGATE.MO
     python3 $T/camreboot.py

@@ -68,9 +68,9 @@ Open gate 4K, 24.00p, ALL-I
 
 .. raw:: latex
 
-    \helplabel{Open gate 4K}\helplabel{24.00p}\helplabel{ALL-I}
+    \helplabel{Open gate 4K}\helplabel{24.00p}\helplabel{ALL-I}\helplabel{4K DCI}
 
-Modules: **opengate**, the whole sensor in 3:2 or 4:3; **fps24**, true 24.00p; **alli**, Canon's ALL-I. Load them in the **Modules** tab, then turn the entry on here. Q on a module there: how to set the camera.
+**opengate**: the whole sensor, 3:2 or 4:3; **fps24**: true 24.00p; **alli**: Canon's ALL-I; **dci4k**: 4096x2160 at 50/60p. Load them in the **Modules** tab (Q: how to), then turn them on here.
 
 RAW video (CRM)
 ```````````````
@@ -88,4 +88,4 @@ Gyro data (Gyroflow)
 
     \helplabel{Gyro data (Gyroflow)}
 
-Module **gyrolog**: gyroscope and zoom saved next to each clip (.jsonl). Turn the IS off. In Gyroflow: Motion data > Open file, Auto sync.
+Module **gyrolog**: gyroscope and zoom saved next to each clip (.jsonl). Turn the IS off.

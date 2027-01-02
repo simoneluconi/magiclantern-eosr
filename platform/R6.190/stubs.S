@@ -2,8 +2,8 @@
  * Entry points into the firmware image.
  *
  * These are the functions that we can call from our tasks
- * in the Canon 1.9.0 firmware for the EOS R6
- *
+ * in the Canon 1.9.0 firmware for the EOS R6.
+ * Started from andrewpoison's R6 1.9.0 port (GPL), changed and extended since.
  */
 /*
  * Copyright (C) 2026 Magic Lantern Team

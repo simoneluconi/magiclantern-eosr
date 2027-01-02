@@ -2,7 +2,7 @@
 """ML CHDK PTP helpers on one PTP session (keeps Canon's remote mode): files, calls, keys.
 
   python3 ogptp.py [--remote] STEP [STEP ...]
-    tail FILE [N]        last N lines of a text file on the card (e.g. ML/LOGS/OPENGATE.LOG)
+    tail FILE [N]        last N lines of a text file on the card (e.g. ML/LOGS/DEBUG.LOG)
     get FILE LOCAL       download a file
     peek SYMBOL          32-bit value of an ML variable (address from the .sym, see below)
     call SYMBOL [ARGS]   call an ML core function (or a 0x address, Thumb: odd), print the return value

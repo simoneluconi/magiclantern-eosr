@@ -9,9 +9,8 @@ Extra features, loaded at start-up. **SET** turns a module ON; then restart the 
 
 * **file_man**: Debug > File Manager.
 * **lua**: the Scripts tab.
-* **opengate**: Movie > Open gate 4K.
-* **fps24**: Movie > 24.00p.
-* **alli**: Movie > ALL-I.
+* **opengate**, **fps24**, **dci4k**, **crmraw**, **alli**, **gyrolog**: in the Movie tab.
+* **pixshift**: Shoot > Pixel shift.
 * **bleusb**: Debug > Bluetooth with USB.
 
 Trouble? Hold **SET** while switching on: no modules are loaded.

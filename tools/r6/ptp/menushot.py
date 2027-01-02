@@ -7,7 +7,7 @@
   shot NAME     take_screenshot(auto, BMP), download it to $OGPTP_SHOTS/NAME.BMP (default: current
                 folder) and remove it from the card
   wait S        sleep S seconds
-Example: python3 menushot.py remote open sel Movie "Shutter angle" wait 1 shot angle"""
+Example: python3 menushot.py remote open sel Movie "Shutter" wait 1 shot shutter"""
 import os
 import sys
 import time
