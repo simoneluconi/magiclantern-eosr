@@ -92,6 +92,7 @@ extern int rbf_str_clipped_width(font *rbf_font, const char *str, int maxlen);
 extern int rbf_strlen_clipped(font *rbf_font, const char *str, int maxlen);
 extern int rbf_draw_string(font *rbf_font, int x, int y, const char *str, int cl);
 extern int rbf_draw_string_scaled(font *rbf_font, int x, int y, const char *str, int fontspec, int num, int den);
+extern int rbf_draw_string_turned(font *rbf_font, int u, int v, const char *str, int fontspec, int turn);
 //-------------------------------------------------------------------
 
 /* to be called at startup, before init funcs */

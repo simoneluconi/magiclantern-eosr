@@ -151,6 +151,17 @@ int FAST get_x_skip_offset()
     return 0;
 }
 
+/* the same for what is drawn over the image: also without the lines of Vertical info */
+int FAST get_x_skip_offset_for_overlays()
+{
+    int off = get_x_skip_offset();
+    #ifdef FEATURE_VERTICAL_INFO
+    extern int vertical_info_margin();
+    off = MAX(off, vertical_info_margin());
+    #endif
+    return off;
+}
+
 static int is_zoom_mode_so_no_zebras()
 { 
     if (!lv) return 0;
@@ -1112,6 +1123,11 @@ static void graph_place(int * x, int * y, int w, int h)
     int t1, t2, b1, b2;
     crop_guide_bars(&t1, &t2, &b1, &b2);
     if (b1 > os.y0 + os.y_ex / 2 && *y + h + 2 > b1 && *y < b2) *y = b1 - h - 2;
+    #endif
+    #ifdef FEATURE_VERTICAL_INFO
+    extern int vertical_info_margin();
+    int m = vertical_info_margin();
+    if (m) *x = COERCE(*x, os.x0 + m + 4, os.x_max - m - w - 4);
     #endif
 }
 #endif
@@ -4556,6 +4572,11 @@ livev_hipriority_task( void* unused )
         #ifdef CONFIG_ELECTRONIC_LEVEL
         if (electronic_level && k % 2)
             BMP_LOCK( if (lv) show_electronic_level(); )
+        #endif
+
+        #ifdef FEATURE_VERTICAL_INFO
+        extern void vertical_info_step();
+        vertical_info_step();
         #endif
 
         #ifdef FEATURE_REC_NOTIFY

@@ -534,6 +534,11 @@ int FAST get_ml_bottombar_pos()
 
 void draw_ml_bottombar()
 {
+    #ifdef FEATURE_VERTICAL_INFO
+    extern int vertical_info_turn();
+    if (vertical_info_turn()) return;   /* draw_ml_topbar draws both lines */
+    #endif
+
     if (!should_draw_bottom_bar()) return;
 
     lvinfo_display(0,1);
@@ -715,7 +720,13 @@ void free_space_show_photomode()
 void draw_ml_topbar()
 {
     if (!get_global_draw()) return;
-    
+
+    #ifdef FEATURE_VERTICAL_INFO
+    extern int vertical_info_turn();
+    extern void vertical_info_draw();
+    if (vertical_info_turn()) { vertical_info_draw(); return; }
+    #endif
+
     lvinfo_display(1,0);
 }
 
@@ -4164,9 +4175,124 @@ static struct menu_entry canon_info_menus[] = {
 };
 #endif
 
+#ifdef FEATURE_VERTICAL_INFO
+/* Display > Vertical info: with the camera held vertically, two lines of info across the short
+ * sides of the screen instead of ML's bars, readable from there. Only on the camera screen (the
+ * viewfinder has Canon's own vertical display) and only what ML's bars show; menus, graphs and
+ * Canon's info stay as they are. The posture is Canon's (CAMERA_POSTURE_TURN). */
+static CONFIG_INT("vertical.info", vertical_info, 0);
+static int vertical_turn = 0;       /* 1: the top is the screen's left side, 2: the right one */
+
+#define VERTICAL_ROW_H 32
+
+int vertical_info_turn()
+{
+    return gui_menu_shown() ? 0 : vertical_turn;
+}
+
+/* from the screen's side to the line: outside the red REC frame, in standby too */
+static int vertical_info_inset()
+{
+    int inset = 2;
+    #if defined(FEATURE_REC_NOTIFY) && defined(FEATURE_CROPMARKS)
+    extern int rec_frame_size_now();
+    if (is_movie_mode()) inset += rec_frame_size_now();
+    #endif
+    return inset;
+}
+
+/* columns that the lines take at the left and at the right, a multiple of 4; 0 when off */
+int vertical_info_margin()
+{
+    return vertical_info_turn() ? (vertical_info_inset() + VERTICAL_ROW_H + 4 + 3) & ~3 : 0;
+}
+
+/* from the LiveView task, often: follow the posture, once it has been the same for a while */
+void vertical_info_step()
+{
+    extern int lv_display_outputs(void);
+    static int seen = 0, since = 0;
+    int now = 0;
+    /* the camera screen alone: not the viewfinder, not HDMI */
+    if (vertical_info && lv && !gui_menu_shown() && lv_display_outputs() == DISP_OUTPUT_PANEL)
+    {
+        now = CAMERA_POSTURE_TURN;
+        if (now < 0) now = seen;    /* not known: as before */
+    }
+    int ms = get_ms_clock();
+    if (now != seen) { seen = now; since = ms; }
+    if (seen != vertical_turn && !gui_menu_shown() && ms - since >= 400)
+    {
+        vertical_turn = seen;
+        redraw();
+        lens_display_set_dirty();
+    }
+}
+
+/* one line at row v of the 480 x 720 page, between columns u0 and u1 */
+static void vertical_info_line(int v, int u0, int u1, const char * const * names, int count)
+{
+    char text[6][16];
+    int fg[6], bg[6], n = 0, w = 0;
+    const int font = FONT_MED_LARGE, gap = 10;
+    for (int i = 0; i < count && n < COUNT(text); i++)
+    {
+        fg[n] = bg[n] = -1;
+        #ifdef CONFIG_BATTERY_INFO
+        if (streq(names[i], "Battery")) snprintf(text[n], sizeof(text[n]), "%d%%", GetBatteryLevel());
+        else
+        #endif
+        if (!lvinfo_get_value(names[i], text[n], sizeof(text[n]), &fg[n], &bg[n])) continue;
+        int iw = bmp_string_width(font, text[n]);
+        if (w + iw + n * gap > u1 - u0) break;
+        w += iw;
+        n++;
+    }
+
+    /* the whole line at once, with its background: no flicker (the caller has the BMP lock) */
+    int x = vertical_turn == 1 ? v : 720 - v - VERTICAL_ROW_H;
+    bmp_fill(COLOR_BG_DARK, x, vertical_turn == 1 ? 480 - u1 : u0, VERTICAL_ROW_H, u1 - u0);
+    if (!n) return;
+    int space = (u1 - u0 - w) / n;
+    int u = u0 + space / 2;
+    for (int i = 0; i < n; i++)
+    {
+        int f = FONT(font, fg[i] < 0 ? COLOR_WHITE : fg[i], bg[i] < 0 ? COLOR_BG_DARK : bg[i]);
+        u += bmp_puts_turned(f, u, v + 3, vertical_turn, text[i]) + space;
+    }
+}
+
+void vertical_info_draw()
+{
+    static const char * const top_movie[] = { "Mode", "FPS", "REC time", "Temperature", "Battery" };
+    static const char * const top_photo[] = { "Mode", "Pic Quality", "Free space", "Temperature", "Battery" };
+    static const char * const bottom[] = { "Shutter", "Aperture", "ISO", "White Balance", "Focal len" };
+    int movie = is_movie_mode();
+    int v = vertical_info_inset();
+    /* Canon's REC indicator, which does not turn, is in one of the corners */
+    int keep = movie ? 36 : v;
+    vertical_info_line(v, vertical_turn == 2 ? keep : v, 480 - v, movie ? top_movie : top_photo, 5);
+    vertical_info_line(720 - v - VERTICAL_ROW_H, v, 480 - (vertical_turn == 1 ? keep : v), bottom, COUNT(bottom));
+}
+
+static struct menu_entry vertical_info_menu[] = {
+    {
+        .name = "Vertical info",
+        .priv = &vertical_info,
+        .max = 1,
+        .help = "Hold the camera vertically and ML's info turns with it.",
+        .help2 = "On the camera screen, instead of ML's bars. Photo and movie.",
+        .depends_on = DEP_GLOBAL_DRAW,
+    },
+};
+#endif
+
 static void lens_info_init()
 {
     lvinfo_add_items(info_items, COUNT(info_items));
+    #ifdef FEATURE_VERTICAL_INFO
+    menu_add("Display", vertical_info_menu, COUNT(vertical_info_menu));
+    #endif
     #ifdef FEATURE_INFO_ON_CANON_SCREENS
     menu_add("Display", canon_info_menus, COUNT(canon_info_menus));
     #endif

@@ -401,6 +401,47 @@ int rbf_draw_string_scaled(font *rbf_font, int x, int y, const char *str, int fo
 }
 
 //-------------------------------------------------------------------
+/* one line of text for a camera held vertically: u, v on a 480 x 720 page (u: along the line,
+ * v: down), turned into ML's 720 x 480 screen. turn 1: the page's top is the screen's left side,
+ * 2: its right side. With the background, unless NO_BG_ERASE. Returns the width */
+int rbf_draw_string_turned(font *rbf_font, int u, int v, const char *str, int fontspec, int turn)
+{
+    uint8_t * bmp = bmp_vram();
+    int fg = FG_COLOR(fontspec);
+    int bg = BG_COLOR(fontspec);
+    int h = rbf_font->hdr.height;
+    int u0 = u;
+
+    if (!rbf_font->cTable || !bmp)
+        return 0;
+
+    for (; *str && *str != '\n'; str++)
+    {
+        int ch = (unsigned char) *str;
+        int w = rbf_font->wTable[ch];
+        const char * cdata = rbf_font_char(rbf_font, ch);
+        if (cdata && u >= 0 && u + w <= 480 && v >= 0 && v + h <= 720)
+        {
+            for (int yy = 0; yy < h; yy++)
+            {
+                const char * row = cdata + yy * rbf_font->width / 8;
+                for (int xx = 0; xx < w; xx++)
+                {
+                    int on = row[xx / 8] & (1 << (xx % 8));
+                    if (!on && bg == NO_BG_ERASE) continue;
+                    int x = turn == 1 ? v + yy : 719 - (v + yy);
+                    int y = turn == 1 ? 479 - (u + xx) : u + xx;
+                    bmp_putpixel_fast(bmp, x, y, on ? fg : bg);
+                }
+            }
+        }
+        u += w;
+    }
+    ml_refresh_display_needed = 1;
+    return u - u0;
+}
+
+//-------------------------------------------------------------------
 static int FAST rbf_draw_char(font *rbf_font, int x, int y, int ch, int fontspec) {
     // Get char data pointer
     char* cdata = rbf_font_char(rbf_font, ch);

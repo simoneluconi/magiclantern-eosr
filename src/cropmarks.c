@@ -651,6 +651,10 @@ static void crop_guide_bars(int * t1, int * t2, int * b1, int * b2)
     extern int get_ml_bottombar_pos();
     *t1 = *t2 = *b1 = *b2 = 0;
     if (!get_global_draw() || !(lv_disp_mode == 0 || canon_gui_front_buffer_disabled())) return;
+    #ifdef FEATURE_VERTICAL_INFO
+    extern int vertical_info_turn();
+    if (vertical_info_turn()) return;   /* no bars then */
+    #endif
     int t = get_ml_topbar_pos(), b = get_ml_bottombar_pos();
     *t1 = t - 2; *t2 = t + 34;
     *b1 = b - 2; *b2 = b + 34;

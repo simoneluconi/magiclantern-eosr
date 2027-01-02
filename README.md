@@ -65,6 +65,7 @@ Put the camera on a tripod, press SET, and ML takes the series in a few seconds.
 ## Also included
 
 - **Histogram, waveform, vectorscope, false color and spotmeter**, in photo and movie mode, also while recording, with open gate too. The **RATE** button can switch them on and off while you film.
+- **Vertical info**: hold the camera vertically and ML's info turns with it, for photos and movies.
 - **Temperatures and the heat timer** in the LiveView bar, **battery in %**.
 - **ML menu while recording**, with the dials moving the menu.
 - **Red display** for night and astro, motion detect, screenshots, Lua scripts, file manager.

@@ -229,6 +229,12 @@ In movie mode they cover the 16:9 image, and ML's bars sit in the black bands ab
 - The battery % is next to Canon's battery icon; the others are on one line in the lower part of the image, clear of Canon's icons, histogram and level. In photo and movie mode, on the screen and in the viewfinder, also while recording.
 - They need **Overlay > Global Draw**. On Canon's clean INFO screen ML's bars show the same info.
 
+### Display > Vertical info
+
+- Hold the camera vertically and ML's info turns with it, on the camera screen: two lines at the top and at the bottom instead of ML's bars, in photo and movie mode, also while recording. Hold it level again and the bars are back.
+- Above: mode, frame rate (photo: image quality), recording time (photo: free space), temperature, battery. Below: shutter, aperture, ISO, white balance, focal length.
+- It needs **Overlay > Global Draw** and Canon's clean INFO screen. Canon's info, the menus and ML's graphs don't turn. In the viewfinder, Canon has its own *VF vertical display* for photos.
+
 ### Display > Info screen with HDMI
 
 - With an HDMI monitor or recorder, the camera screen shows your shooting info in large type on black, and HDMI gets the clean image.

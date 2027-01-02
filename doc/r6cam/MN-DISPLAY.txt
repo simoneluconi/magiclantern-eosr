@@ -19,6 +19,11 @@ Info on Canon screens
 
 Temperature, focal length and battery % on Canon's INFO screens with icons too. Each has its own ON/OFF. Needs Global Draw.
 
+Vertical info
+`````````````
+
+Hold the camera vertically and ML's info turns with it, on the camera screen, for photos and movies.
+
 Red display
 ```````````
 

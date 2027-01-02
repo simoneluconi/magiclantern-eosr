@@ -248,6 +248,16 @@ extern int lv_display_is_evf(void);     /* faceyuv.c: the EVF alone is on */
     { 1, 604, 428, 682, 454 }, \
 }
 
+/* How the camera is held, from the GUI's copy of PROP_CAMERA_POSTURE (0x8003009D; photo, movie
+ * and while recording, checked on camera): 0 level, 1 / 2 vertical (1: the screen's left side is
+ * up, as Canon turns the viewfinder's info, E078E0F2), 3 not known, 4 upside down.
+ * CAMERA_POSTURE_TURN: 0, 1, 2, or -1 not known */
+#define CAMERA_POSTURE (MEM(0x16954) ? MEM(MEM(0x16954) + 0x1C08) : 0)
+#define CAMERA_POSTURE_TURN ({ \
+    uint32_t posture_ = CAMERA_POSTURE; \
+    posture_ == 3 ? -1 : posture_ > 2 ? 0 : (int) posture_; \
+})
+
 /* Canon's focus distance scale (Shooting info. disp. > Focus distance disp,
  * issue #9): dialog DlgLiveViewShootDistanceBar, state at 0x21130.
  * +4 dialog handle, +0x40 = 1 while shown (E0B176AA), +0xC layout table

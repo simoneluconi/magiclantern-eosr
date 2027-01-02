@@ -322,6 +322,8 @@ int bmp_string_width(int fontspec, const char* str);                  /* string 
 int bmp_strlen_clipped(int fontspec, const char* str, int maxlen);    /* string len (in chars), if you want to clip at maxlen pix */
 int bmp_puts_scaled(uint32_t fontspec, int x, int y, int num, int den, const char* str); /* one line, enlarged num/den times (2/1, 3/2...) */
 int bmp_string_width_scaled(int fontspec, const char* str, int num, int den);              /* its width as drawn */
+/* a line for a camera held vertically, on a 480 x 720 page; turn 1: its top is the screen's left side, 2: the right */
+int bmp_puts_turned(uint32_t fontspec, int u, int v, int turn, const char* str);
 
 extern void
 bmp_hexdump(

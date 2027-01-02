@@ -934,6 +934,12 @@ int bmp_puts_scaled(uint32_t fontspec, int x, int y, int num, int den, const cha
                                   FONT(fontspec, fontspec_fg(fontspec), fontspec_bg(fontspec)), num, den);
 }
 
+int bmp_puts_turned(uint32_t fontspec, int u, int v, int turn, const char* str)
+{
+    return rbf_draw_string_turned((void*)font_dynamic[FONT_ID(fontspec)].bitmap, u, v, str,
+                                  FONT(fontspec, fontspec_fg(fontspec), fontspec_bg(fontspec)), turn);
+}
+
 int bmp_string_width_scaled(int fontspec, const char* str, int num, int den)
 {
     /* as drawn: each character's width scaled and rounded down */
