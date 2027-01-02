@@ -189,14 +189,15 @@ int photo_shutter_step(void)
 
     fine_canon = canon;
     fine_tv = tv;
-    photo_preview(tv);
+    photo_preview(PHOTO_FLASH_ON() ? 0 : tv);
     return 1;
 }
 
 int photo_shutter_x100(void)
 {
     int tv = fine_tv;
-    return tv && tv != fine_canon && photo_m() ? (int) roundf(1e8f / tv_to_us(tv)) : 0;
+    /* with a flash the speed is Canon's (photo_exp_copy), and so is what the screen shows */
+    return tv && tv != fine_canon && photo_m() && !PHOTO_FLASH_ON() ? (int) roundf(1e8f / tv_to_us(tv)) : 0;
 }
 
 /* in Canon's CC task too: globals only. In menus, the Q screen and the AF point selection the

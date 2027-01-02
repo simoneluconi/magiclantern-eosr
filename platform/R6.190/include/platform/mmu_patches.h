@@ -42,6 +42,8 @@ static int __attribute__((used)) cc_dial_to_gui_only(int sw_id)
     extern int gui_menu_shown(void);
     if (gui_menu_shown())
         return sw_id == 0x35 || sw_id == 0x36 || sw_id == 0x37 || sw_id == 0x64;
+    if (sw_id == 0x35 && MAIN_DIAL_LOCKED())
+        return 0;       // the LOCK button: Canon's code drops the click
 #ifdef FEATURE_SHUTTER_ANGLE
     extern int shutter_angle_owns_main_dial(void);
     if (sw_id == 0x35 && shutter_angle_owns_main_dial())

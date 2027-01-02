@@ -734,15 +734,21 @@ extern int winsys_bmp_dirty_bit_neg;
 // one line of the electronic shutter's readout
 #define PHOTO_LINE_TIME_US              21.33f
 // CameraConductor: GUI state +0x940 is 0 on the shooting screens (1 menu and playback, 9 Q, 0xF AF
-// point), +0x699 bit 5 the dial lock; the main dial's photo function: 0xD, 0x54, 0x56 = Tv
+// point); the main dial's photo function: 0xD, 0x54, 0x56 = Tv
 #define CC_DATA                         (*(volatile uint32_t *) 0x108CC)
+// 1: LOCK is on and Canon's Multi function lock has the main dial in its list. Memory reads only
+#define MAIN_DIAL_LOCKED()              (((int (*)(uint32_t, int)) 0xE0717D2F)(CC_DATA, 1))
 #define PHOTO_MAIN_DIAL_FUNC            (*(volatile uint32_t *) (*(volatile uint32_t *) (CC_DATA + 0x34FC) + 0x1AC))
 // The shutter button half pressed: the camera's, or a remote's (also over USB)
 #define PHOTO_HALF_PRESS()              (*(volatile uint8_t *) (CC_DATA + 0x0DF) || *(volatile uint8_t *) (CC_DATA + 0x118))
+// An external flash that will fire (PhotoOperator: flash there, firing not disabled in Canon's menu).
+// Canon asks the flash from the half press on, and for some seconds: before, nobody knows
+#define PHOTO_OPERATOR                  (*(volatile uint32_t *) 0x10788)
+#define PHOTO_FLASH_ON()                (PHOTO_OPERATOR && *(volatile uint8_t *) (PHOTO_OPERATOR + 0x264) \
+                                         && *(volatile uint32_t *) (PHOTO_OPERATOR + 0x2C4) != 1)
 // (not on the rear INFO screen without image, LV_OVERLAYS_MODE 6: it shows Canon's own setting)
 #define PHOTO_MAIN_DIAL_FREE()          (*(volatile uint32_t *) (CC_DATA + 0x940) == 0 \
                                          && (LV_OVERLAYS_MODE != 6 || EVF_DISPLAY_ACTIVE) \
-                                         && !(*(volatile uint8_t *) (CC_DATA + 0x699) & 0x20) \
                                          && (PHOTO_MAIN_DIAL_FUNC == 0xD || PHOTO_MAIN_DIAL_FUNC == 0x54 || PHOTO_MAIN_DIAL_FUNC == 0x56))
 // The shutter speed on Canon's LiveView screens. DrawUtil_GetTvStringData (buf, with "1/")
 // makes its text from Canon's setting: for the LiveView field (widget 0xA7, drawn by

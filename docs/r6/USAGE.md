@@ -270,7 +270,8 @@ In movie mode they cover the 16:9 image, and ML's bars sit in the black bands ab
 - Turn it on and turn the **main dial** slowly until the bands on the screen or in the viewfinder are gone: ML shows the image with the photo's real exposure time, so what you see is what you get. Each click is one line of the sensor. Canon's shutter field and ML's bar show the real speed, e.g. 1/1149.
 - For a big change, use Canon's **Q** screen or tap the speed: ML starts again from there. In the menus, in the Q screen and on the INFO screen without image, the dial is Canon's.
 - Best with the **electronic shutter**, where the bands can go completely. With the other two they become faint.
-- It works with single shots, bursts and bracketing, and with auto ISO. Flash and bulb use Canon's speed.
+- It works with single shots, bursts and bracketing, and with auto ISO. Flash and bulb use Canon's speed: with a flash on, press the shutter button halfway and the screen shows it.
+- Canon's **LOCK** button stops the main dial too, if it's ticked in Canon's **Multi function lock**.
 - To see the bands before the shot, leave Canon's **Expo. simulation** on. Without it the photo is right all the same.
 - Canon's own setting stays on the nearest normal step, and the photo's EXIF data shows that one (e.g. 1/1000).
 
