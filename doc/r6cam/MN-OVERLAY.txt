@@ -36,6 +36,11 @@ Waveform
 
 Brightness across the image: white at the top, black at the bottom. Q: size.
 
+HW Waveform
+```````````
+
+From the **cine** module: the same from the camera's own chip, on every picture of a movie, with numbers in percent. Not on HDMI. Q: size, side, colour, lines.
+
 Vectorscope
 ```````````
 

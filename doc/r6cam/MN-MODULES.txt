@@ -12,6 +12,7 @@ Extra features, loaded at start-up. **SET** turns a module ON; then restart the 
 * **opengate**, **fps24**, **dci4k**, **crmraw**, **alli**, **gyrolog**: in the Movie tab.
 * **pixshift**: Shoot > Pixel shift.
 * **bleusb**: Debug > Bluetooth with USB.
+* **cine**: Overlay > HW Waveform.
 
 Trouble? Hold **SET** while switching on: no modules are loaded.
 

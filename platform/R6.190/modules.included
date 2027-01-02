@@ -8,6 +8,7 @@
 # gyrolog: gyro, accelerometer and zoom next to each clip, for Gyroflow
 # pixshift: pixel shift photos, series of 4, 8 or 16 shots
 # bleusb: Bluetooth stays on with USB connected (phone GPS / remote while tethered)
+# cine: waveform of the camera's own chip over the live picture for movies
 file_man
 lua
 opengate
@@ -18,3 +19,4 @@ crmraw
 gyrolog
 pixshift
 bleusb
+cine
