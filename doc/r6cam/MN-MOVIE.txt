@@ -20,10 +20,10 @@ REC with HDMI + screen
 
 Record with the image on the screen and an HDMI monitor at once.
 
-Shutter angle
-`````````````
+Shutter
+```````
 
-A cinema angle, kept across frame rates: **180°** is 1/50 at 25p. **360° to 45°** in the submenu or with the **main dial**, also in REC; **Main dial: Canon** frees it. Movie mode M.
+**Angle**: 360° to 45°, kept across frame rates. **Fine**: speeds between Canon's, for LED lights and screens. With the **main dial**, also in REC. Movie mode M.
 
 Movie Tweaks
 ~~~~~~~~~~~~

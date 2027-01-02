@@ -11,7 +11,7 @@
  * table (HEAT_TABLE_* in the platform's consts.h), so the budget drains
  * more slowly. Canon's logic, the stop flags, the sensor thresholds and
  * the temperature status are not touched: the camera still warns, stops
- * and shuts down on real temperatures. "Canon" restores the original
+ * and shuts down on real temperatures. "Default" restores the original
  * table.
  *
  * "Reset heat timer" fills the budget again, as Canon does by itself after
@@ -209,7 +209,7 @@ static MENU_SELECT_FUNC(heat_timer_select)
 static MENU_UPDATE_FUNC(heat_timer_update)
 {
     if (heat_timer_applied == 1)
-        MENU_SET_VALUE("Canon");
+        MENU_SET_VALUE("Default");
     else
         MENU_SET_VALUE("%dx", heat_timer_applied);
 
@@ -264,7 +264,7 @@ static struct menu_entry heat_timer_menu[] =
         .min        = 1,
         .max        = HEAT_TIMER_MAX_FACTOR,
         // indexed from .min; also used by the pick box
-        .choices    = CHOICES("Canon", "2x", "3x", "4x"),
+        .choices    = CHOICES("Default", "2x", "3x", "4x"),
         .select     = heat_timer_select,
         .update     = heat_timer_update,
         .help       = "Slow down Canon's time-based movie overheat timer.",

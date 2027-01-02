@@ -160,17 +160,17 @@ When it returns 1 the hook answers 3 (callers that get 3 don't read `func`).
 
 - **ML menu:** while it is shown, every dial only moves the menu, recording or not. Close it and the dials are
   stock again [cam].
-- **Shutter angle** (`src/movtweaks.c`): while an angle is set, the main dial is forwarded to the GUI only, and
-  `handle_shutter_angle_dial()` (called from `src/gui-common.c` after the menu keys) steps the angle; Canon's Tv
-  stays where it was. Hand test passed [cam]. With the submenu's Main dial on "Canon" the hook and the handler
-  leave the main dial alone, so it keeps its Customize Dials function (e.g. aperture); the angle is then set in
-  the submenu.
+- **Movie > Shutter** (`src/movtweaks.c`): with Angle or Fine in use, the main dial is forwarded to the GUI only,
+  and `handle_shutter_angle_dial()` (called from `src/gui-common.c` after the menu keys) steps the angle or the fine
+  speed; Canon's Tv stays where it was. Hand test passed with the angle [cam]. With the submenu's Main dial on
+  "Default" the hook and the handler leave the main dial alone, so it keeps its Customize Dials function (e.g.
+  aperture); angle and speed are then set in the submenu.
 - Testing tip: fake clicks with `GUI_Control` go straight to the GUI and **do not exercise CC**; in PTP remote mode
   Canon ignores them for Tv anyway. The hook can only be checked with the real dials [cam].
 - The rear dial's `BGMT_WHEEL_UP` / `BGMT_WHEEL_DOWN` in `platform/R6.190/gui.h` are swapped compared with the R5
   values [cam].
 
-### 2.3 Shutter angle: the exposure in sensor lines
+### 2.3 Movie > Shutter: the exposure in sensor lines
 
 - `SetTgParam` (0xE03248A6) copies each frame's parameters to 0x130A68: +0 VD and +0xE AccumH, the exposure, both in
   sensor lines. The line time is at 0x11EE0 in 10 ns units (42.22 µs at 4K up to 30p, 19.41 µs at 4K 50/60p) [code].
@@ -179,6 +179,8 @@ When it returns 1 the hook answers 3 (callers that get 3 don't read `func`).
   (180.1°); 0 restores 293 [cam].
 - In ML these are `FRAME_SHUTTER_LINES`, `FRAME_VD_LINES`, `FRAME_LINE_TIME_X100` and `FRAME_SHUTTER_LINES_OVERRIDE`
   (`consts.h`, `CONFIG_FRAME_SHUTTER_LINES`). No ROM patch, so the feature toggles without a reboot.
+- The fine speed is kept in nanoseconds and turned into lines for the current mode; one dial click is one line.
+- At 100/120p Canon's nominal rate is the clip's, 25/29.97: the angle needs the real rate, 4 times that.
 - Movie M only (Canon's AE does not know the override), cleared outside movie M, outside LV and when OFF.
 - While recording: each change lands as a one-frame step about 0.4 s after the click, the whole frame at once (no
   split frame) [cam]. The MP4 metadata keeps Canon's dial value (e.g. 1/80) [cam].

@@ -31,9 +31,9 @@ struct patch normal_data_patches[] =
  *
  * While the ML menu is shown, the hook answers 3 for the main dial (0x35),
  * the two rear dials (0x36, 0x37) and the lens control ring (0x64): the
- * dials only move the ML menu. While Movie > Shutter angle is ON (and in
- * use) with Main dial "Shutter angle", it answers 3 for the main dial: the
- * dial steps the angle (movtweaks.c) and its Canon function does not run.
+ * dials only move the ML menu. While Movie > Shutter is on Angle or Fine (and
+ * in use) with Main dial "ML shutter", it answers 3 for the main dial: the
+ * dial steps ML's shutter (movtweaks.c) and its Canon function does not run.
  * Otherwise it runs the original code.
  * sw ids: BL callers of 0xE02EBBA6 in both state tables. Callers that get
  * 3 don't read func. */

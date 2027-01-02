@@ -493,52 +493,105 @@ static MENU_UPDATE_FUNC(hdmi_dual_rec_display)
 #endif
 
 #ifdef FEATURE_SHUTTER_ANGLE
-/* Movie > Shutter angle: the exposure as an angle of the frame, kept when the frame rate
- * changes, exact to one sensor line. The platform gives the frame's exposure in lines, the
+/* Movie > Shutter: instead of Canon's shutter, an angle of the frame, kept when the frame rate
+ * changes, or a speed in steps of one sensor line (Fine: to match the flicker of LED lights and
+ * screens). One setting, so never both; exact to one sensor line. The platform gives the frame's exposure in lines, the
  * line time and a line count that replaces Canon's in every frame while it is not 0
  * (CONFIG_FRAME_SHUTTER_LINES; R6: Canon's lv_debug_acc word). Movie M only: Canon's AE
  * does not know the override, so in other modes it would fight it; Canon's shutter setting
- * has no effect while an angle is set. The override is cleared outside movie M, outside
+ * has no effect while ML's is set. The override is cleared outside movie M, outside
  * LiveView and when OFF, so photos and other modes are never affected. */
 #ifndef CONFIG_FRAME_SHUTTER_LINES
 #error FEATURE_SHUTTER_ANGLE needs CONFIG_FRAME_SHUTTER_LINES
 #endif
-/* The menu turns it ON / OFF; the angle is set in the submenu or with the main dial
- * (handle_shutter_angle_dial) and kept across power cycles (180 at first). */
-static CONFIG_INT("movie.shutter.angle.on", shutter_angle_on, 0);
+/* The menu chooses the mode; the angle or the speed is set in the submenu or with the main dial
+ * (handle_shutter_angle_dial) and kept across power cycles (180 degrees at first). */
+enum { SHUTTER_CANON, SHUTTER_ANGLE, SHUTTER_FINE };
+static CONFIG_INT("movie.shutter.angle.on", shutter_mode, SHUTTER_CANON);
+static int shutter_mode_now;            /* in use: follows shutter_mode (shutter_angle_step) */
+/* Fine: the exposure in ns, and Canon's setting it started from; 0: start from Canon's */
+static CONFIG_INT("movie.shutter.fine.ns", shutter_fine_ns, 0);
+static CONFIG_INT("movie.shutter.fine.tv", shutter_fine_tv, 0);
 static CONFIG_INT("movie.shutter.angle.idx", shutter_angle_idx, 3);
 static const int shutter_angles_x10[] = { 0, 3600, 2700, 1800, 1728, 1440, 900, 450 };
-/* 1: the main dial steps the angle while it is ON; 0: the dial keeps the function Canon's
- * Customize Dials gives it (e.g. aperture) */
+/* 1: the main dial steps the angle or the fine speed while ML's shutter is on; 0: the dial keeps
+ * the function Canon's Customize Dials gives it (e.g. aperture) */
 static CONFIG_INT("movie.shutter.angle.dial", shutter_angle_dial, 1);
 
 /* shutter angle in tenths of a degree that ML keeps, or 0 */
 int shutter_angle_get_x10(void)
 {
-    if (!shutter_angle_on) return 0;
+    if (shutter_mode_now != SHUTTER_ANGLE) return 0;
     if (shutter_angle_idx <= 0 || shutter_angle_idx >= COUNT(shutter_angles_x10)) return 0;
     return shutter_angles_x10[shutter_angle_idx];
 }
 
-/* 1 while ML's angle replaces Canon's shutter */
+/* 1 while ML's angle or fine speed replaces Canon's shutter */
 int shutter_angle_active(void)
 {
     return FRAME_SHUTTER_LINES_OVERRIDE != 0;
 }
 
+/* the recorded frame rate x1000. High frame rate movies (100 / 119.88p) are set as the clip they
+ * play as, 25 / 29.97p: 4x slower; in standby the sensor runs at half their rate */
+static int shutter_fps_x1000(void)
+{
+    int fps = fps_get_current_x1000();
+    #ifdef MVR_IS_HIGH_FRAME_RATE
+    if (fps < 30000 && video_mode_resolution == 0 && MVR_IS_HIGH_FRAME_RATE()) fps *= 4;
+    #endif
+    return fps;
+}
+
+/* 100 / an exposure of so many lines: 5020 = 1/50.20 */
+static int shutter_lines_to_x100(int lines)
+{
+    uint32_t t = (uint32_t) lines * FRAME_LINE_TIME_X100;
+    return t ? (int) ((10000000000ull + t / 2) / t) : 0;
+}
+
+/* the same as text, without "1/": with the decimals that a step of one line changes */
+void shutter_fine_format(char * buf, int len, int x100)
+{
+    if (x100 < 10000) snprintf(buf, len, "%d.%02d", x100 / 100, x100 % 100);
+    else if (x100 < 100000) snprintf(buf, len, "%d.%d", x100 / 100, x100 / 10 % 10);
+    else snprintf(buf, len, "%d", (x100 + 50) / 100);
+}
+
 static int shutter_angle_lines(void)
 {
     int a = shutter_angle_get_x10();
-    int fps = fps_get_current_x1000();
+    int fps = shutter_fps_x1000();
     int line_x100 = FRAME_LINE_TIME_X100;           /* 10 ns units */
     int vd = FRAME_VD_LINES;
-    if (!a || fps <= 0 || line_x100 <= 0 || vd <= 0)
+    int lines = 0;
+    if (fps <= 0 || line_x100 <= 0 || vd <= 0) return 0;
+    /* angle: exposure = angle / 360 / fps; in lines: s * 1e8 / line_x100 */
+    if (a)
+        lines = (int) roundf((a / 3600.0f) * 1000.0f / fps * 1e8f / line_x100);
+    else if (shutter_mode_now == SHUTTER_FINE && shutter_fine_ns > 0)
+        lines = (shutter_fine_ns / 10 + line_x100 / 2) / line_x100;
+    else
         return 0;
-    /* exposure = angle / 360 / fps; in lines: s * 1e8 / line_x100 */
-    float s = (a / 3600.0f) * 1000.0f / fps;
-    int lines = (int) roundf(s * 1e8f / line_x100);
     /* at most the frame, less 2 lines (360 deg: Canon rounds anything over its VD) */
     return COERCE(lines, 1, vd - 2);
+}
+
+/* the fine speed in use, as shutter_lines_to_x100; 0: not in use */
+int shutter_fine_get_x100(void)
+{
+    return shutter_mode_now == SHUTTER_FINE && shutter_angle_active()
+        ? shutter_lines_to_x100(FRAME_SHUTTER_LINES_OVERRIDE) : 0;
+}
+
+/* "times" steps of one sensor line, or to another exposure in ns; > 0: shorter */
+static void shutter_fine_change(int times, int ns)
+{
+    int line_x100 = FRAME_LINE_TIME_X100, vd = FRAME_VD_LINES;
+    if (line_x100 <= 0 || vd <= 3) return;
+    int lines = ns ? (ns / 10 + line_x100 / 2) / line_x100 : shutter_angle_lines() - times;
+    lines = COERCE(lines, 3, vd - 2);
+    shutter_fine_ns = lines * line_x100 * 10;
 }
 
 #ifdef LV_TV_TEXT_FUNC
@@ -569,6 +622,7 @@ asm(
 );
 
 static volatile int lv_tv_x10;          /* 10 / the real shutter speed; 0: Canon's text */
+static volatile int lv_tv_fine;         /* 1: always with the decimal (1/50.0) */
 
 static int __attribute__((used)) lv_tv_text_hook(char * buf, int with_1_over)
 {
@@ -578,7 +632,7 @@ static int __attribute__((used)) lv_tv_text_hook(char * buf, int with_1_over)
     if (r != 1 || with_1_over != 1 || !x10 || buf[0] != '1' || buf[1] != '/') return r;
     char text[16];
     if (x10 >= 1000) snprintf(text, sizeof(text), "1/%d", (x10 + 5) / 10);
-    else if (x10 % 10) snprintf(text, sizeof(text), "1/%d.%d", x10 / 10, x10 % 10);
+    else if (x10 % 10 || lv_tv_fine) snprintf(text, sizeof(text), "1/%d.%d", x10 / 10, x10 % 10);
     else snprintf(text, sizeof(text), "1/%d", x10 / 10);
     if (strlen(text) <= LV_TV_TEXT_MAX) memcpy(buf, text, strlen(text) + 1);
     return r;
@@ -607,14 +661,16 @@ static void lv_tv_redraw_cbr(int unused, void * arg)
     lv_tv_redraw_pending = 0;
 }
 
-/* from shutter_angle_step, with the angle set or not */
+/* from shutter_angle_step, with ML's shutter set or not */
 static void lv_tv_text_step(int active)
 {
     static int state;                   /* the hook: 0 not yet, 1 installed, -1 refused */
     static int shown;                   /* the value of the last redraw */
     int x10 = 0, a = shutter_angle_get_x10();
     if (active && a)
-        x10 = fps_get_current_x1000() * 36 / a;     /* from the angle itself: 1/50, not 1/49.97 */
+        x10 = shutter_fps_x1000() * 36 / a;         /* from the angle itself: 1/50, not 1/49.97 */
+    else if (active)
+        x10 = (shutter_fine_get_x100() + 5) / 10;
     if (!state && x10 && !RECORDING)
     {
         static const uint8_t canon_code[8] = { LV_TV_TEXT_FUNC_BYTES };
@@ -636,6 +692,7 @@ static void lv_tv_text_step(int active)
         printf("[shutter angle] Canon's shutter speed: %s (%d)\n", err ? "refused" : "on", err);
     }
     if (state != 1) return;
+    lv_tv_fine = active && !a;
     lv_tv_x10 = x10;
     if (x10 == shown || lv_tv_redraw_pending || !lv || !liveview_display_idle() || gui_menu_shown()) return;
     lv_tv_redraw_pending = 1;
@@ -646,8 +703,35 @@ static void lv_tv_text_step(int active)
 
 static void shutter_angle_step(void)
 {
-    int want = shutter_angle_get_x10() && lv && is_movie_mode() && shooting_mode == SHOOTMODE_M;
-    int lines = want ? shutter_angle_lines() : 0;
+    /* the menu goes from Canon to Fine through Angle: take a mode once it stays for a moment */
+    static int seen = -1, since;
+    int ms = get_ms_clock();
+    if (shutter_mode != seen) { seen = shutter_mode; since = ms; }
+    if (!gui_menu_shown() || ms - since > 500) shutter_mode_now = seen;
+
+    /* Canon's own exposure, once ML's has been off for some frames */
+    static int canon_ns, canon_tv, ml_ms;
+    int movie_m = lv && is_movie_mode() && shooting_mode == SHOOTMODE_M;
+    int tv = lens_info.raw_shutter;
+    if (!movie_m || FRAME_SHUTTER_LINES_OVERRIDE) ml_ms = ms;
+    else if (ms - ml_ms > 300)
+    {
+        canon_ns = FRAME_SHUTTER_LINES * FRAME_LINE_TIME_X100 * 10;
+        canon_tv = tv;
+    }
+
+    int lines = movie_m && shutter_mode_now ? shutter_angle_lines() : 0;
+    /* Fine starts from Canon's speed: the first time, and when Canon's setting was changed since */
+    if (movie_m && shutter_mode_now == SHUTTER_FINE && (!shutter_fine_ns || shutter_fine_tv != tv))
+    {
+        if (canon_ns && canon_tv == tv)
+        {
+            shutter_fine_change(0, canon_ns);
+            shutter_fine_tv = tv;
+            lines = shutter_angle_lines();
+        }
+        else lines = 0;         /* not seen yet: Canon's for a moment */
+    }
     /* also while recording: the line time may change at the REC start (R6: Canon's low
      * resolution standby LV, 42.22 us lines, then the recording sensor mode), and the main
      * dial can change the angle during a clip (handle_shutter_angle_dial). This task runs
@@ -659,32 +743,41 @@ static void shutter_angle_step(void)
     #endif
 }
 
-/* Main dial in LiveView: while the angle is ON and Main dial is "Shutter angle", it steps
- * through the angles instead of the dial's Canon function (by default Canon's shutter, not
- * used then). Clockwise = shorter exposure, as Canon's shutter. It stops at 360 and 45: OFF
- * stays in the menu, so the dial never gives Canon's shutter back by accident. Also while
- * recording: the new angle reaches the sensor at the next shutter_angle_step (50 ms). With a
- * menu or a Canon dialog open, with the angle OFF or with Main dial "Canon", the dial is
- * Canon's.
+/* Main dial in LiveView: while ML's shutter is on and Main dial is "ML shutter", it steps
+ * through the angles, or the fine speed by one sensor line, instead of the dial's Canon function
+ * (by default Canon's shutter, not used then). Clockwise = shorter exposure, as Canon's shutter.
+ * It stops at the ends: Canon's shutter stays in the menu, so the dial never gives it back by
+ * accident. Also while recording: the new value reaches the sensor at the next
+ * shutter_angle_step (50 ms). With a menu or a Canon dialog open, with ML's shutter off or with
+ * Main dial "Default", the dial is Canon's.
  * On R6 Canon's CameraConductor changes Tv itself before the GUI event: the platform's
  * dial judge hook (mmu_patches.h) asks shutter_angle_owns_main_dial() and then only
  * forwards the dial to the GUI, where this handler takes it. */
 int shutter_angle_owns_main_dial(void)
 {
     /* called from Canon's CC task: globals only */
-    return shutter_angle_on && shutter_angle_dial && FRAME_SHUTTER_LINES_OVERRIDE != 0;
+    return shutter_mode_now && shutter_angle_dial && FRAME_SHUTTER_LINES_OVERRIDE != 0;
 }
 
 int handle_shutter_angle_dial(struct event * event)
 {
     if (event->param != BGMT_WHEEL_LEFT && event->param != BGMT_WHEEL_RIGHT)
         return 1;
-    if (!shutter_angle_dial || !shutter_angle_get_x10() || !shutter_angle_active())
+    if (!shutter_angle_owns_main_dial())
         return 1;
     if (!liveview_display_idle())
         return 1;
     int clicks = MAX(event->arg, 1);
-    int idx = shutter_angle_idx + (event->param == BGMT_WHEEL_RIGHT ? clicks : -clicks);
+    if (event->param != BGMT_WHEEL_RIGHT) clicks = -clicks;
+    if (shutter_mode_now == SHUTTER_FINE)
+    {
+        shutter_fine_change(clicks, 0);
+        char speed[12];
+        shutter_fine_format(speed, sizeof(speed), shutter_lines_to_x100(shutter_angle_lines()));
+        NotifyBox(1500, "Shutter 1/%s", speed);
+        return 0;
+    }
+    int idx = shutter_angle_idx + clicks;
     shutter_angle_idx = COERCE(idx, 1, COUNT(shutter_angles_x10) - 1);
     int a = shutter_angle_get_x10();
     if (a % 10) NotifyBox(1500, "Shutter angle %d.%d" SYM_DEGREE, a / 10, a % 10);
@@ -692,27 +785,54 @@ int handle_shutter_angle_dial(struct event * event)
     return 0;
 }
 
-static MENU_SELECT_FUNC(shutter_angle_toggle)
+/* the saved fine speed x100, in use or not; 0: none yet */
+static int shutter_fine_saved_x100(void)
 {
-    shutter_angle_on = !shutter_angle_on;
+    int x100 = shutter_fine_get_x100();
+    if (!x100 && shutter_fine_ns > 0) x100 = (int) ((100000000000ull + shutter_fine_ns / 2) / shutter_fine_ns);
+    return x100;
+}
+
+/* the submenu's coarse step, 1/3 stop; the main dial goes line by line */
+static MENU_SELECT_FUNC(shutter_fine_toggle)
+{
+    if (!shutter_fine_ns) return;
+    shutter_fine_change(0, (int) (delta > 0 ? shutter_fine_ns / 1.259921f : MIN(shutter_fine_ns, 800000000) * 1.259921f));
+    /* set by hand: it stays, also if Canon's setting was changed while Fine was off */
+    shutter_fine_tv = lens_info.raw_shutter;
+}
+
+static MENU_UPDATE_FUNC(shutter_fine_display)
+{
+    int x100 = shutter_fine_saved_x100();
+    char speed[12];
+    shutter_fine_format(speed, sizeof(speed), x100);
+    if (x100) MENU_SET_VALUE("1/%s", speed);
+    else MENU_SET_VALUE("Default");
 }
 
 static MENU_UPDATE_FUNC(shutter_angle_display)
 {
-    int a = shutter_angle_get_x10();
-    if (!a)
+    int a = shutter_angles_x10[COERCE(shutter_angle_idx, 1, COUNT(shutter_angles_x10) - 1)];
+    int x100 = shutter_fine_saved_x100();
+    if (shutter_mode == SHUTTER_CANON)
         return;
-    if (a % 10) MENU_SET_VALUE("ON, %d.%d" SYM_DEGREE, a / 10, a % 10);
-    else MENU_SET_VALUE("ON, %d" SYM_DEGREE, a / 10);
+    if (shutter_mode == SHUTTER_FINE)
+    {
+        char speed[12];
+        shutter_fine_format(speed, sizeof(speed), x100);
+        if (x100) MENU_SET_VALUE("Fine, 1/%s", speed);
+    }
+    else if (a % 10) MENU_SET_VALUE("Angle, %d.%d" SYM_DEGREE, a / 10, a % 10);
+    else MENU_SET_VALUE("Angle, %d" SYM_DEGREE, a / 10);
     if (!is_movie_mode() || shooting_mode != SHOOTMODE_M)
         MENU_SET_WARNING(MENU_WARN_NOT_WORKING, "Movie mode M only.");
     else
     {
         int lines = shutter_angle_lines();
-        int line_x100 = FRAME_LINE_TIME_X100;
-        if (lines && line_x100 > 0)
+        int r_x100 = shutter_lines_to_x100(lines);      /* 1 / exposure, x100 */
+        if (r_x100)
         {
-            int r_x100 = (int) (1e10f / ((float) lines * line_x100));   /* 1 / exposure, x100 */
             MENU_SET_WARNING(MENU_WARN_INFO, "Exposure 1/%d.%02d s, %d lines. Canon's shutter not used.",
                              r_x100 / 100, r_x100 % 100, lines);
         }
@@ -740,6 +860,12 @@ void movtweak_step()
      * stays whole (every 50 ms: one lock and one store) */
     extern void _AllocateMemoryRewind(void);
     _AllocateMemoryRewind();
+    #endif
+
+    #ifdef CONFIG_LV_AF_SQUEEZE
+    /* Canon's AF frames and touch on the desqueezed image (platform code) */
+    extern void lv_af_squeeze_step(void);
+    lv_af_squeeze_step();
     #endif
 
     #ifdef FEATURE_MOVIE_REC_KEY
@@ -994,6 +1120,10 @@ void rec_notify_continuous(int called_from_menu)
             /* inside the red frame, or the two would draw over each other */
             extern void rec_frame_inside(int * right, int * top);
             rec_frame_inside(&rec_indic_x, &rec_indic_y);
+            #endif
+            #ifdef FEATURE_VERTICAL_INFO
+            extern int vertical_info_margin();
+            rec_indic_x = MIN(rec_indic_x, os.x_max - vertical_info_margin());
             #endif
             if (RECORDING)
             {
@@ -1575,7 +1705,7 @@ static MENU_UPDATE_FUNC(print_mov_time_limit)
     }
     else if (mov_time_limit == 30 * 60)
     {
-        MENU_SET_VALUE("29:59 (Canon)");
+        MENU_SET_VALUE("29:59 (default)");
     }
     else if (sec >= 60 * 60)
     {
@@ -2029,13 +2159,14 @@ static struct menu_entry mov_menus[] = {
     MENU_PLACEHOLDER("24.00p"),
     #ifdef FEATURE_SHUTTER_ANGLE
     {
-        .name = "Shutter angle",
-        .priv = &shutter_angle_on,
-        .max = 1,
-        .select = shutter_angle_toggle,
+        .name = "Shutter",
+        .priv = &shutter_mode,
+        .max = 2,
+        .choices = CHOICES("Default", "Angle", "Fine"),
+        .icon_type = IT_DICE_OFF,
         .update = shutter_angle_display,
-        .help = "Shutter as an angle, kept across frame rates. Movie mode M.",
-        .help2 = "Angle: submenu (Q), or the main dial, also while recording.",
+        .help = "Angle: kept across frame rates. Fine: for LED lights, screens.",
+        .help2 = "Movie mode M. Main dial or submenu (Q), also while recording.",
         .depends_on = DEP_MOVIE_MODE,
         .children = (struct menu_entry[]) {
             {
@@ -2045,16 +2176,24 @@ static struct menu_entry mov_menus[] = {
                 .max = COUNT(shutter_angles_x10) - 1,
                 .choices = CHOICES("360" SYM_DEGREE, "270" SYM_DEGREE, "180" SYM_DEGREE, "172.8" SYM_DEGREE,
                                    "144" SYM_DEGREE, "90" SYM_DEGREE, "45" SYM_DEGREE),
-                .help = "The angle used while Shutter angle is ON.",
+                .help = "For Shutter: Angle.",
                 .help2 = "180" SYM_DEGREE " is 1/50 at 25p, 1/100 at 50p.",
+            },
+            {
+                .name = "Fine speed",
+                .select = shutter_fine_toggle,
+                .update = shutter_fine_display,
+                .icon_type = IT_DICE,
+                .help = "For Shutter: Fine. Here 1/3 stop, the main dial goes finer.",
+                .help2 = "It starts from Canon's shutter speed.",
             },
             {
                 .name = "Main dial",
                 .priv = &shutter_angle_dial,
                 .max = 1,
-                .choices = CHOICES("Canon", "Shutter angle"),
-                .help = "Shutter angle: while ON, the main dial steps the angle.",
-                .help2 = "Canon: the dial keeps its Customize Dials function.",
+                .choices = CHOICES("Default", "ML shutter"),
+                .help = "ML shutter: the main dial steps the angle or the fine speed.",
+                .help2 = "Default: the dial keeps its Customize Dials function.",
             },
             MENU_EOL,
         },
@@ -2132,7 +2271,7 @@ static struct menu_entry movie_tweaks_menus[] = {
                     .name = "REC in photo mode",
                     .priv = &rec_from_photo,
                     .max = 1,
-                    .choices = CHOICES("Canon", "Movie settings"),
+                    .choices = CHOICES("Default", "Movie settings"),
                     .help = "Movie settings: REC in photo mode records as in movie mode,",
                     .help2 = "with its exposure (also M), then goes back to photo.",
                 },

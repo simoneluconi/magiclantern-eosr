@@ -24,23 +24,23 @@ Only features the R6 does not have already are enabled. Every new option starts 
 
 ### Movie > MOV/MP4 time limit
 
-- Choices: shorter limits, **29:59 (Canon)**, **45 min**, **59:59**, **1:29:59** and **1:59:59**.
+- Choices: shorter limits, **29:59 (default)**, **45 min**, **59:59**, **1:29:59** and **1:59:59**.
 - Up to 30p a clip can last up to 1:59:59. At 50/60p it stops at 59:59 at most.
 - Recording to two cards at once (Canon's *Rec. to multiple*): up to 59:59 up to 30p, 29:59 at 50/60p, 7:29 at high frame rate. Two clips at once need twice the memory, so ML uses lighter patches. It switches by itself when you change the setting.
 - The shooting screen shows the remaining time in minutes, for example 119:59, as Canon's recording counter does.
-- High Frame Rate (100/120p): with a limit above 29:59 it records up to 29:59; with 29:59 (Canon) or less it keeps Canon's 7:29. A 10-minute 100p clip was recorded and played on a PC. An 8-minute 119.88p clip ran past 7:29 without a stop, and the camera shows its whole length and starts it; playback on the camera past the 7:29 point is not tested yet.
+- High Frame Rate (100/120p): with a limit above 29:59 it records up to 29:59; with 29:59 (default) or less it keeps Canon's 7:29. A 10-minute 100p clip was recorded and played on a PC. An 8-minute 119.88p clip ran past 7:29 without a stop, and the camera shows its whole length and starts it; playback on the camera past the 7:29 point is not tested yet.
 - Above 29:59 ML also patches Canon's movie writer (its per-clip tables, the audio tables and the 8 MB index buffer). Without that the camera would stop with Err 70 after the limit, or leave an unplayable file.
 - It also lets Canon's player open clips over 30 minutes; without that the camera says "Cannot playback movie".
 - Tested: a 60-minute FHD 50p clip on exFAT stopped at 59:59, played fine on a PC and plays back on the camera. The 2-hour limits were tested at 1/16 scale (every table scaled down, clips stopped cleanly at the limit and played on the camera); a full 2-hour clip is not tested yet.
 - Don't trim clips over 30 minutes on the camera: Canon's movie editor keeps its own limits.
 - The limit can't be changed while recording. It takes effect from the next clip.
-- At the limit ML ends the clip as the REC button does, so Canon's "Movie recording stopped" screen, which blocks REC until you press a button, no longer appears: you can record again at once. With **29:59 (Canon)** Canon's screen stays, unless **Movie Restart** is on.
+- At the limit ML ends the clip as the REC button does, so Canon's "Movie recording stopped" screen, which blocks REC until you press a button, no longer appears: you can record again at once. With **29:59 (default)** Canon's screen stays, unless **Movie Restart** is on.
 - To go on by itself with the next clip: **Movie Tweaks > Movie Restart** (below).
 - Heat still applies: in 4K the heat timer (below) or the temperature sensors may stop the clip earlier.
 
 ### Movie > Heat timer
 
-- **Canon / 2x / 3x / 4x.** Slows down Canon's time-based heat budget, the timer behind the 30 / 40 minute 4K limits. On camera 2x halved the drain rate (4K 25p).
+- **Default / 2x / 3x / 4x.** Slows down Canon's time-based heat budget, the timer behind the 30 / 40 minute 4K limits. On camera 2x halved the drain rate (4K 25p).
 - The real temperature sensors are not touched: the camera still warns, stops and shuts down on temperature. See [OVERHEAT.md](OVERHEAT.md).
 - Can't be changed while recording.
 
@@ -54,9 +54,9 @@ Only features the R6 does not have already are enabled. Every new option starts 
 
 - **Movie settings**: press REC with the mode dial on a photo position and the clip is recorded with your movie mode settings, manual exposure included. Press REC again and you are back in photo mode, with your photo settings.
 - Recording starts a bit less than a second after the button, about 3 seconds with open gate. "REC: starting..." shows meanwhile; REC again cancels.
-- It records what movie mode would: open gate, 24.00p, RAW video, the shutter angle and Movie Restart work from photo mode too.
+- It records what movie mode would: open gate, 24.00p, RAW video, ML's shutter and Movie Restart work from photo mode too.
 - Turning the mode dial ends the clip, and the camera goes to the mode you turned it to.
-- **Canon** (default): REC in photo mode records with automatic exposure.
+- **Default**: REC in photo mode records with automatic exposure.
 
 ### Movie > Movie Tweaks > REC with HDMI + screen
 
@@ -74,15 +74,17 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - **Slow blink**: 6 minutes of recording or less left on the card. **Fast blink**: the battery is low, or the card has less than a minute left (or can't record).
 - **Tally REC brightness**: **Full**, or **Low** for a faint light that doesn't disturb in dark scenes or with a subject close to the lens. The warnings always blink at full brightness.
 
-### Movie > Shutter angle
+### Movie > Shutter
 
-- Set the shutter as an angle of the frame, as on cinema cameras. Turn it **ON** in the menu (180° at first) and pick the angle in its submenu (**Q**) or with the **main dial** in LiveView: **360°, 270°, 180°, 172.8°, 144°, 90°, 45°**. It works while recording too, with a clean change from one frame to the next.
-- **Main dial** in the submenu: **Shutter angle** (the dial steps the angle while it is ON) or **Canon** (the dial keeps what Canon's Customize Dials gives it, e.g. the aperture).
-- 180° is 1/50 at 25p, 1/47.95 at 23.98p, 1/100 at 50p. The angle stays the same when you change the frame rate.
-- Exact to one sensor line (about 0.1 %): 180° at 25p measured 1/49.97 on the camera. 360° gives 359°, the longest the sensor allows.
-- Movie mode **M**. While it is ON, Canon's shutter setting is not used and stays where it was; ML's bars and the HDMI info screen show the angle (e.g. 180°) instead of the shutter speed, and Canon's own screens show the real speed (e.g. 1/47.9). OFF gives Canon's shutter, and the main dial, back at once.
+Choose how the shutter is set in movie mode **M**: **Default** (Canon's speeds), **Angle** or **Fine**. Both work while recording, with open gate and at 100/120p. Turn the **main dial** in LiveView, or use the submenu (**Q**).
+
+- **Angle**: an angle of the frame, as on cinema cameras: **360°, 270°, 180°, 172.8°, 144°, 90°, 45°**. It stays the same when you change the frame rate: 180° is 1/50 at 25p, 1/47.95 at 23.98p, 1/100 at 50p, 1/200 at 100p.
+- **Fine**: the speeds between Canon's, for LED lights and screens that show bands. It starts from Canon's shutter speed; turn the main dial slowly until the bands are gone. Each click is one line of the sensor: about 0.2 % at 1/50, 4 % at 1/1000. **Fine speed** in the submenu goes by 1/3 stop. The speed stays the same when you change the frame rate, if it fits in the frame.
+- **Main dial** in the submenu: **ML shutter** (the dial steps the angle or the fine speed) or **Default** (the dial keeps what Canon's Customize Dials gives it, e.g. the aperture).
+- Canon's shutter setting is not used meanwhile and stays where it was. ML's bars and the HDMI info screen show the angle or the fine speed, and Canon's own screens show the real speed (e.g. 1/47.9). **Default** gives Canon's shutter, and the main dial, back at once.
+- Exact to one sensor line: 180° at 25p measured 1/49.97 on the camera. 360° gives 359°, the longest the sensor allows.
 - An exact angle can show bands under 50 Hz lights (180° at 23.98p, for example); at 25p and 50p, 180° is flicker-free.
-- It works while recording and with open gate. The clip's metadata keeps Canon's shutter setting (e.g. 1/80), not the angle.
+- The clip's metadata keeps Canon's shutter setting (e.g. 1/80).
 
 ### Focus > Face-only AF
 
@@ -172,7 +174,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - About 0.3 s are missing between two clips, sometimes up to 2 s: now and then Canon starts a recording late.
 - The next clip starts only when the previous file is closed, however long that takes.
 - It restarts only after the time limit: not after the REC button, a full card, a slow card or an error.
-- It works with every limit, also 29:59 (Canon).
+- It works with every limit, also 29:59 (default).
 - Canon's recordings only: RAW video (CRM) has no such limit.
 
 ### Movie > Movie Tweaks > REC/STBY notify
@@ -199,6 +201,7 @@ Only features the R6 does not have already are enabled. Every new option starts 
 **Spotmeter**, **False color**, **Histogram**, **Waveform** and **Vectorscope** in the Overlay menu. They need Global Draw and Canon's clean INFO screen. They work in photo and movie mode, also while recording.
 
 - **Histogram**: in RGB or brightness only, with a dot when a colour clips. Canon hides its own while recording, this one stays. It counts the whole frame, open gate 3:2 and 4:3 included, and shows the levels that are recorded: with Canon Log, those of the log signal.
+- **Spotmeter**: in the centre, or on the AF point with **Spot Position: Focus box** (Canon's AF method on Spot or 1-point AF, for example; with Face+Tracking it stays in the centre).
 - The others read the image with normal tones, also with Canon Log. With open gate they cover the central part of the frame, without a band at the top and one at the bottom.
 - To switch them on and off while you film: **Prefs > RATE button**, below.
 
@@ -217,7 +220,7 @@ In movie mode they cover the 16:9 image, and ML's bars sit in the black bands ab
 ### Display > Anamorphic
 
 - Shows the image desqueezed for anamorphic lenses: **1.25x, 1.33x, 1.5x, 1.6x, 1.8x and 2x**. It works on the screen and in the viewfinder, in photo and movie mode, at full resolution and frame rate, also while recording. At power-on it is there from the start (Canon's menu may show for a moment).
-- Canon's display does the stretch itself, and ML's overlays follow the desqueezed image.
+- Canon's display does the stretch itself. ML's overlays, Canon's AF frames and touch follow the desqueezed image.
 - The change shows when the ML menu closes. A change made while recording applies after the clip.
 - With open gate (3:2 or 4:3) the whole frame is shown desqueezed, on HDMI too.
 - **Anamorphic > Playback** (ON by default): photos and movies are desqueezed in playback too, with the same squeeze.

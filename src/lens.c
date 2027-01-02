@@ -3598,10 +3598,12 @@ static LVINFO_UPDATE_FUNC(tv_update)
     LVINFO_BUFFER(16);
 
     #ifdef FEATURE_SHUTTER_ANGLE
-    /* Movie > Shutter angle replaces Canon's shutter: show the angle (the degree sign tells it) */
+    /* Movie > Shutter replaces Canon's: show the angle (the degree sign tells it) or the fine speed */
     extern int shutter_angle_active(void);
     extern int shutter_angle_get_x10(void);
+    extern int shutter_fine_get_x100(void);
     int angle_x10 = shutter_angle_get_x10();
+    int fine_x100 = shutter_fine_get_x100();
     #endif
 
     if (is_bulb_mode())
@@ -3613,6 +3615,13 @@ static LVINFO_UPDATE_FUNC(tv_update)
     {
         if (angle_x10 % 10) snprintf(buffer, sizeof(buffer), "%d.%d" SYM_DEGREE, angle_x10 / 10, angle_x10 % 10);
         else snprintf(buffer, sizeof(buffer), "%d" SYM_DEGREE, angle_x10 / 10);
+    }
+    else if (is_movie_mode() && fine_x100)
+    {
+        extern void shutter_fine_format(char * buf, int len, int x100);
+        char speed[12];
+        shutter_fine_format(speed, sizeof(speed), fine_x100);
+        snprintf(buffer, sizeof(buffer), SYM_1_SLASH "%s", speed);
     }
     #endif
     #ifdef FEATURE_FPS_OVERRIDE

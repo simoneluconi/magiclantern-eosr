@@ -716,7 +716,7 @@ extern int winsys_bmp_dirty_bit_neg;
 // makes its text from Canon's setting: for the LiveView field (widget 0xA7, drawn by
 // LV_TV_FIELD_DRAW) and Canon's LiveView Tv dialog; playback, menus and the other screens have
 // their own code. Display only: no property, exposure or metadata. The field shows at most
-// 6 characters, digits, '.' and '/' only. movtweaks.c hooks it (Movie > Shutter angle): the
+// 6 characters, digits, '.' and '/' only. movtweaks.c hooks it (Movie > Shutter): the
 // first 8 bytes are 4 whole instructions, not PC-relative. Page 0xE0600000, as MVR_DISPLAY_PATCHES.
 #define LV_TV_TEXT_FUNC                 0xE060AA92
 #define LV_TV_TEXT_FUNC_BYTES           0xF0, 0xB5, 0x0C, 0x46, 0x8D, 0xB0, 0x05, 0x46 /* push {r4-r7,lr}; mov r4,r1; sub sp,#0x34; mov r5,r0 */

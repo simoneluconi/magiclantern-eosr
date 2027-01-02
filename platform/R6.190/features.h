@@ -64,8 +64,8 @@
 // when the clip is closed (issue #20). Opt-in, saved.
 #define FEATURE_REC_FROM_PHOTO
 
-// Movie > Shutter angle: the exposure set as an angle of the frame (cinema style),
-// exact to one sensor line, kept when the frame rate changes; movie M only
+// Movie > Shutter: the exposure set as an angle of the frame (cinema style) or as a speed
+// between Canon's, exact to one sensor line, kept when the frame rate changes; movie M only
 // (CONFIG_FRAME_SHUTTER_LINES in internals.h). Opt-in, saved.
 #define FEATURE_SHUTTER_ANGLE
 
