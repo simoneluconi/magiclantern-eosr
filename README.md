@@ -137,7 +137,7 @@ Already using Magic Lantern? It updates your card and keeps your settings.
 
 ## Problems and ideas
 
-**[Write here](https://github.com/simoneluconi/magiclantern-eosr/issues)**, also just to ask.
+**[Write here](https://github.com/simoneluconi/magiclantern-eosr/issues)**, also just to ask. Want to take part? See [how to help](.github/CONTRIBUTING.md), with or without code.
 
 > [!NOTE]
 > For a problem, add your ML version, what you did, step by step, and the files in `ML/LOGS` on the card.
