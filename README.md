@@ -46,7 +46,7 @@ Already using Magic Lantern? It updates your card and keeps your settings.
 </tr>
 </table>
 
-<sub>RAW video, open gate, 4K DCI, gyro data, pixel shift and 24.00p are experimental <i>modules</i>: you <a href="docs/r6/USAGE.md#three-things-to-know-first">load them first</a>, from the ML menu.</sub>
+<sub>RAW video, open gate, 4K DCI, gyro data, pixel shift and 24.00p are <i>modules</i>: you <a href="docs/r6/USAGE.md#three-things-to-know-first">load them first</a>, from the ML menu.</sub>
 
 **And there's more.** Open a list, then click a name for its guide:
 
