@@ -2,8 +2,7 @@
 
 Back to [README](../../README.md).
 
-The `opengate` module records the whole height of the R6 sensor in 4K. As far as we know, it is the first time a
-Magic Lantern port has changed the sensor readout geometry on a DIGIC 6/7/8/X camera. This page explains how it
+The `opengate` module records the whole height of the R6 sensor in 4K. This page explains how it
 works, for ML developers and for anyone porting it to another DIGIC X body (R5 and others). For how to use it, see
 [USAGE.md](USAGE.md).
 

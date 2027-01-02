@@ -7,10 +7,11 @@ Magic Lantern for the Canon EOS R6
 [![Install tool for Windows, Mac and Linux](https://img.shields.io/badge/install%20tool-Windows%20%C2%B7%20Mac%20%C2%B7%20Linux-565b64)](https://simoneluconi.github.io/magiclantern-eosr/#start)
 [![License: GPL v2](https://img.shields.io/badge/license-GPL%20v2-565b64)](COPYING)
 
-**Canon RAW video up to 5.5K (5.3K in 3:2, with open gate), open gate 4K in 3:2 and 4:3, gyro data for Gyroflow, anamorphic preview, shutter angle, ALL-I, true 24.00p, two-hour clips and more, on the original EOS R6 (firmware 1.9.0).**
+**Canon RAW video up to 5.5K (5.3K in 3:2, with open gate), open gate 4K in 3:2 and 4:3, gyro data for Gyroflow, anamorphic preview, shutter angle, fine shutter, ALL-I, true 24.00p, two-hour clips, 40 MP pixel shift photos and more, on the original EOS R6 (firmware 1.9.0).**
 
-Magic Lantern (ML) runs next to Canon's firmware, straight from the memory card. This unofficial
-fork brings it to the R6, with extra video features.
+Magic Lantern (ML) is free software that adds features to Canon cameras. It starts from the memory card
+and runs next to Canon's firmware, which stays as it is. This is an unofficial version for the R6, with many
+new features made for it, for video and photos.
 
 **New:** the [install and update tool](https://github.com/simoneluconi/magiclantern-eosr/releases/latest) sets up your card step by step, on Windows, Mac and Linux.
 
@@ -36,7 +37,7 @@ fork brings it to the R6, with extra video features.
 | 🔭 | **Anamorphic&nbsp;preview** | See your anamorphic lens **desqueezed** on the screen, in the viewfinder and on HDMI, also while recording. 1.25x to 2x. |
 | 📐 | **Shutter&nbsp;angle<br>and&nbsp;fine&nbsp;shutter** | The shutter as on cinema cameras, **360° to 45°**, or the **speeds between Canon's**, one sensor line at a time, to clear the bands of LED lights and screens. In the menu or with the main dial, also while recording. The fine shutter works for **photos** too, with the bands shown live. |
 | 🎬 | **True&nbsp;24.00p** | Cinema 24.00 fps in 4K UHD, with Canon's own 24.00p setting. *Module, experimental.* |
-| ✂️ | **ALL-I** | Canon's own **For editing (ALL-I)**, hidden on the R6: 4K UHD and FHD up to 30p, also in Canon Log. |
+| ✂️ | **ALL-I** | Canon's own **For editing (ALL-I)**, hidden on the R6: 4K UHD and FHD up to 30p, also in Canon Log. *Module.* |
 | ⏱️ | **Clips&nbsp;up&nbsp;to&nbsp;1:59:59** | **Two hours** in one clip up to 30p, and play it back on the camera. |
 | 🌡️ | **Heat&nbsp;timer** | **2x, 3x or 4x**: slows Canon's time-based 4K limit, and a **reset** gives you the full time again. The real temperature sensors still protect the camera. |
 | 🖥️ | **REC&nbsp;with&nbsp;HDMI&nbsp;+&nbsp;screen** | Record to the card with the image on the camera screen and an HDMI monitor at once. |
@@ -51,15 +52,15 @@ fork brings it to the R6, with extra video features.
 | 💡 | **Tally&nbsp;light** | The front lamp shows that you're recording, bright or faint, and can blink when the card or the battery is running out. |
 | 🖼️ | **Cropmarks** | Framing guides on the LiveView, including your own bitmaps. |
 
-The modules sit in the **Modules** tab and turn on from the ML menu. RAW video uses open gate
-for its 5.3K 3:2 format, and turns it off for the others; 24.00p is used on its own, without RAW. Their limits are in their own info screen on the camera.
+A feature marked *Module* is loaded first: switch it on in the **Modules** tab and restart the camera. Press **Q** on it there
+to read how to use it.
 
 ### Open gate 4K
 
 The whole sensor height in one frame: frame it once, then crop the same clip for widescreen,
 square and vertical. With an anamorphic lens, choose 4:3: 3840x2880 from the full sensor height,
 ready to desqueeze in post. **Display > Anamorphic** shows it desqueezed while you shoot, and
-the clips play back on the camera with the whole picture. At 25p, 29.97p, 23.98p and true 24.00p.
+the clips play back on the camera with the whole picture. At 23.98p, true 24.00p, 25p and 29.97p.
 
 With an external recorder, HDMI can show the whole frame or its 16:9 centre on the full 3840x2160:
 the full sensor width with about 40% less rolling shutter than Canon's 4K.
@@ -74,28 +75,23 @@ Put the camera on a tripod, press SET, and ML takes the series in a few seconds.
 
 - **Histogram, waveform, vectorscope, false color and spotmeter**, in photo and movie mode, also while recording, with open gate too. The **RATE** button can switch them on and off while you film.
 - **Vertical info**: hold the camera vertically and ML's info turns with it, for photos and movies.
-- **Temperatures and the heat timer** in the LiveView bar, **battery in %**.
-- **ML menu while recording**, with the dials moving the menu.
-- **Red display** for night and astro, motion detect, screenshots, Lua scripts, file manager.
-- **USB file transfer** (PTP) on builds that enable it.
+- **ML's bars and menu**, also while recording: temperature, heat timer, battery in %.
+- **Bluetooth with USB**: the phone stays linked (GPS, remote shutter) while the camera is connected to a computer. *Module.*
+- **Red display** for night and astro, motion detect, screenshots, Lua scripts, file manager, file transfer over USB.
 
 Zebras, focus peaking, the intervalometer, the bulb timer and silent shooting
-(Canon's electronic shutter) are left to Canon, which already does them well. Not available yet:
-MLV raw video, dual ISO, and Lua scripts that change camera settings.
+(Canon's electronic shutter) are left to Canon, which already does them well. Not available:
+dual ISO, MLV raw video, and Lua scripts that change camera settings.
 
 ## Getting started
 
-Your camera must be on firmware **1.9.0** (Canon menu > Setup > Firmware). On any other firmware
-ML stays off.
+Your camera must be on firmware **1.9.0** (**MENU**, the **wrench** tab, **Firmware**).
 
-1. **Turn on the boot flag**, once, with the script in [`tools/r6/bootflag-enable/`](tools/r6/bootflag-enable/)
-   (an SDHC card of 32 GB or less, in slot 2).
-2. **Prepare the card**: format it in the camera, unzip the zip from the
-   **[latest release](https://github.com/simoneluconi/magiclantern-eosr/releases/latest)** to it, and set
-   the card flags: the guide has the steps for **Windows, Mac and Linux**.
-3. **Power on** and press the **Trash** button: that's the ML menu.
+1. **Download the [install and update tool](docs/r6/INSTALL.md#the-easy-way-with-the-tool)** and follow it. The first time
+   it also unlocks the camera: for that you need a card of 32 GB or less.
+2. **Switch the camera on** and press the **Trash** button: that's the ML menu.
 
-The tool does these steps with you. The full walkthrough, also by hand, is in [INSTALL](docs/r6/INSTALL.md).
+You can also do it [by hand](docs/r6/INSTALL.md#by-hand).
 
 ## Guides
 
@@ -104,8 +100,7 @@ The tool does these steps with you. The full walkthrough, also by hand, is in [I
 - [Gyro data for Gyroflow](docs/r6/GYROFLOW.md): stabilize your clips in post, zoom included
 - [Troubleshooting](docs/r6/TROUBLESHOOTING.md)
 - [Overheating and the 29:59 limit](docs/r6/OVERHEAT.md)
-- [USB / PTP transfer](docs/r6/USB-PTP.md)
-- [Research and developer notes](#research-and-developer-notes): open gate internals, video unlocks, hidden Canon features, RAW, porting notes
+- [File transfer over USB](docs/r6/USB-PTP.md), for experienced users
 
 On the camera, press **INFO** on a menu entry for its help page.
 
@@ -125,8 +120,8 @@ firmware addresses are for R6 1.9.0. All R6 docs are listed in [docs/r6](docs/r6
 
 ## Problems and ideas
 
-Open an issue in this repository. Say which build you used and what you did step by step. If the
-camera hung, say how it came back (battery pull, card out).
+[Write here](https://github.com/simoneluconi/magiclantern-eosr/issues). For a problem, say which version you have and what you did, step by step, and
+add the files in `ML/LOGS` on the card. If the camera froze, say how it came back (battery out, card out).
 
 ## Thanks
 

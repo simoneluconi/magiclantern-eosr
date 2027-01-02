@@ -2,7 +2,7 @@
 
 Magic Lantern stays on the memory card. Your camera's own software is not replaced, and with a normal card in, the camera works as it always did.
 
-Your camera must be an **EOS R6** (not the R6 Mark II, and not the R6 V) with firmware **1.9.0**. On the camera: **MENU**, the **wrench** tab, **Firmware**.
+Your camera must be an **EOS R6** (not the R6 Mark II, and not the R6 V) with firmware **1.9.0**. To check it, on the camera: **MENU**, the **wrench** tab, **Firmware**. With any other number this version won't work.
 
 There are two ways:
 
@@ -11,7 +11,7 @@ There are two ways:
 
 ## The easy way, with the tool
 
-The same tool also **updates** a card that already has Magic Lantern.
+The same tool also **updates** or **repairs** a card that already has Magic Lantern.
 
 **1. Download it** for your computer:
 
@@ -53,18 +53,10 @@ Download it only from this project's [releases](https://github.com/simoneluconi/
 
 ## By hand
 
-Take it one step at a time. You don't need to know anything about programming: you copy some files to a memory card and type a few commands, which are all written here.
+You copy some files to a memory card and type a few commands, which are all written here. Take it one step at a time: first you unlock the camera, then you prepare the card, then you switch on.
 
-There are three parts:
+### Before you start
 
-1. **Unlock the camera.** You do this only once.
-2. **Prepare the card** that Magic Lantern will run from.
-3. **Switch on.**
-
-## Before you start
-
-- [ ] Your camera is an **EOS R6**. Not the R6 Mark II, and not the R6 V.
-- [ ] Its firmware is **1.9.0**. On the camera: **MENU**, the **wrench** tab, **Firmware**. With any other number, stop here: this version won't work.
 - [ ] You have a memory card of **32 GB or less**. An old, slow one is fine. It's only for part 1.
 - [ ] You have the card you want to use with Magic Lantern. Any SD card works, and it can be the same one.
 - [ ] You have a computer with a card reader: Windows, Mac or Linux.
@@ -72,7 +64,7 @@ There are three parts:
 
 > **Copy your photos and videos off both cards first.** You are going to format them, and formatting erases everything.
 
-## Get the computer ready
+### Get the computer ready
 
 You need two things: **Python**, a free program, and a folder with the files.
 
@@ -104,9 +96,9 @@ Make a new folder called **`ml`**: on Windows directly in drive `C:`, on a Mac o
 
 Keep this window open until the end.
 
-## Part 1: unlock the camera
+### Part 1: unlock the camera
 
-You do this once. Afterwards the camera is able to start Magic Lantern from a card.
+You do this only once. Afterwards the camera is able to start Magic Lantern from a card.
 
 **1. Format the small card in the camera.** Use the card of 32 GB or less. On the camera: **MENU**, the **wrench** tab, **Format card**.
 
@@ -165,9 +157,9 @@ On every computer, the last line must say **`Written and verified`**. If it says
 EnableBootDisk() called
 ```
 
-The camera is unlocked. You won't need to do this again.
+The camera is unlocked.
 
-## Part 2: prepare the card for Magic Lantern
+### Part 2: prepare the card for Magic Lantern
 
 **1. Format the card in the camera**, as before. If you use the same card as in part 1, format it again.
 
@@ -203,7 +195,7 @@ Again, the last line must say **`Written and verified`**.
 
 **6. Eject the card**, and wait until the computer says you can remove it.
 
-## Part 3: switch on
+### Part 3: switch on
 
 1. With the camera **off**, put the card in. Slot 1 or slot 2, both work.
 2. Switch the camera on. It looks the same as always.
@@ -211,11 +203,11 @@ Again, the last line must say **`Written and verified`**.
 
 That's it. What to do next is in [Using Magic Lantern on the R6](USAGE.md).
 
-## If something goes wrong
+### If something goes wrong
 
 | What you see | What to do |
 |---|---|
-| The camera doesn't react, or the screen stays black | Take the **battery** out, wait a few seconds, put it back, and use another card. Then do part 2 again, from the start. |
+| The camera doesn't react, or the screen stays black | Take the **battery** out, wait a few seconds, put it back, and use another card. Then do part 2 again, from the start, or let [the tool](#the-easy-way-with-the-tool) repair the card. |
 | Windows: `'python' is not recognized` | Install Python again and tick **Add python.exe to PATH**. Then close the command window and open it again. |
 | Windows: `Cannot open E:` | The command window isn't open as administrator. Close it and open it again with **Run as administrator**. |
 | Windows asks to **format the disk** | Click **Cancel**. Take the card out and put it in again. |
@@ -231,7 +223,7 @@ Still stuck? [Write here](https://github.com/simoneluconi/magiclantern-eosr/issu
 
 ## Later on
 
-- **A new version is out:** see [Updating ML](USAGE.md#updating-ml). You don't need parts 1 and 2 again.
+- **A new version is out:** open the tool and choose **Update this card**, or see [Updating ML](USAGE.md#updating-ml). You don't install from the start again.
 - **You format the card in the camera:** choose **Format card, keep ML** and Magic Lantern stays on it.
 - **You want to go back:** use a card without Magic Lantern. To lock the camera again as it was, see [Turning the boot flag off again](INSTALL-DETAILS.md#turning-the-boot-flag-off-again).
 

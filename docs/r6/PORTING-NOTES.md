@@ -150,7 +150,9 @@ static int cc_dial_to_gui_only(int sw_id)   /* runs in Canon's CC task: read glo
 {
     if (gui_menu_shown())
         return sw_id == 0x35 || sw_id == 0x36 || sw_id == 0x37 || sw_id == 0x64;
-    if (sw_id == 0x35 && shutter_angle_owns_main_dial())
+    if (sw_id == 0x35 && MAIN_DIAL_LOCKED())
+        return 0;                           /* LOCK button: Canon drops the click */
+    if (sw_id == 0x35 && (shutter_angle_owns_main_dial() || photo_shutter_owns_main_dial()))
         return 1;
     return 0;                               /* else: Canon's original judge */
 }
@@ -164,7 +166,8 @@ When it returns 1 the hook answers 3 (callers that get 3 don't read `func`).
   and `handle_shutter_angle_dial()` (called from `src/gui-common.c` after the menu keys) steps the angle or the fine
   speed; Canon's Tv stays where it was. Hand test passed with the angle [cam]. With the submenu's Main dial on
   "Default" the hook and the handler leave the main dial alone, so it keeps its Customize Dials function (e.g.
-  aperture); angle and speed are then set in the submenu.
+  aperture); angle and speed are then set in the submenu. Shoot > Fine shutter does the same for photos
+  (`src/photo_shutter.c`).
 - Testing tip: fake clicks with `GUI_Control` go straight to the GUI and **do not exercise CC**; in PTP remote mode
   Canon ignores them for Tv anyway. The hook can only be checked with the real dials [cam].
 - The rear dial's `BGMT_WHEEL_UP` / `BGMT_WHEEL_DOWN` in `platform/R6.190/gui.h` are swapped compared with the R5
@@ -237,8 +240,8 @@ When it returns 1 the hook answers 3 (callers that get 3 don't read `func`).
   also while recording. The size word at 0x11FC8 changes at the LV mode change; for about 2 s after a photo ↔ movie
   switch the records still describe frames of the old size, so the size is checked at every source [code + cam].
 - The screen layout comes from Canon's live per-output image info (`MEM(0xEA60)` + slot): any full-width image
-  centred in ML's 3:2 area is mapped (photo, movie 16:9, the Display > Anamorphic windows). A pillarboxed image (open
-  gate 4:3) and HDMI give no image, so the overlays that read it stay off. On the EVF, ML's 720x480 sits on the
+  centred in ML's 3:2 area is mapped (photo, movie 16:9, the Display > Anamorphic windows), and with open gate the
+  pillarboxed 4:3 one too. HDMI gives no image, so the overlays that read it stay off. On the EVF, ML's 720x480 sits on the
   panel's middle 1280x854 area, so ML's 3:2 area starts at row -30 [cam].
 - ML's LV overlays draw only in Canon's clean INFO screen (`LV_OVERLAYS_MODE` 3), and not for 3 s after a shooting
   mode change, when Canon shows its own info (`CONFIG_LV_INFO_AFTER_MODE_CHANGE_MS`). The ones that read the image
@@ -255,7 +258,7 @@ When it returns 1 the hook answers 3 (callers that get 3 don't read `func`).
 | Exposure properties | Movie and photo use the **same IDs** (0x80000005 Tv, 0x80000006 Av, 0x80000007 ISO); Canon swaps the stored set in [code]. Values are signed **Code768** (APEX × 768): 1/125 = 0x1500, f/1.4 = 0x0300, ISO 100 = 0x0F00, ISO 0 = auto (`CONFIG_EXPO_CODE768`) [code + cam] |
 | "ISO A" | PROP_ISO was on `prop_handler_deny`, copied from the DIGIC 8 template, so ML always showed auto. Now read and converted with `CODE768_TO_RAW_SV`. The R6 has no PROP_ISO_AUTO [code] |
 | Tv at boot | Canon can post Tv before PROP_SHOOTING_MODE_2; ML keeps it and applies it once the mode allows (the bar showed 1/125 before) [cam] |
-| Property writes | `CONFIG_PROP_REQUEST_CHANGE` is off. Two narrow writes, byte for byte Canon's own requests: PROP_BATTERY_REPORT (battery %) and PROP_REBOOT (after a format) |
+| Property writes | `CONFIG_PROP_REQUEST_CHANGE` is off. Four narrow writes, in the form of Canon's own requests (`prop_write_allow[]`): PROP_BATTERY_REPORT (battery %), PROP_REBOOT (after a format), PROP_TVAF_CONTINUOUS_STATE (Face-only AF) and PROP_SHUTTER, Canon's own steps only (Shoot > Fine shutter) |
 | Shutter release | `call("Release")` leaves a factory job open; power-off then waits until a battery pull [cam, andrewpoison]. SW1 / SW2 call Canon's switch callbacks CC_SW1_CBR / CC_SW2_CBR instead (`CONFIG_SW12_VIA_CC`) |
 | Beep | No piezo and no MPU beep: Canon's sound-effect layer has a fixed-pitch tone generator and a PCM channel. ML plays its own tone as PCM with `SE_BeepStart(0, request)` (0xE085E044), as Canon's `SE_TestWavPlayStart` does (`CONFIG_BEEP_SE`). Canon's Beep setting silences ML too; never while recording [code] |
 | Format, keep ML | Dialog words 0x354CC (Begin; drive at 0x354C8, 1 = A:) and 0x3ACF8 (Execute). INFO is free in the Begin dialog. The backup must stay ≤ 2 MB of AllocateMemory: the upstream 15 MB buffer never fits and the retry loop would lock the UI for good. Restart with PROP_REBOOT, value 0, len 4 [code + cam] |
@@ -305,11 +308,11 @@ ML's standard code and platform switches, and skips what the R6 already does nat
 - The default help2 that lists the choices checks the width (700 px) before appending each choice, so it can still
   end up past 660 px.
 - In-camera help pages: made with `doc/mkdoc-cam.py --guide r6cam` from `doc/r6cam/` into `platform/R6.190/doc/`
-  (16 `page-NNN.bmh` pages plus `menuidx.dat`). Two traps:
+  (`page-NNN.bmh` pages plus `menuidx.dat`). Three traps:
   - an rst title underline shorter than the title makes docutils emit a system message, and lualatex then stops;
   - with the T1 font encoding the degree sign comes out as another glyph ("180ř"): `mkdoc-cam.py` now writes
     `\textdegree{}`.
-  - A section that does not fit one page must be split (Movie and Display are two pages each).
+  - a section that does not fit one page must be split (`r6cam/check.py` tells).
 
 ## 6. Open points
 
@@ -325,8 +328,8 @@ ML's standard code and platform switches, and skips what the R6 already does nat
   read in movie mode (PROP_AE_STILL_PHOTO_PARAM or the LV AE RAM at 0x8AFC+0x2E).
 - Playback zoom: switch ML to `PlayUtility_GetPlayImageZoomIndex()` through a generic `IMGPLAY_ZOOM_LEVEL` macro;
   the meaning of Canon's play image modes 3-6 needs a camera check.
-- A narrow exposure-property write (PROP_SHUTTER first, Code768, len 2, movie M) would unlock ML's Expo menu, ETTR
-  apply and Lua exposure writes.
+- PROP_SHUTTER is written only for photos in M, in Canon's own steps. The same kind of narrow write for movie M,
+  aperture and ISO would unlock ML's Expo menu, ETTR apply and Lua exposure writes.
 
 ---
 

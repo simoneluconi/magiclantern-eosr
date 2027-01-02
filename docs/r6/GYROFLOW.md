@@ -19,7 +19,7 @@ during the take and open gate included.
    `DCIM/100CANON/6L0A1234.MP4` → `6L0A1234.jsonl`.
 
 - 1000 samples per second, about 9 MB per minute.
-- 4K UHD, FHD and open gate (3:2 and 4:3), every frame rate.
+- 4K UHD, 4K DCI, FHD and open gate (3:2 and 4:3), every frame rate.
 - The menu entry shows the seconds logged while you record.
 
 ## In Gyroflow

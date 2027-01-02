@@ -6,8 +6,8 @@ Back to the [main README](../../README.md).
 
 | Page | What's inside |
 |---|---|
-| [INSTALL](INSTALL.md) | Step by step, for Windows, Mac and Linux |
-| [INSTALL-DETAILS](INSTALL-DETAILS.md) | How it works: boot flag, card flags, all the tools |
+| [INSTALL](INSTALL.md) | With the install tool or by hand, for Windows, Mac and Linux |
+| [INSTALL-DETAILS](INSTALL-DETAILS.md) | How it works: boot flag, card flags, the other tools |
 | [USAGE](USAGE.md) | Buttons, every feature, updating |
 | [GYROFLOW](GYROFLOW.md) | Gyro data for Gyroflow: on the camera, in Gyroflow, and how the gyrolog module works |
 | [TROUBLESHOOTING](TROUBLESHOOTING.md) | Hangs at power-on, Err 70, missing files, going back to stock |
@@ -16,8 +16,8 @@ Back to the [main README](../../README.md).
 
 ## Research and developer notes
 
-What was found while porting Magic Lantern to the R6, the first DIGIC X camera with open gate. Written for
-developers, with firmware addresses for R6 1.9.0. No Canon code is reproduced.
+What was found while porting Magic Lantern to the R6. Written for developers, with firmware addresses for
+R6 1.9.0. No Canon code is reproduced.
 
 | Page | What's inside |
 |---|---|

@@ -1,6 +1,8 @@
 Introduction to Magic Lantern
 =============================
 
+> This page comes from the official Magic Lantern project, and its contacts and rules are for that project. For the EOS R6 version, [write here](https://github.com/simoneluconi/magiclantern-eosr/issues) or open a pull request in this repository.
+
 Hello, potential camera hacker!  Have a Canon EOS camera and want to make it do extra things?  Wondering why Magic Lantern isn't on your camera yet?  Do you enjoy low-level messing around and exploring undocumented systems?  Or, you think you would and want to learn?  Give it a try, it's fun, if a little tricky sometimes.
 
 Anyone who can help us keep things working and improving is greatly appreciated!

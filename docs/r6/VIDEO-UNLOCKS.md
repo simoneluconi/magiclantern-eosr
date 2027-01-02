@@ -145,7 +145,6 @@ Encoder rows (H.264 E1F1CAFC, HEVC E1F1D84C) [data]. The IPB rates match the R6 
   0x800000C7), and its record-time estimate is 0.1 % off. [code]
 - With Enable stored, Canon sends a display "24P status" event at boot (E025DCC4). LiveView looked normal; what it
   changes on the R6 is not known [H].
-- Not with opengate: it identifies its rate by timing column 4 and would need its own column-9 cells.
 - Turning it off takes one rebuild of Canon's parameters: toggle the row, or change the frame rate and back.
 
 ## 3. Clips up to 1:59:59
@@ -219,7 +218,8 @@ when a count reaches it [code]. A test build with capacity 1800 stopped FHD 29.9
   inside mdat, ffmpeg decodes it with no errors, and with the player patches it plays on the camera. [cam]
 - 1/16-scale build (every table, cap and player limit divided by 16): FHD IPB Light (AAC), 4K IPB (LPCM) and 59.94p
   stopped at the scaled limits with no Err 70, tables consistent, camera playback OK. [cam]
-- HFR 100p: a 10:02 clip, 60,238 frames, one 12.8 GB file, checked on a PC. [cam]
+- HFR 100p: a 10:02 clip, 60,238 frames, one 12.8 GB file, checked on a PC. 119.88p: an 8-minute clip ran past 7:29
+  without a stop. [cam]
 
 ### 3.6 Two cards: Err 70 and the light set (issue #1)
 
@@ -264,7 +264,7 @@ when a count reaches it [code]. A test build with capacity 1800 stopped FHD 29.9
   to 4.46 MB), 2-hour playback.
 - ALL-I: audio stsc per second at 29.97p, 8-bit H.264 ALL-I, the writer pool peak (470 Mbps is 211 GB per hour);
   open gate ALL-I (§1.4), one session on a V90 card.
-- HFR: a 119.88p clip, and camera playback past 7:29.
+- HFR: camera playback past 7:29.
 - Two cards: 4K, auto switch card, a 59:59 two-card clip, the pool peak with two writers.
 - 24.00p: what the display "24P status" does.
 

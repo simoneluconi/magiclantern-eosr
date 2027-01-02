@@ -1,6 +1,8 @@
 LLM policy
 ==========
 
+> This is the policy of the official Magic Lantern project, for contributions there. The EOS R6 version in this repository was written with the help of AI: see the [README](README.md).
+
 ### Transparency:
 
 If you use LLMs at any point for work you wish to contribute to Magic
