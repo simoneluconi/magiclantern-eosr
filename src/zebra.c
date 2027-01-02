@@ -4585,6 +4585,11 @@ livev_hipriority_task( void* unused )
         vertical_info_step();
         #endif
 
+        #ifdef CANON_LV_INFO_SHOWN
+        extern void lens_bars_step();
+        lens_bars_step();
+        #endif
+
         #ifdef FEATURE_REC_NOTIFY
         /* to refactor with CBR */
         extern void rec_notify_continuous(int called_from_menu);

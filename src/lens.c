@@ -235,9 +235,42 @@ update_lens_display(int top, int bottom)
     //~ info_print_screen();
 }
 
+#ifdef CANON_LV_INFO_SHOWN
+/* On the clean INFO screen Canon shows its exposure info for a moment (half press, a turned dial),
+ * in the rows of ML's bars: meanwhile the bars are off, or neither can be read (issue #32) */
+static int bars_off = 0;
+
+/* from the LiveView task, often */
+void lens_bars_step()
+{
+    int off = lv && lv_disp_mode == 0 && !gui_menu_shown() && CANON_LV_INFO_SHOWN;
+    if (off == bars_off) return;
+    bars_off = off;
+
+    if (off && get_global_draw())
+    {
+        #ifdef FEATURE_VERTICAL_INFO
+        extern int vertical_info_turn();
+        if (vertical_info_turn()) { redraw(); return; }
+        #endif
+        BMP_LOCK(
+            bmp_fill(COLOR_EMPTY, 0, get_ml_topbar_pos(), 720, 32);
+            bmp_fill(COLOR_EMPTY, 0, get_ml_bottombar_pos(), 720, 32);
+            update_lens_display(0, 0);      /* the red REC frame */
+        )
+        crop_set_dirty(5);                  /* what was under the bars */
+    }
+    lens_display_set_dirty();
+}
+#define BARS_OFF (bars_off && !gui_menu_shown())
+#else
+#define BARS_OFF 0
+#endif
+
 int should_draw_bottom_bar()
 {
     if (gui_menu_shown()) return 1;
+    if (BARS_OFF) return 0;
     if (!get_global_draw()) return 0;
     //~ if (EXT_MONITOR_CONNECTED) return 1;
     if (canon_gui_front_buffer_disabled()) return 1;
@@ -720,7 +753,7 @@ void free_space_show_photomode()
 
 void draw_ml_topbar()
 {
-    if (!get_global_draw()) return;
+    if (!get_global_draw() || BARS_OFF) return;
 
     #ifdef FEATURE_VERTICAL_INFO
     extern int vertical_info_turn();

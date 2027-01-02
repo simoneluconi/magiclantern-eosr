@@ -219,6 +219,10 @@ extern int raw_take_running(void);      /* function_overrides.c */
 extern int lv_display_is_evf(void);     /* faceyuv.c: the EVF alone is on */
 #define LV_OVERLAYS_MODE_CLEAN (lv_display_is_evf() ? 0 : 3)
 #define LV_OVERLAYS_MODE_NO_IMAGE 6
+/* one item of Canon's info over the LiveView, 1 while it is shown: on the INFO screens with icons, and for
+ * a while on the clean one too (half press, a turned dial, a mode change, the end of a clip). Seen on
+ * camera in photo and movie mode. Not for the EVF: its first INFO screen always has Canon's strip */
+#define CANON_LV_INFO_SHOWN (MEM(0x20BEC) && !lv_display_is_evf())
 /* FEATURE_INFO_ON_CANON_SCREENS: one place (centre, top) for all modes, free on every INFO screen:
  * photo and movie, LCD and EVF, also with the histogram and the level (seen on camera). Between
  * aperture and ISO there is room only in movie mode M without auto ISO */
