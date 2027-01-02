@@ -117,6 +117,10 @@
  * src/vram.c, src/imgconv.h. */
 #define CONFIG_FACEYUV_LV
 
+/** PROP_LV_AFFRAME is 0x6A8 bytes of blocks {W, H, x, y, w, h}: the AF frame on the sensor, on
+ * the shown picture, and more (src/shoot.c takes the first ones). */
+#define CONFIG_LV_AFFRAME_BLOCKS
+
 /** ML's histogram takes the counts of Canon's LV histogram (lv_histogram_bins() in
  * faceyuv.c) instead of scanning the LV image: they follow Canon Log. */
 #define CONFIG_LV_HISTOGRAM_BINS
@@ -126,6 +130,9 @@
  * it, so the display resizer shows the image desqueezed (src/tweaks.c);
  * faceyuv.c maps ML's overlays to the window Canon shows. */
 #define CONFIG_LV_DISPLAY_WINDOW
+
+/** ...and af_frames.c puts Canon's AF frames and the touch on the desqueezed image. */
+#define CONFIG_LV_AF_SQUEEZE
 
 /** lv_image_rect() gives the LV image's place on the screen in BMP
  * coordinates, from Canon's image info (faceyuv.c); cropmarks.c draws the
@@ -139,7 +146,7 @@
 
 /** The movie exposure can be read and set in sensor lines (FRAME_SHUTTER_LINES,
  * FRAME_LINE_TIME_X100, FRAME_SHUTTER_LINES_OVERRIDE in consts.h): the real shutter for
- * ML's displays, and Movie > Shutter angle. */
+ * ML's displays, and Movie > Shutter. */
 #define CONFIG_FRAME_SHUTTER_LINES
 
 /** PTP (only used when building with CONFIG_PTP=y):

@@ -19,6 +19,7 @@
 #include "dryos.h"
 #include "patch.h"
 #include "bmp.h"
+#include "propvalues.h"
 
 #define AF_COLS   5128
 #define AF_ROWS   3420
@@ -41,6 +42,21 @@ void lv_af_frames(int cols, int frame)
 {
     af_frame = frame;
     af_cols = cols;
+}
+
+/* CONFIG_LV_AFFRAME_BLOCKS: the centre of an AF frame (block = {W, H, x, y, w, h} in the sensor
+ * pixels of Canon's picture, 3:2) in ML's 720x480 over the picture shown now: 1, or 0 */
+int lv_afframe_to_screen(const int * block, int * x, int * y)
+{
+    extern int lv_image_rect(int * x, int * y, int * w, int * h);
+    extern int anamorphic_squeeze_x100(void);
+    int ix, iy, iw, ih;
+    int cols = af_cols ? af_cols : block[0];
+    if (cols <= 0 || !lv_image_rect(&ix, &iy, &iw, &ih)) return 0;
+    *x = ix + iw / 2 + (block[2] + block[4] / 2 - block[0] / 2) * iw / cols;
+    *y = iy - os.y0 + ih / 2
+       + (block[3] + block[5] / 2 - block[1] / 2) * iw / cols * 100 / anamorphic_squeeze_x100();
+    return 1;
 }
 
 /* returns r: if the patch goes while this runs, Canon's code goes on right behind the call */
@@ -109,6 +125,98 @@ asm(
     ".size af_touch_hook, . - af_touch_hook\n"
     ".popsection\n"
 );
+
+/* ---- Display > Anamorphic (CONFIG_LV_AF_SQUEEZE). The picture is lower by the squeeze, but the
+ * stretch to 3:2 keeps only the window's width and centre: Canon's frames and the touch stayed
+ * where they are without it. Two hooks of ML's own, which go with the ones above:
+ *  - the area the frames are drawn in (0xE074C774, before it goes to the UI's size) is lower
+ *  - a touch is moved back by the same ratio */
+#define AF_AREA_ADDR   0xE074C860       /* mov r2, sl; mov r1, fp; add r0, sp, #4; bl 0xE074C5CC */
+#define AF_AREA_BACK   0xE074C86B
+#define AF_AREA_TO_UI  0xE074C5CD
+#define AF_POINT_ADDR  0xE074E9D4       /* in AF_TOUCH_ADDR's function, after its first 8 bytes */
+#define AF_POINT_BACK  0xE074E9DF
+
+extern int anamorphic_squeeze_x100(void);
+
+/* r = {panel w, h, area x, y, w, h}. HDMI is desqueezed only with the open gate */
+static void __attribute__((used)) af_area_squeeze(int * r)
+{
+    int s = anamorphic_squeeze_x100();
+    if (s <= 100 || !(r[0] == 900 || r[0] == 1280 || af_frame)) return;
+    int h = r[5] * 100 / s;
+    r[3] += (r[5] - h) / 2;
+    r[5] = h;
+}
+
+/* w, h: the screen's size in the touch's units, 720x480, or af_touch's */
+static void __attribute__((used)) af_point_squeeze(int w, int h, int * y, uint32_t back)
+{
+    int s = anamorphic_squeeze_x100();
+    if (s <= 100 || back == AF_TOUCH_FLICK || !((w == 720 && h == 480) || (w == 1350 && h == 900))) return;
+    *y = COERCE(h / 2 + (*y - h / 2) * s / 100, 0, h);
+}
+
+extern void af_area_hook(void), af_point_hook(void);
+
+asm(
+    ".pushsection .text\n"
+    ".syntax unified\n"
+    ".thumb\n"
+    ".align 2\n"
+    ".global af_area_hook\n"
+    ".type af_area_hook, %function\n"
+    ".thumb_func\n"
+    "af_area_hook:\n"                       /* r0-r3, ip, lr are free: a call follows */
+    "    add     r0, sp, #4\n"
+    "    ldr.w   ip, =af_area_squeeze\n"
+    "    blx     ip\n"
+    "    mov     r2, r10\n"                 /* Canon's instructions */
+    "    mov     r1, r11\n"
+    "    add     r0, sp, #4\n"
+    "    ldr.w   ip, =" AF_STR(AF_AREA_TO_UI) "\n"
+    "    blx     ip\n"
+    "    ldr.w   pc, =" AF_STR(AF_AREA_BACK) "\n"
+    ".global af_point_hook\n"
+    ".type af_point_hook, %function\n"
+    ".thumb_func\n"
+    "af_point_hook:\n"                      /* r0 = w and r4 = h go on */
+    "    mov     r11, r2\n"                 /* Canon's instructions */
+    "    ldrd    r8, r10, [sp, #0x38]\n"
+    "    mov     r5, r0\n"                  /* r5 is set later on */
+    "    mov     r1, r4\n"
+    "    mov     r2, r10\n"
+    "    ldr     r3, [sp, #0x34]\n"         /* the return address */
+    "    ldr.w   ip, =af_point_squeeze\n"
+    "    blx     ip\n"
+    "    mov     r0, r5\n"
+    "    ldr.w   r6, [r8]\n"                /* Canon's */
+    "    ldr.w   pc, =" AF_STR(AF_POINT_BACK) "\n"
+    ".ltorg\n"
+    ".popsection\n"
+);
+
+/* from movtweak_step: the hooks go in when a squeeze is first chosen, and stay: without one they
+ * change nothing (their page is the one of the movie time limit) */
+void lv_af_squeeze_step(void)
+{
+    static int done;
+    if (done || RECORDING || anamorphic_squeeze_x100() <= 100) return;
+    done = 1;
+    static const uint32_t area_old[2] = { 0x46594652, 0xF7FFA801 }, point_old[2] = { 0xE9DD4693, 0xF8D88A0E };
+    static uint32_t area_new[2] = { 0xF000F8DF }, point_new[2] = { 0xF000F8DF };    /* ldr.w pc, [pc, #0] */
+    area_new[1] = (uint32_t) af_area_hook;
+    point_new[1] = (uint32_t) af_point_hook;
+    struct patch p[2] = {
+        { .addr = (uint8_t *) AF_AREA_ADDR, .old_values = (uint8_t *) area_old, .new_values = (uint8_t *) area_new,
+          .size = 8, .is_instruction = 1, .description = "AF frames: anamorphic" },
+        { .addr = (uint8_t *) AF_POINT_ADDR, .old_values = (uint8_t *) point_old, .new_values = (uint8_t *) point_new,
+          .size = 8, .is_instruction = 1, .description = "AF touch: anamorphic" },
+    };
+    int err = mmu_reserve_pages_for_patches(p, 2);
+    if (!err) err = apply_patches(p, 2);
+    printf("[anamorphic] AF frames: %s (%d)\n", err ? "refused" : "on", err);
+}
 
 /* Canon's words, and ours: the jump to af_win_copy(r0, sp + 4) with its address behind it */
 static const uint32_t af_win_old[4] = { 0x27016801, 0x68419101, 0x6A819102, 0x6AC19103 };

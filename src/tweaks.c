@@ -3905,6 +3905,14 @@ static void lv_stop_step(void)
     redraw();
 }
 
+/* the LV image is shown this much wider than it is, x100 (100: as it is). Not the setting: a
+ * change made while recording shows after the clip */
+int anamorphic_squeeze_x100(void)
+{
+    int idx = lv_win_applied;
+    return idx > 0 ? anamorphic_ratio_num[idx - 1] * 100 / anamorphic_ratio_den[idx - 1] : 100;
+}
+
 static int lv_win_due(void)
 {
     return anamorphic_preview != lv_win_applied

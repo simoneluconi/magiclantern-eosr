@@ -1109,10 +1109,10 @@ static int zebra_rgb_solid_color(int underexposed, int clipR, int clipG, int cli
 }
 #endif // FEATURE_ZEBRA
 
-#if defined(FEATURE_HISTOGRAM) || defined(FEATURE_WAVEFORM)
+#if defined(FEATURE_HISTOGRAM) || defined(FEATURE_WAVEFORM) || defined(FEATURE_VECTORSCOPE)
 /* the place of a graph of w x h pixels in LiveView, in standby too, so that it doesn't move at
  * REC: inside the red REC frame, or the two would draw over each other, and above ML's bottom bar */
-static void graph_place(int * x, int * y, int w, int h)
+void graph_place(int * x, int * y, int w, int h)
 {
     #ifdef FEATURE_CROPMARKS
     if (!lv) return;
@@ -2710,10 +2710,16 @@ static void spotmeter_step()
         }
         xcb = N2BM_X(aff_x0);
         ycb = N2BM_Y(aff_y0);
+        #ifdef CONFIG_FACEYUV_LV
+        /* the LV image holds only the part between the bands: stay in it */
+        int mx = 8 + dxb + get_x_skip_offset(), my = 8 + dxb + (lv ? os.off_169 : 0);
+        xcb = COERCE(xcb, os.x0 + mx, os.x_max - mx);
+        ycb = COERCE(ycb, os.y0 + my, os.y_max - my);
+        #endif
         xcb = COERCE(xcb, os.x0 + 50, os.x_max - 50);
         ycb = COERCE(ycb, os.y0 + 50, os.y_max - 50);
     }
-    
+
     // save coords, so we know where to erase the spotmeter from
     spot_prev_xcb = xcb;
     spot_prev_ycb = ycb;

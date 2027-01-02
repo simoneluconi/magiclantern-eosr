@@ -30,8 +30,8 @@ const uint32_t prop_handler_deny[] =
 {
     // PROP_ISO is read (Code768 Sv, src/lens.c iso_prop_to_raw): denied in the
     // Digic 8 template, it left ML's ISO at "auto" in photo and movie mode
-    PROP_MVR_REC_START, // probably related to MVR stubs being all wrong
-    PROP_LV_AFFRAME // so far crash only confirmed on Digic 8
+    // PROP_LV_AFFRAME is read: 0x6A8 bytes, CONFIG_LV_AFFRAME_BLOCKS (internals.h)
+    PROP_MVR_REC_START // probably related to MVR stubs being all wrong
 };
 
 // allow writes / allow prop_request_change() for these:

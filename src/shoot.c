@@ -650,15 +650,29 @@ static MENU_UPDATE_FUNC(flash_and_no_flash_display)
 
 static volatile int afframe_ack = 0;
 #ifdef CONFIG_LIVEVIEW
+#ifdef CONFIG_LV_AFFRAME_BLOCKS
+static int afframe[0x6A8 / 4];
+#else
 static int afframe[128];
+#endif
 PROP_HANDLER( PROP_LV_AFFRAME ) {
+    #ifndef CONFIG_LV_AFFRAME_BLOCKS
     ASSERT(len <= sizeof(afframe));
-    
+    #endif
+
     if (!lv)
     {
         /* I'm not interested in the values of this property outside LiveView */
         return;
     }
+
+    #ifdef CONFIG_LV_AFFRAME_BLOCKS
+    /* a long one (R6: 0x6A8 bytes), maybe at every step of the tracking: take the first blocks,
+     * nothing of ML's has to be redrawn (Canon's frames are on a layer of their own) */
+    memcpy(afframe, buf, MIN(len, sizeof(afframe)));
+    afframe_ack++;
+    return;
+    #endif
 
     #ifdef FEATURE_SPOTMETER
     spotmeter_erase();
@@ -683,7 +697,18 @@ void get_afframe_pos(int W, int H, int* x, int* y)
         *y = H/2;
         return;
     }
-    
+
+    #ifdef CONFIG_LV_AFFRAME_BLOCKS
+    /* the picture may be between bands, wider than the frame's own space, or desqueezed */
+    extern int lv_afframe_to_screen(const int * block, int * x, int * y);
+    if (lv && lv_afframe_to_screen(afframe, x, y))
+    {
+        *x = *x * W / 720;
+        *y = *y * H / 480;
+        return;
+    }
+    #endif
+
     *x = (afframe[2] + afframe[4]/2) * W / afframe[0];
     *y = (afframe[3] + afframe[5]/2) * H / afframe[1];
 }
