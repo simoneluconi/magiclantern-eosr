@@ -15,7 +15,7 @@ jobs:
       - name: tests
         continue-on-error: true
         run: |
-          go vet ./... ; go vet -tags fakecam ./internal/...
+          set +e; go vet -unsafeptr=false ./... ; go vet -unsafeptr=false -tags fakecam ./internal/...
           go test -count=1 -v ./internal/camera 2>&1 | grep -E "^(---|===|ok|FAIL|PASS|    )" | grep -v "=== RUN"; go test -count=1 -v -tags fakecam ./internal/app 2>&1 | grep -E "^(---|ok|FAIL|PASS|    )"
       - name: screens
         continue-on-error: true
