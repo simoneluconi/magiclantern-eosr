@@ -213,6 +213,13 @@
 #define CONFIG_MMU_RUNTIME_PAGES 8
 #define CONFIG_MMU_RUNTIME_PAGES_MAX 40
 #define CONFIG_MMU_RUNTIME_L2_TABLES 14
+
+/** Canon's AllocateMemory is next fit: each search starts where the last one
+ * ended, so small blocks that Canon replaces (LCD <-> EVF switches) spread over
+ * the whole pool and its largest free region shrinks (2 MB -> 35 kB after 420
+ * switches) while the total free stays the same. ML rewinds the search to the
+ * lowest free block (Canon's own function, movtweak_step). */
+#define CONFIG_ALLOCMEM_REWIND
 /* patches applied at once: the long-clip set, heat timer, dial hook, opengate's
  * player (9) and the open gate itself (21, words of one page merged) went over 48
  * with the AE window patch, and open gate and 24.00p together use all of 64.

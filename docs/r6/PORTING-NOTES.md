@@ -99,6 +99,10 @@ Lessons, each from a camera failure:
   largest region fell to 183 KB (4.2 MB free in all); a ~330 KB request then never returned [cam]. Blocks now
   shrink to fit `GetSizeOfMaxRegion` (0xE07D5332), and the feature reports "Not enough memory" if not even one page
   fits. A ~710 KB block also failed once while 4-page steps worked, hence the 4-page cap.
+- **Keep the pool whole.** AllocateMemory is next fit: each search starts where the last one ended, so the small
+  blocks Canon replaces at every LCD / EVF switch spread over the whole pool. Every 50 ms ML calls Canon's own rewind
+  (0xE07D57A8: the next search starts at the lowest free block). After 420 switches the largest region is still
+  1.9 MB, it was 35 KB [cam].
 - **Don't reserve big sets at boot.** Reserving open gate's pages (~1.1 MB of AllocateMemory) soon after boot, with
   the feature off, gave Err 70 (EvfCapState.c:578) when HDMI was plugged in by hand with LV on the LCD; without the
   reservation the same plug-ins were clean [cam]. Pages are now taken when the user turns the feature on.

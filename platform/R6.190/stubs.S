@@ -92,7 +92,8 @@ THUMB_FN(0xe07d54d4,  _AllocateMemory)                    // NG AllocateMemory
 THUMB_FN(0xe07d568c,  _FreeMemory)                        // uses the same heap [0x5348]; wrapper -> 0xE07D556A
 THUMB_FN(0xe07d535e,  GetMemoryInformation)               // called from _AllocateMemory(); "[MEM] ERROR GetMemoryInformation"
 THUMB_FN(0xe07d5332,  GetSizeOfMaxRegion)                 // called from _AllocateMemory(); "[MEM] ERROR GetSizeOfMaxRegion"
-THUMB_FN(0xe07c33cc,  _alloc_dma_memory)                  // allocates 64 bytes more, aligns at 32 and sets the uncacheable bit (SystemIF::Cache.c)
+THUMB_FN(0xe07d57a8,  _AllocateMemoryRewind)              // the next search starts at the lowest free block again (heap+0x20 = heap+0x14, under the heap's lock); called by WINSYS when it makes some dialogs
+THUMB_FN(0xe07c33cc,  _alloc_dma_memory)                 // allocates 64 bytes more, aligns at 32 and sets the uncacheable bit (SystemIF::Cache.c)
 THUMB_FN(0xe07c33d2,  _free_dma_memory)                   // paired with the above; clears the uncacheable bit and frees the raw pointer
 THUMB_FN(0xe0a0b674,  _malloc)                            // Just before conditional uart_printf("can't malloc(%d)") (0xE029B65E)
 THUMB_FN(0xe0a0b6ac,  _free)                              // After malloc() in ROM; same pool 0xFCF48

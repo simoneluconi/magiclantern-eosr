@@ -735,6 +735,13 @@ void press_rec_button();
 
 void movtweak_step()
 {
+    #ifdef CONFIG_ALLOCMEM_REWIND
+    /* keep Canon's small blocks at the bottom of its pool, so that the large free region
+     * stays whole (every 50 ms: one lock and one store) */
+    extern void _AllocateMemoryRewind(void);
+    _AllocateMemoryRewind();
+    #endif
+
     #ifdef FEATURE_MOVIE_REC_KEY
     movie_rec_halfshutter_step();
     #endif
