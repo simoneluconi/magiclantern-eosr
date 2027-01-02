@@ -11,10 +11,31 @@ Before every write it checks that the card is still the one the user chose. A ca
 Needs only [Go](https://go.dev/dl/) 1.27 or later, on any system:
 
 ```
-go run ./build 0.1.0
+go run ./build 1.2.3
 ```
 
+The version is the one of the release it goes with, without `v`. Without a version the program says `dev`: a build to try, which never updates itself.
+
 `dist/` gets the files for Windows, Mac (Intel and Apple silicon in one app) and Linux, and their checksums. The Mac app is signed "ad hoc", without a developer account; the Windows program is not signed.
+
+## It updates itself
+
+At the start the program looks at the newest release of `repo`. If the tag is a higher version than its own (`0.10.0` is higher than `0.9.0`) and the release has the file for this system and `SHA256SUMS.txt`, the page shows one line with a button. Without an answer from GitHub it says nothing. So every release must have:
+
+- a tag that is the version, `v1.2.3` or `1.2.3`
+- the three files and `SHA256SUMS.txt` from `dist/`, with their names unchanged, built with that version
+
+If nothing has changed in the program, the files of the release before can be uploaded again: the program sees that they are the same and offers nothing.
+
+On a click it downloads the file, checks it against `SHA256SUMS.txt` and against what GitHub says, writes the new program in a folder next to itself and asks it for its version. Only then the two change places. The new one starts, and takes over the address of the page; the old one ends when it has got an answer from it, and goes back to how it was if none comes. What was left is removed, at the next start too. It's a job like the others: never together with a card.
+
+| System | How they change places |
+|---|---|
+| Linux | one step: there is a whole program under that name at every moment |
+| Windows | a program that runs can't be overwritten, but it can be renamed: it becomes `… (old).exe` until it has ended |
+| Mac | the whole app, in one step, or with two renames on a disk that can't do that. An app that the Mac runs from a temporary place, as after a download that was never moved, can't be replaced |
+
+Where that isn't possible, the page gives the download instead. Later versions must keep `--version`, `--after-update`, `handoff.json` and the answer of `api/info`, because the older ones use them (`internal/app/program.go`).
 
 ## Your own fork
 
@@ -24,6 +45,7 @@ To make the program install the releases of your own repository, change one file
 |---|---|
 | `repo` | your repository on GitHub, `owner/name` |
 | `guide`, `troubleshooting` | the pages the program links to, inside your repository |
+| `program` | start of the names of the published files: `-Windows.exe`, `-Mac.zip` and `-Linux.tar.gz` follow. The Mac app has the same name, with spaces |
 | `app_id`, `data_folder` | names of your own, so that two versions of the program on one computer don't share their permissions and backups |
 
 All the links in the program come from there. The file is built into the program: changing it later needs a new build. If your releases or your camera are others, look at the camera's folder too.
@@ -57,6 +79,7 @@ Before publishing a new camera try everything on a real one: a wrong `unlock` or
 | `internal/cardfiles` | what is on a card, copying a release to it, the unlock script |
 | `internal/mlfiles` | releases: GitHub, the zip, which version an `autoexec.bin` is |
 | `internal/bootsector` | the flags and the exFAT checksum, in memory; the tests compare it with `edit_card_flags.py` |
+| `internal/selfupdate` | putting a newer version of this program in its place |
 | `internal/helper` | the part with administrator rights, with all its checks |
 | `internal/disk` | finding, opening, unmounting cards, one file for each system |
 
@@ -68,6 +91,7 @@ For a new release nothing has to change here: the newest one is found on GitHub 
 - **Every screen in a browser**: `test/linux/serve.py` and `test/ui/ui.mjs`; how to start them is at the top of each file.
 - **Mac**, on disk images: `test/macos/test.py`.
 - **Windows**, on virtual disks: `test/windows/test.ps1`.
+- **The update of the program itself**, on all three, with the real packages: `test/update.py`.
 
 The programs for the tests are built with `-tags testdevices`: only they accept image files as cards. Never publish one of those.
 

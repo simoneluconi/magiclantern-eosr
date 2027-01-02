@@ -35,32 +35,48 @@ const (
 
 // Serve listens on this computer only and returns the address of the page.
 func (a *App) Serve() (url string, wait func(), err error) {
-	l, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		return "", nil, err
-	}
 	secret := make([]byte, 24)
 	if _, err := rand.Read(secret); err != nil {
 		return "", nil, err
 	}
-	token := hex.EncodeToString(secret)
-	host := l.Addr().String()
-	url = "http://" + host + "/" + token + "/"
-	a.host = host
+	return a.serve("127.0.0.1:0", hex.EncodeToString(secret))
+}
+
+func (a *App) serve(host, token string) (url string, wait func(), err error) {
+	a.token = token
+	if err := a.listen(host); err != nil {
+		return "", nil, err
+	}
+	url = "http://" + a.host + "/" + token + "/"
 	os.WriteFile(a.pageFile(), []byte(url), 0o600) // see Running
-	srv := &http.Server{Handler: a.guard(host, token, a.routes()), ReadHeaderTimeout: 10 * time.Second}
-	go srv.Serve(l)
 	go a.watchPages()
 	return url, func() {
 		<-a.quit
+		if a.handed.Load() {
+			return // a newer version of this program has the page now
+		}
 		os.Remove(a.pageFile())
 		time.Sleep(300 * time.Millisecond) // the answer to "quit" goes out first
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
-		srv.Shutdown(ctx)
-		srv.Close()
+		a.server.Shutdown(ctx)
+		a.server.Close()
 	}, nil
 }
+
+func (a *App) listen(host string) error {
+	l, err := net.Listen("tcp4", host)
+	if err != nil {
+		return err
+	}
+	a.host = l.Addr().String()
+	a.server = &http.Server{Handler: a.guard(a.host, a.token, a.routes()), ReadHeaderTimeout: 10 * time.Second}
+	go a.server.Serve(l)
+	return nil
+}
+
+// stopListening leaves the address to somebody else.
+func (a *App) stopListening() { a.server.Close() }
 
 func (a *App) pageFile() string { return filepath.Join(a.dir, "page.txt") }
 
@@ -140,6 +156,8 @@ func (a *App) guard(host, token string, next http.Handler) http.Handler {
 			return
 		}
 		http.StripPrefix(prefix[:len(prefix)-1], next).ServeHTTP(w, r)
+		// what the handler hasn't read: closing with it still there can lose the answer on Windows
+		io.Copy(io.Discard, io.LimitReader(r.Body, 4096))
 	})
 }
 
@@ -171,13 +189,14 @@ func (a *App) routes() http.Handler {
 		for _, p := range cameras.All {
 			list = append(list, view{p.ID, p.Name, p.Firmware, p.Unlock != nil, p.ZipPrefix, "https://github.com/" + p.GitHub(), p.Texts})
 		}
-		send(w, map[string]any{"system": pageSystem, "version": a.Version, "links": project.This.Links(), "cameras": list})
+		send(w, map[string]any{"system": pageSystem, "version": a.Version, "links": project.This.Links(pageSystem), "cameras": list})
 	})
 	m.HandleFunc("GET /api/ticket", func(w http.ResponseWriter, r *http.Request) { send(w, map[string]string{"url": a.Ticket()}) })
 	m.HandleFunc("POST /api/cancel", func(w http.ResponseWriter, r *http.Request) { send(w, a.Cancel()) })
 	m.HandleFunc("GET /api/cards", func(w http.ResponseWriter, r *http.Request) {
 		cards := a.Cards()
-		send(w, map[string]any{"cards": cards, "releases": a.Releases(r.URL.Query().Get("port"), cards)})
+		releases := a.Releases(r.URL.Query().Get("port"), cards) // first: it may ask GitHub for the program too
+		send(w, map[string]any{"cards": cards, "releases": releases, "version": a.Version, "program": a.NewerProgram()})
 	})
 	m.HandleFunc("GET /api/log", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -200,6 +219,14 @@ func (a *App) routes() http.Handler {
 			return
 		}
 		id, err := a.Start(q.Type, q.Card, q.Port, q.Force)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		send(w, map[string]int{"id": id})
+	})
+	m.HandleFunc("POST /api/program", func(w http.ResponseWriter, r *http.Request) {
+		id, err := a.UpdateProgram()
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return

@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
+
+	"mlinstaller/project"
 )
 
 const manifest = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -62,7 +64,7 @@ func versionInfo(version string) []byte {
 	return versionBlock("VS_VERSION_INFO", false, fixed.Bytes(),
 		versionBlock("StringFileInfo", true, nil, versionBlock("040904B0", true, nil,
 			str("FileDescription", "Magic Lantern card installer (unofficial)"), str("ProductName", "Magic Lantern card installer (unofficial)"),
-			str("FileVersion", version), str("ProductVersion", version), str("OriginalFilename", file+"-Windows.exe"),
+			str("FileVersion", version), str("ProductVersion", version), str("OriginalFilename", project.This.Asset("windows")),
 			str("LegalCopyright", "GPL v2. A community project, not made by Canon."))),
 		versionBlock("VarFileInfo", true, nil, versionBlock("Translation", false, []byte{0x09, 0x04, 0xB0, 0x04})))
 }

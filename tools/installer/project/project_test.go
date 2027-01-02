@@ -19,7 +19,7 @@ func TestProject(t *testing.T) {
 			t.Errorf("accepted: %s", name)
 		}
 	}
-	for k, v := range This.Links() {
+	for k, v := range This.Links("windows") {
 		if !strings.HasPrefix(v, "https://github.com/"+This.Repo) {
 			t.Errorf("%s: %s", k, v)
 		}

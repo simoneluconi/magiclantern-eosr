@@ -7,6 +7,7 @@ let flow = "", role = "", force = false; // flow: first, prepare, update; role: 
 let asked = ""; // the card that waits for the answer to "which camera"
 let checked = false; // the whole card was checked because the menu didn't open
 let cards = [], releases = {}, chosen = null;
+let version = "", newer = "", updating = false, told = ""; // of this program: the one that made this page, and a newer one
 let tick = null, timer = 0; // called with fresh cards while a screen waits for one
 
 const main = document.getElementById("screen");
@@ -72,7 +73,8 @@ function show(id, pic, ...content) {
   document.title = (main.querySelector("h1") || {}).textContent + " – " + T.app;
   document.getElementById("foot").hidden = ended;
   const q = document.getElementById("quit");
-  if (q) q.hidden = id === "work"; // not in the middle of a job
+  if (q) q.hidden = id === "work" || id === "program"; // not in the middle of a job
+  news();
   main.tabIndex = -1;
   main.focus({ preventScroll: true });
   scrollTo(0, 0);
@@ -94,11 +96,14 @@ async function poll() {
   try {
     const r = await api("cards" + (cam ? "?port=" + cam.id : ""));
     misses = 0;
+    if (r.version !== version && !updating) { location.reload(); return; } // updated from another window
+    newer = r.program;
+    news();
     cards = r.cards || [];
     releases = r.releases || {};
     if (tick) tick();
   } catch {
-    if (++misses > 3) { lost(); return; }
+    if (++misses > 3 && !updating) { lost(); return; }
   }
   setTimeout(poll, 1500);
 }
@@ -111,6 +116,61 @@ async function quit() {
   try { await api("quit", {}); } catch { return; }
   ended = true;
   show("closed", "good", h1(T.closed.title), p(T.closed.text));
+}
+
+// ---- this program itself
+
+// One line above the page, only where nothing is going on. Where the program doesn't know a camera or finds nothing to
+// download, the newer one may: there the line says more.
+function news() {
+  const bar = document.getElementById("news"), t = T.program;
+  const stuck = ["wrong-camera", "wrong-firmware", "problem-other-camera", "problem-no-release"].includes(name) || name === "card" && cards.some((c) => c.kind === "other");
+  const calm = stuck || ["welcome", "camera", "firmware", "choose", "done"].includes(name) || name.startsWith("found-");
+  const text = !calm || ended ? "" : newer ? stuck ? t.first : t.newer : sessionStorage.getItem("updated") === version && (told ||= name) === name ? t.updated : "";
+  if (bar.dataset.text === text) return;
+  bar.dataset.text = text;
+  bar.hidden = !text;
+  bar.replaceChildren(...text ? [p(text), newer ? button(t.button, program, stuck) : ""] : []);
+}
+
+async function program() {
+  try { await api("program", {}); } catch { /* another window was quicker, or there is a job: shown below */ }
+  let j;
+  try { j = await api("job"); } catch { return; }
+  if (j && j.type === "program") following(); else resume();
+}
+
+// The new program answers at the same address as the old one. In between nobody does.
+function following() {
+  const t = T.program, order = ["get", "place", "start"];
+  show("program", "", h1(t.title), p(t.text, "dim"), p(t[system], "dim"), el("ul", { class: "work" }, order.map((s) => el("li", { id: "step-" + s }, t.steps[s]))));
+  updating = true;
+  sessionStorage.removeItem("updated");
+  let heard = Date.now();
+  const step = async () => {
+    let j = null;
+    try {
+      const now = (await api("info")).version;
+      if (now !== version) { sessionStorage.setItem("updated", now); location.reload(); return; }
+      j = await api("job");
+      heard = Date.now();
+    } catch { /* not there yet */ }
+    if (j && j.state !== "run") {
+      updating = false; misses = 0;
+      if (j.state === "error") problem(j.problem, j); else { newer = ""; start(); }
+      return;
+    }
+    if (Date.now() - heard > 60000) { updating = false; lost(); return; }
+    for (const s of j ? j.steps : []) {
+      const li = document.getElementById("step-" + s.id), bar = li.querySelector("progress");
+      if (li.className !== s.state) li.className = s.state;
+      if (s.state !== "run" || !j.percent) bar && bar.remove();
+      else if (bar) bar.value = j.percent;
+      else li.append(el("progress", { max: 100, value: j.percent }));
+    }
+    timer = setTimeout(step, 250);
+  };
+  step();
 }
 
 // ---- start: a card with Magic Lantern comes first
@@ -135,7 +195,8 @@ function recognised(c) {
 async function resume() {
   let j;
   try { j = await api("job"); } catch { /* nothing to go on with */ }
-  if (j && j.state === "run") { join(j); follow(j.id); }
+  if (j && j.type === "program") { if (j.state === "run") following(); else start(); }
+  else if (j && j.state === "run") { join(j); follow(j.id); }
   else if (j && j.state === "ok" && j.type === "unlock") { join(j); keys(0, j.ejected); }
   else if (j && j.state === "ok" && sessionStorage.getItem("screen") === "ready") { join(j); finished(j); }
   else start();
@@ -307,6 +368,7 @@ async function work() {
     // another window was quicker: follow what it has started
     let j;
     try { j = await api("job"); } catch { /* the program is gone: poll will say so */ }
+    if (j && j.type === "program" && j.state === "run") { following(); return; }
     if (j && j.state === "run") { id = j.id; join(j); }
   }
   if (id) follow(id); else problem({ code: "card-error" });
@@ -322,6 +384,7 @@ function follow(id) {
     let j;
     try { j = await api("job"); } catch { timer = setTimeout(step, 1000); return; }
     if (ended) return;
+    if (j && j.type === "program") { resume(); return; }
     if (j && j.id > id) { id = j.id; join(j); }
     if (j && j.id === id && j.state === "ok") { finished(j); return; }
     if (j && j.id === id && j.state === "error") { problem(j.problem, j); return; }
@@ -368,10 +431,10 @@ function finished(j) {
 
 function problem(pr, job) {
   const t = T.problems[pr.code] || T.problems["card-error"];
-  const go = { retry: work, card: wait, zip, format }[t.action];
-  show("problem-" + pr.code, "bad", h1(t.title), p(fill(t[system] || t.text, { zip: zipName() })), job && job.danger ? p(T.danger, "warn") : null,
-    row(button(t.button, go, true)),
-    el("div", { class: "links" }, ["offline", "limit"].includes(pr.code) ? link(T.button.zip, zip) : null, link(T.button.help, help)));
+  const go = { retry: work, card: wait, zip, format, program }[t.action], mine = pr.code.startsWith("update-");
+  show("problem-" + pr.code, mine ? "" : "bad", h1(t.title), p(fill(t[system] || t.text, { zip: zipName() })), job && job.danger ? p(T.danger, "warn") : null,
+    row(go ? button(t.button, go, true) : el("a", { class: "btn main", href: LINKS.program, target: "_blank", rel: "noreferrer" }, T.program.download), mine ? button(T.program.without, start) : null),
+    el("div", { class: "links" }, mine ? out(T.program.page, LINKS.releases) : null, ["offline", "limit"].includes(pr.code) ? link(T.button.zip, zip) : null, link(T.button.help, help)));
 }
 
 // ---- the camera steps, and its answer
@@ -483,7 +546,7 @@ async function help() {
 
 (async () => {
   TEXTS = await (await fetch("texts.en.json")).json();
-  ({ system, links: LINKS, cameras: CAMERAS } = await api("info"));
+  ({ system, version, links: LINKS, cameras: CAMERAS } = await api("info"));
   setCamera("");
   document.getElementById("foot").replaceChildren(el("p", {}, T.foot), out(T.licences, "licences.txt"), link(T.button.help, help), link(T.button.quit, quit));
   document.getElementById("foot").lastChild.id = "quit";

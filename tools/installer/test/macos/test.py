@@ -73,7 +73,10 @@ class Image:
 
     def detach(self, force=False):
         if self.disk and os.path.exists(self.disk):
-            sh("hdiutil", "detach", self.disk, *(["-force"] if force else []))
+            for left in range(9, -1, -1):  # the system may still be looking at a new disk
+                if sh("hdiutil", "detach", self.disk, *(["-force"] if force else []), check=left == 0).returncode == 0:
+                    break
+                time.sleep(1)
         self.disk = None
 
     def sectors(self):

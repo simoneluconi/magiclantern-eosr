@@ -224,6 +224,7 @@ Still stuck? [Write here](https://github.com/simoneluconi/magiclantern-eosr/issu
 ## Later on
 
 - **A new version is out:** open the tool and choose **Update this card**, or see [Updating ML](USAGE.md#updating-ml). You don't install from the start again.
+- **The tool itself:** keep it, and when there is a newer one it tells you. Click **Update this program**.
 - **You format the card in the camera:** choose **Format card, keep ML** and Magic Lantern stays on it.
 - **You want to go back:** use a card without Magic Lantern. To lock the camera again as it was, see [Turning the boot flag off again](INSTALL-DETAILS.md#turning-the-boot-flag-off-again).
 

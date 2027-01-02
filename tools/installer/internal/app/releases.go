@@ -7,17 +7,31 @@ import (
 
 	"mlinstaller/cameras"
 	"mlinstaller/internal/mlfiles"
+	"mlinstaller/project"
 )
 
 // newest is what we know about the newest release for one camera.
 type newest struct {
 	release *mlfiles.Release
 	err     string
-	next    time.Time     // don't ask GitHub again before
-	wait    time.Duration // and wait longer after each failure
-	busy    bool
-	tags    map[string]string // commit -> release
-	pkg     *mlfiles.Package  // downloaded
+	asking
+	tags map[string]string // commit -> release
+	pkg  *mlfiles.Package  // downloaded
+}
+
+// asking keeps the questions to GitHub few.
+type asking struct {
+	busy bool
+	next time.Time     // don't ask again before
+	wait time.Duration // and wait longer after each failure
+}
+
+func (q *asking) failed(err error) {
+	q.wait = min(max(2*q.wait, 5*time.Second), time.Minute)
+	if errors.Is(err, mlfiles.ErrLimit) || errors.Is(err, mlfiles.ErrNoRelease) {
+		q.wait = 10 * time.Minute // GitHub did answer: everyone behind this address shares 60 questions an hour
+	}
+	q.next = time.Now().Add(q.wait)
 }
 
 // ReleaseView is what the page knows about the newest version.
@@ -44,10 +58,24 @@ func (a *App) askRelease(p *cameras.Port) {
 		return
 	}
 	n.busy = true
+	// the same answer also says if there is a newer version of this program: one question for both
+	both := p.GitHub() == project.This.Repo && a.wantProgram()
+	a.program.busy = a.program.busy || both
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		r, err := mlfiles.Latest(ctx, p)
+		j, err := mlfiles.Newest(ctx, p)
+		if both {
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				a.lookForProgram(ctx, j, err)
+			}()
+		}
+		var r mlfiles.Release
+		if err == nil {
+			r, err = j.For(ctx, p)
+		}
 		var tags map[string]string
 		if err == nil {
 			tags = mlfiles.Tags(ctx, p, r)
@@ -67,11 +95,7 @@ func (a *App) askRelease(p *cameras.Port) {
 		default:
 			n.err = "offline"
 		}
-		n.wait = min(max(2*n.wait, 5*time.Second), time.Minute)
-		if n.err != "offline" { // GitHub did answer: everyone behind this address shares 60 questions an hour
-			n.wait = 10 * time.Minute
-		}
-		n.next = time.Now().Add(n.wait)
+		n.failed(err)
 		a.log.Printf("newest release for %s: %v", p.ID, err)
 	}()
 }

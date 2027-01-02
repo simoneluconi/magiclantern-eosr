@@ -10,7 +10,7 @@ out=$(mktemp -d /tmp/mli-build.XXXX)
 chown "$user" "$out"
 trap 'rm -rf "$out"' EXIT
 as() { runuser -u "$user" -- env PATH="$(dirname "$go"):/usr/sbin:/usr/bin:/bin" "$@"; }
-as "$go" build -tags testdevices -o "$out/test" .
+as bash test/linux/build.sh "$go" "$out/test"
 as "$go" build -trimpath -o "$out/release" .
 unit=
 if [ $# = 0 ]; then

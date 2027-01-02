@@ -15,6 +15,7 @@ import socket
 import struct
 import subprocess
 import sys
+import tarfile
 import threading
 import time
 import urllib.error
@@ -22,6 +23,8 @@ import urllib.request
 import zipfile
 
 SECTOR = 512
+PROGRAM = "Magic-Lantern-Installer"  # as in project/project.json
+ASSET = PROGRAM + "-Linux.tar.gz"
 SCRIPT_LOG_OK = "fw signature: 0xe95feb0e (expected 0xe95feb0e)\nEnableBootDisk() called\n"
 SCRIPT_LOG_BAD = "fw signature: 0x12345678 (expected 0xe95feb0e)\nsignature mismatch, boot flag NOT changed\n"
 
@@ -231,6 +234,7 @@ class Rig:
     def __init__(self, binary, zips, reference, uid=1000, port=0):
         assert os.geteuid() == 0, "run as root (only loop devices of its own images are used)"
         self.binary, self.zips, self.reference = os.path.abspath(binary), zips, os.path.abspath(reference)
+        self.original = self.binary
         self.uid = self.gid = uid
         self.dir = os.path.join("/tmp", "mli-test-%d" % os.getpid())
         os.makedirs(self.dir)
@@ -249,6 +253,10 @@ class Rig:
         self.latest = "0.6.3"
         self.cameras = ""  # "1": the program also knows a camera that doesn't exist (cameras/testports)
         self.extra = {}  # more zips in the newest release: name -> bytes
+        self.tag = ""  # of the newest release, if it isn't "v" and the version of the zip
+        self.program = {}  # the program itself in the newest release, see offer()
+        self.cut = 0  # the download of the program stops after so many bytes
+        self.before = None  # the files of the release that the running program is from
         self.proc = None
         self._socket()
         self._github()
@@ -345,23 +353,75 @@ class Rig:
                 if not rig.github_up or rig.github_code != 200:
                     self.send_error(503 if not rig.github_up else rig.github_code)
                     return
-                zips = {os.path.basename(rig.zip(rig.latest)): open(rig.zip(rig.latest), "rb").read(), **rig.extra}
-                data = zips.get(self.path[1:], b"")
+                zips = {os.path.basename(rig.zip(rig.latest)): open(rig.zip(rig.latest), "rb").read(), **rig.extra, **rig.program}
+                tag, length = rig.tag or "v" + rig.latest, None
+                data = zips.get(self.path.split("/")[-1], b"") if "/releases/download/" + tag + "/" in self.path else b""
+
+                def listing(tag, files):
+                    return json.dumps({"tag_name": tag, "assets": [{"name": n, "state": "uploaded", "size": len(z), "digest": "sha256:" + sha(z),
+                                       "browser_download_url": f"{rig.github}/releases/download/{tag}/{n}"} for n, z in files.items()]}).encode()
                 if self.path == "/releases/latest":
-                    data = json.dumps({"tag_name": "v" + rig.latest, "assets": [{"name": n, "state": "uploaded", "size": len(z),
-                                       "digest": "sha256:" + hashlib.sha256(z).hexdigest(), "browser_download_url": rig.github + "/" + n}
-                                       for n, z in zips.items()]}).encode()
+                    data = listing(tag, zips)
+                elif self.path.startswith("/releases/tags/"):
+                    if rig.before is None:
+                        self.send_error(404)
+                        return
+                    data = listing(self.path.split("/")[-1], rig.before)
                 elif self.path.startswith("/tags"):
                     data = json.dumps([{"name": "v" + rig.latest, "commit": {"sha": {"0.6.2": "5367574b6", "0.6.3": "e096932f9"}[rig.latest].ljust(40, "0")}}]).encode()
                 else:
                     rig.github_open.wait(60)
+                    length = len(data)
+                    if rig.cut and self.path.endswith(ASSET):
+                        data = data[:rig.cut]
                 self.send_response(200)
-                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Content-Length", str(length or len(data)))
                 self.end_headers()
                 self.wfile.write(data)
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
         self.github = f"http://127.0.0.1:{srv.server_port}"
         threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    # ---- the program itself
+
+    def offer(self, version="0.10.0", tag=None, sums=None, **files):
+        """The newest release has this version of the program."""
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w:gz", compresslevel=1) as t:
+            i = tarfile.TarInfo(PROGRAM)
+            i.mode, data = 0o755, open(f"{self.original}-{version}", "rb").read()
+            i.size = len(data)
+            t.addfile(i, io.BytesIO(data))
+        tgz = out.getvalue()
+        self.tag = tag or "v" + version
+        self.program = {ASSET: tgz, "SHA256SUMS.txt": (sums or f"{sha(tgz)}  {ASSET}\n").encode()}
+
+    def own_copy(self, version="0.9.0"):
+        """The user's own program, in a folder of theirs."""
+        folder = self.home + "/My programs"
+        shutil.rmtree(folder, ignore_errors=True)
+        os.makedirs(folder)
+        self.binary = f"{folder}/{PROGRAM}"
+        shutil.copy(f"{self.original}-{version}", self.binary)
+        os.chmod(self.binary, 0o755)
+        for p in (folder, self.binary):
+            os.chown(p, self.uid, self.uid)
+        return folder
+
+    def version(self):
+        try:
+            return self.get("info")["version"]
+        except OSError:
+            return ""
+
+    def taken_over(self, version="0.10.0"):
+        """Wait for the new program at the address of the old one, which must end."""
+        end = time.time() + 20
+        while self.version() != version:
+            assert time.time() < end, self.get("job")
+            time.sleep(0.05)
+        assert self.proc.wait(5) == 0
+        self.proc = Running(self.binary)
 
     # ---- the app
 
@@ -440,6 +500,36 @@ class Rig:
                 sh("umount", line.split(":")[0] + "p1", check=False)
                 sh("losetup", "-d", line.split(":")[0])
         shutil.rmtree(self.dir)
+
+
+class Running:
+    """A program that we haven't started ourselves, as far as the tests need it."""
+
+    def __init__(self, path):
+        mine = [int(p) for p in os.listdir("/proc") if p.isdigit() and self.exe(p) == path]
+        assert len(mine) == 1, f"{len(mine)} programs run from {path}"
+        self.pid, self.path = mine[0], path
+
+    @staticmethod
+    def exe(pid):
+        try:
+            return os.readlink(f"/proc/{pid}/exe").removesuffix(" (deleted)")
+        except OSError:
+            return ""
+
+    def poll(self):
+        return None if self.exe(self.pid) == self.path else 0
+
+    def wait(self, limit=10):
+        end = time.time() + limit
+        while self.poll() is None:
+            assert time.time() < end, "still running"
+            time.sleep(0.05)
+        return 0
+
+    def kill(self):
+        if self.poll() is None:
+            os.kill(self.pid, 9)
 
 
 def made_up_release(camera, firmware, commit, seed):

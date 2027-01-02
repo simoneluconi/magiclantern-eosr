@@ -1,6 +1,9 @@
 // Command build makes the files to publish, for all systems, from any system with Go:
 //
-//	go run ./build [version]
+//	go run ./build 1.2.3
+//
+// The version must be the one of the release, without "v": with it the program knows when there is a newer one.
+// Without a version it's a build to try, which never updates itself.
 //
 // dist/ gets one file for Windows, one for the Mac (Intel and Apple silicon together) and one for Linux.
 package main
@@ -22,13 +25,13 @@ import (
 	"mlinstaller/project"
 )
 
-const (
-	appName = "Magic Lantern Installer"
-	file    = "Magic-Lantern-Installer"
-	syso    = "rsrc_windows_amd64.syso"
-)
+const syso = "rsrc_windows_amd64.syso"
 
-var bundle = project.This.AppID
+var (
+	appName = project.This.AppName()
+	file    = project.This.Program
+	bundle  = project.This.AppID
+)
 
 // the date inside the archives: fixed, so that the same source gives the same files
 var stamp = time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -55,7 +58,7 @@ func compile(system, arch, version, out string) []byte {
 }
 
 func main() {
-	version := "0.1.0"
+	version := "dev"
 	if len(os.Args) > 1 {
 		version = strings.TrimPrefix(os.Args[1], "v")
 	}
@@ -71,23 +74,39 @@ func main() {
 	check(os.WriteFile(syso, windowsResource(version), 0o644))
 	exe := compile("windows", "amd64", version, filepath.Join(tmp, "w.exe"))
 	check(os.Remove(syso))
-	write(file+"-Windows.exe", exe)
+	write(project.This.Asset("windows"), exe)
 
 	// Linux: a tar keeps the mark that makes the file a program
-	var tgz bytes.Buffer
-	gz, _ := gzip.NewWriterLevel(&tgz, gzip.BestCompression)
-	tw := tar.NewWriter(gz)
-	lin := compile("linux", "amd64", version, filepath.Join(tmp, "l"))
-	check(tw.WriteHeader(&tar.Header{Name: file, Mode: 0o755, Size: int64(len(lin)), ModTime: stamp}))
-	tw.Write(lin)
-	check(tw.Close())
-	check(gz.Close())
-	write(file+"-Linux.tar.gz", tgz.Bytes())
+	write(project.This.Asset("linux"), linuxTar(compile("linux", "amd64", version, filepath.Join(tmp, "l"))))
 
 	// Mac
 	intel, arm := compile("darwin", "amd64", version, filepath.Join(tmp, "a")), compile("darwin", "arm64", version, filepath.Join(tmp, "b"))
 	files, err := macApp(intel, arm, version)
 	check(err)
+	write(project.This.Asset("darwin"), macZip(files))
+
+	var sums strings.Builder
+	for _, system := range []string{"windows", "darwin", "linux"} {
+		n := project.This.Asset(system)
+		b, err := os.ReadFile("dist/" + n)
+		check(err)
+		fmt.Fprintf(&sums, "%x  %s\n", sha256.Sum256(b), n)
+	}
+	check(os.WriteFile("dist/SHA256SUMS.txt", []byte(sums.String()), 0o644))
+}
+
+func linuxTar(program []byte) []byte {
+	var out bytes.Buffer
+	gz, _ := gzip.NewWriterLevel(&out, gzip.BestCompression)
+	tw := tar.NewWriter(gz)
+	check(tw.WriteHeader(&tar.Header{Name: file, Mode: 0o755, Size: int64(len(program)), ModTime: stamp}))
+	tw.Write(program)
+	check(tw.Close())
+	check(gz.Close())
+	return out.Bytes()
+}
+
+func macZip(files []appFile) []byte {
 	var out bytes.Buffer
 	zw := zip.NewWriter(&out)
 	for _, f := range files {
@@ -99,15 +118,7 @@ func main() {
 		check(err)
 	}
 	check(zw.Close())
-	write(file+"-Mac.zip", out.Bytes())
-
-	var sums strings.Builder
-	for _, n := range []string{"-Windows.exe", "-Mac.zip", "-Linux.tar.gz"} {
-		b, err := os.ReadFile("dist/" + file + n)
-		check(err)
-		fmt.Fprintf(&sums, "%x  %s\n", sha256.Sum256(b), file+n)
-	}
-	check(os.WriteFile("dist/SHA256SUMS.txt", []byte(sums.String()), 0o644))
+	return out.Bytes()
 }
 
 func write(name string, b []byte) {

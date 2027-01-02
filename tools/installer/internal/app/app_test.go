@@ -227,7 +227,7 @@ func TestTexts(t *testing.T) {
 	problems := texts["problems"].(map[string]any)
 	reasons := texts["refuse"].(map[string]any)
 	src := ""
-	for _, f := range []string{"app.go", "../helper/helper.go", "../disk/disk.go"} {
+	for _, f := range []string{"app.go", "program.go", "../helper/helper.go", "../disk/disk.go"} {
 		s, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

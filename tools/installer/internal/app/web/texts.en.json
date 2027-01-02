@@ -8,6 +8,16 @@
   "licences": "Licences",
   "foot": "A community project, not made by Canon or by the official Magic Lantern team. It comes without any warranty.",
 
+  "program": {
+    "newer": "There is a newer version of this program.",
+    "first": "There is a newer version of this program. **Update it first:** that may solve this.",
+    "button": "Update this program", "updated": "This program is up to date now.",
+    "title": "Updating this program…", "text": "It takes less than a minute. This page goes on by itself.",
+    "darwin": "If your Mac asks to let this program use a folder, click **Allow**.",
+    "steps": {"get": "Download the new version", "place": "Put it in the place of the old one", "start": "Start it"},
+    "download": "Download the new version", "without": "Go on with this one", "page": "See the download page"
+  },
+
   "looking": {"title": "Looking for a memory card…"},
 
   "found": {
@@ -222,6 +232,9 @@
     "bad-size": {"title": "We can't use this card", "text": "It's too small or too large for the camera. Use another one.", "button": "Use another card", "action": "card"},
     "not-removable": {"title": "This isn't a memory card", "text": "To be safe, this program writes only on memory cards. Use a card reader.", "button": "Use another card", "action": "card"},
     "system-disk": {"title": "This isn't a memory card", "text": "The computer needs this disk to work, so we don't touch it. Choose the card again.", "button": "Choose the card again", "action": "card"},
+    "update-download": {"title": "The new version didn't arrive", "text": "The download stopped or wasn't right, so we didn't use it. The program you have still works as before.", "button": "Try again", "action": "program"},
+    "update-place": {"title": "We can't replace this program", "text": "The computer doesn't let us change it in the folder where it is. It still works as before. To use the new one: download it, **close this program**, then open the new one.", "action": "download"},
+    "update-moved": {"title": "Your Mac doesn't let this program replace itself", "text": "Download the new one and move it to the **Applications** folder. Then **close this program** and open the new one. From there it can update itself the next time.", "action": "download"},
     "offline": {"title": "There is no internet connection", "text": "We can't download Magic Lantern. Check the connection and try again.", "button": "Try again", "action": "retry"},
     "limit": {"title": "GitHub doesn't answer us now", "text": "The download comes from GitHub, and it has had too many questions from your connection. Try again in an hour, or use a file you already have.", "button": "Try again", "action": "retry"},
     "download-damaged": {"title": "The download isn't right", "text": "The file arrived damaged, so we didn't use it. Nothing was changed on the card.", "button": "Try again", "action": "retry"},

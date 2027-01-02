@@ -1,5 +1,6 @@
 """The app on test cards, for a browser (test/ui/ui.mjs): prints the address of the page and of a small control
-interface. POST /do with {"cmd": ...} changes what is in the reader, does what the camera would do, and so on."""
+interface. POST /do with {"cmd": ...} changes what is in the reader, does what the camera would do, and so on.
+The programs are made with test/linux/build.sh."""
 import base64
 import http.server
 import json
@@ -59,6 +60,17 @@ class Table:
             rig.proc = None
             rig.start()
             return rig.url
+        elif cmd == "program":  # the user's own copy of version 0.9.0, and a release with this one; or as before
+            if q.get("version"):
+                folder = rig.own_copy()
+                rig.offer(q["version"])
+                os.chmod(folder, 0o555 if q.get("locked") else 0o755)
+            else:
+                rig.binary, rig.program, rig.tag = rig.original, {}, ""
+        elif cmd == "taken-over":
+            rig.taken_over()
+        elif cmd == "downloads":
+            rig.github_open.clear() if q["wait"] else rig.github_open.set()
         elif cmd == "zip":
             return base64.b64encode(open(rig.zip(q["version"]), "rb").read()).decode()
         elif cmd == "asked":

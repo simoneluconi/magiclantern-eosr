@@ -2,6 +2,7 @@
   "repo": "simoneluconi/magiclantern-eosr",
   "guide": "blob/main/docs/r6/USAGE.md",
   "troubleshooting": "blob/main/docs/r6/TROUBLESHOOTING.md",
+  "program": "Magic-Lantern-Installer",
   "app_id": "magiclantern-eosr.card-installer",
   "data_folder": "ML-R6-card-installer"
 }

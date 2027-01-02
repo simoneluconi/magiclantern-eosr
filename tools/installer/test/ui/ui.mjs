@@ -70,7 +70,7 @@ async function shot(name, width = 1180) {
   await cdp("Emulation.clearDeviceMetricsOverride");
   const file = `${String(++count).padStart(2, "0")}-${name}.png`;
   writeFileSync(join(out, file), Buffer.from(data, "base64"));
-  const text = await js("(document.querySelector('dialog') || document.querySelector('main')).innerText.replace(/\\n\\s*\\n+/g, '\\n')");
+  const text = await js("((document.querySelector('dialog') ? '' : document.getElementById('news').innerText + '\\n') + (document.querySelector('dialog') || document.querySelector('main')).innerText).trim().replace(/\\n\\s*\\n+/g, '\\n')");
   texts.push(`--- ${file}${tall > 820 ? "  (height " + tall + ")" : ""}\n${text}`);
 }
 async function open(system, set = {}) {
@@ -237,12 +237,32 @@ try {
   await insert("x1"); await until("the card", "!!document.querySelector('.sd .btn')"); await click("Use this card"); await at("confirm-install"); await click("Yes, go on"); await at("ready");
   await until("its version", "document.querySelector('main').innerText.includes('0.2')"); await remove();
 
+  // ---- a newer version of this program
+  const line = (text, ms) => until("the line above the page", `document.getElementById("news").innerText.includes(${JSON.stringify(text)})`, ms);
+  const noLine = async (where) => expect("the line above " + where, await js('document.getElementById("news").hidden'), true);
+  await noLine("without a newer one"); await rig("program", { version: "0.10.0" });
+  await open("windows"); await at("welcome"); await line("newer version"); await shot("program-newer"); await shot("program-newer-narrow", 480);
+  await click("Start"); await at("camera"); await click("Another camera"); await at("wrong-camera"); await line("Update it first"); await shot("program-newer-wrong-camera");
+  await click("Back"); await click("EOS R6"); await click("It says 1.9.0"); await click("Prepare another card"); await at("format-ml"); await noLine("a screen with steps");
+  await js("start()"); await at("welcome"); await insert("old"); await at("found-newest"); await line("newer version"); await shot("program-newer-with-card");
+  await rig("downloads", { wait: true });
+  await click("Update this program"); await at("program"); await until("the first step", "document.getElementById('step-get').className === 'run'"); await shot("program-updating"); await noLine("the update");
+  await cdp("Page.reload"); await sleep(500); await at("program"); // a reload follows it again
+  const address = await js("location.href");
+  await rig("downloads", { wait: false });
+  await line("up to date now"); await at("found-newest"); await shot("program-updated"); await rig("taken-over");
+  expect("the address", await js("location.href"), address); expect("the version", await js("version"), "0.10.0");
+  await click("Do something else"); await at("welcome"); await noLine("the next screen"); await remove();
+  await rig("program", { version: "0.10.0", locked: true }); await open("windows"); await line("newer version"); await click("Update this program");
+  await at("problem-update-place"); await shot("program-not-replaced"); expect("the download", await js("document.querySelector('a.btn.main').href"), "https://github.com/simoneluconi/magiclantern-eosr/releases/latest/download/Magic-Lantern-Installer-Windows.exe");
+  await click("Go on with this one"); await at("welcome"); await line("newer version"); await rig("program");
+
   // ---- every problem text, and a narrow window
   await open("darwin"); await at("welcome");
   for (const code of Object.keys(await js("T.problems"))) {
     await js(`problem({ code: ${JSON.stringify(code)} }, { danger: ${code === "check-failed"} })`);
     await at("problem-" + code);
-    if (["denied", "no-access", "check-failed", "no-space", "bad-fs", "busy"].includes(code)) await shot("problem-" + code + (["denied", "no-access"].includes(code) ? "-mac" : ""));
+    if (["denied", "no-access", "check-failed", "no-space", "bad-fs", "busy", "update-download", "update-moved"].includes(code)) await shot("problem-" + code + (["denied", "no-access", "update-moved"].includes(code) ? "-mac" : ""));
   }
   await cdp("Emulation.setDeviceMetricsOverride", { width: 480, height: 800, deviceScaleFactor: 1, mobile: false });
   await js("firmware()"); await shot("narrow-firmware", 480);

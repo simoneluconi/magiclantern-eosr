@@ -50,11 +50,16 @@ var (
 var client = &http.Client{
 	Timeout: 3 * time.Minute,
 	CheckRedirect: func(r *http.Request, via []*http.Request) error {
-		if len(via) > 5 || r.URL.Scheme != via[0].URL.Scheme {
+		if len(via) > 5 || r.URL.Scheme != via[0].URL.Scheme || r.URL.Host != via[0].URL.Host && !ofGitHub(r.URL.Hostname()) {
 			return errors.New("unexpected redirect")
 		}
 		return nil
 	},
+}
+
+// ofGitHub: a download starts at github.com and goes on at one of the others.
+func ofGitHub(host string) bool {
+	return host == "github.com" || host == "api.github.com" || strings.HasSuffix(host, ".githubusercontent.com")
 }
 
 func get(ctx context.Context, address string, limit int64, progress func(done int64)) ([]byte, error) {
@@ -96,7 +101,8 @@ func get(ctx context.Context, address string, limit int64, progress func(done in
 	}
 }
 
-type published struct {
+// Listing is what GitHub says of a release.
+type Listing struct {
 	Tag               string `json:"tag_name"`
 	Draft, Prerelease bool
 	Assets            []struct {
@@ -108,7 +114,7 @@ type published struct {
 
 // zipFor finds the zip for a camera in a release. Its version is in its name: with more cameras in one repository the tag
 // may be another.
-func (j published) zipFor(p *cameras.Port) (Release, error) {
+func (j Listing) zipFor(p *cameras.Port) (Release, error) {
 	for _, a := range j.Assets {
 		version, ok := strings.CutPrefix(a.Name, p.ZipPrefix)
 		version, zip := strings.CutSuffix(version, ".zip")
@@ -128,24 +134,36 @@ func (j published) zipFor(p *cameras.Port) (Release, error) {
 
 var errNotHere = errors.New("no zip for this camera in this release")
 
-// Latest asks GitHub for the newest release for a camera. Usually that's the newest of the repository. If that one is
-// for other cameras only, the newest before it that has the zip.
-func Latest(ctx context.Context, p *cameras.Port) (Release, error) {
+// Newest asks GitHub for the newest release in the repository of a camera.
+func Newest(ctx context.Context, p *cameras.Port) (Listing, error) {
+	var j Listing
 	b, err := get(ctx, API(p)+"/releases/latest", 4<<20, nil)
+	if err == nil && json.Unmarshal(b, &j) != nil {
+		err = ErrNoRelease
+	}
+	return j, err
+}
+
+// Latest finds the newest release for a camera.
+func Latest(ctx context.Context, p *cameras.Port) (Release, error) {
+	j, err := Newest(ctx, p)
 	if err != nil {
 		return Release{}, err
 	}
-	var one published
-	if json.Unmarshal(b, &one) != nil {
-		return Release{}, ErrNoRelease
-	}
-	if r, err := one.zipFor(p); err != errNotHere {
+	return j.For(ctx, p)
+}
+
+// For a camera, usually this release is the right one. If it's for other cameras only, it's the newest before it that
+// has the zip.
+func (j Listing) For(ctx context.Context, p *cameras.Port) (Release, error) {
+	if r, err := j.zipFor(p); err != errNotHere {
 		return r, err
 	}
-	if b, err = get(ctx, API(p)+"/releases?per_page=50", 16<<20, nil); err != nil {
+	b, err := get(ctx, API(p)+"/releases?per_page=50", 16<<20, nil)
+	if err != nil {
 		return Release{}, err
 	}
-	var all []published
+	var all []Listing
 	if json.Unmarshal(b, &all) != nil {
 		return Release{}, ErrNoRelease
 	}

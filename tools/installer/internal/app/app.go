@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -12,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -21,6 +23,7 @@ import (
 	"mlinstaller/internal/disk"
 	"mlinstaller/internal/helper"
 	"mlinstaller/internal/mlfiles"
+	"mlinstaller/internal/selfupdate"
 	"mlinstaller/project"
 )
 
@@ -46,7 +49,13 @@ type App struct {
 	list   []CardView
 	listAt time.Time
 
+	program program
+	place   selfupdate.Place
+	handed  atomic.Bool // a newer version of this program has taken over
+
+	server   *http.Server
 	host     string
+	token    string
 	tickets  map[string]bool // see Ticket
 	pages    int
 	lastPage time.Time
@@ -63,7 +72,7 @@ func New(version string) (*App, error) {
 	}
 	a := &App{Version: version, dir: filepath.Join(base, project.This.DataFolder), quit: make(chan struct{}),
 		ejected: map[string]bool{}, flags: map[string]*bool{}, mounting: map[string]bool{}, seen: map[string]bool{}, odd: map[string]time.Time{},
-		tickets: map[string]bool{}, newest: map[string]*newest{}, lastPage: time.Now()}
+		place: selfupdate.Here(), tickets: map[string]bool{}, newest: map[string]*newest{}, lastPage: time.Now()}
 	if err := os.MkdirAll(a.dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -73,6 +82,7 @@ func New(version string) (*App, error) {
 	if len(cameras.All) == 1 {
 		a.askRelease(cameras.All[0])
 	}
+	a.askProgram()
 	return a, nil
 }
 
@@ -338,14 +348,31 @@ func (r *run) step(id string) {
 	})
 }
 
+// begin makes a new job the running one. There is only one at a time.
+func (a *App) begin(j Job, steps ...string) (*Job, context.Context, context.CancelFunc, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.job != nil && a.job.State == "run" {
+		return nil, nil, nil, errors.New("another job is running")
+	}
+	a.lastJob++
+	j.ID, j.State = a.lastJob, "run"
+	for _, s := range steps {
+		j.Steps = append(j.Steps, Step{s, "wait"})
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	a.job, a.cancel = &j, cancel
+	return &j, ctx, cancel, nil
+}
+
 // Start begins a job: "unlock" prepares the card that unlocks the camera, "install" brings a card to the release,
 // whatever is on it now. force asks for the rights to check the flags even if they seem right.
 func (a *App) Start(kind, card, camera string, force bool) (int, error) {
-	steps := map[string][]string{
+	steps, ok := map[string][]string{
 		"unlock":  {"copy", "mark", "recheck", "eject"},
 		"install": {"get", "copy", "check", "mark", "recheck", "eject"},
 	}[kind]
-	if steps == nil {
+	if !ok {
 		return 0, errors.New("unknown job")
 	}
 	port := cameras.ByID(camera)
@@ -355,19 +382,10 @@ func (a *App) Start(kind, card, camera string, force bool) (int, error) {
 	if port == nil || kind == "unlock" && port.Unlock == nil {
 		return 0, errors.New("unknown camera")
 	}
-	a.mu.Lock()
-	if a.job != nil && a.job.State == "run" {
-		a.mu.Unlock()
-		return 0, errors.New("another job is running")
+	j, ctx, cancel, err := a.begin(Job{Type: kind, Card: card, Port: port.ID, Force: force}, steps...)
+	if err != nil {
+		return 0, err
 	}
-	a.lastJob++
-	j := &Job{ID: a.lastJob, Type: kind, Card: card, Port: port.ID, Force: force, State: "run"}
-	for _, s := range steps {
-		j.Steps = append(j.Steps, Step{s, "wait"})
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	a.job, a.cancel = j, cancel
-	a.mu.Unlock()
 	a.log.Printf("job: %s for %s", kind, port.ID)
 
 	go func() {

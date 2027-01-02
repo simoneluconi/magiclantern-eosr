@@ -9,7 +9,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
+
+	"mlinstaller/internal/selfupdate"
 )
 
 func goBuild(t *testing.T, system, arch string) []byte {
@@ -124,6 +127,29 @@ func TestMacApp(t *testing.T) {
 					t.Error("LSMinimumSystemVersion in mac.go must say the same")
 				}
 			}
+		}
+	}
+}
+
+// What is published can be put in place by the program itself.
+func TestUpdatesItself(t *testing.T) {
+	dir := t.TempDir()
+	elf := append([]byte("\x7fELF"), make([]byte, 5000)...)
+	if err := selfupdate.UnpackLinux(linuxTar(elf), dir+"/program"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(dir + "/program"); !bytes.Equal(b, elf) {
+		t.Error("another program")
+	}
+	files := []appFile{{"Contents/Info.plist", 0o644, []byte("info")}, {"Contents/MacOS/" + executable, 0o755, []byte("program")}}
+	if err := selfupdate.UnpackMac(macZip(files), dir+"/My name.app"); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(dir + "/My name.app/" + f.name)
+		i, err2 := os.Stat(dir + "/My name.app/" + f.name)
+		if err != nil || err2 != nil || !bytes.Equal(b, f.data) || runtime.GOOS != "windows" && i.Mode().Perm() != f.mode {
+			t.Errorf("%s: %v %v", f.name, err, i)
 		}
 	}
 }

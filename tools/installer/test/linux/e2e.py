@@ -8,7 +8,7 @@ import time
 import urllib.error
 import urllib.request
 
-from harness import SCRIPT_LOG_BAD, Card, Rig, made_up_release, main_args, sh, sha, whole
+from harness import ASSET, SCRIPT_LOG_BAD, Card, Rig, Running, made_up_release, main_args, sh, sha, whole
 
 OURS = {"autoexec.bin", "ML/installer.json"}
 USERS = {"DCIM/100CANON/IMG_0001.CR3": os.urandom(300000), "MISC/note.txt": b"mine", "ML/SETTINGS/magic.cfg": b"my settings\n",
@@ -517,7 +517,8 @@ def test_release_build(rig):
     os.symlink(rig.dir + "/rootdir/x", out + "/link.json")
     assert run(rig.binary, "link")[0] == 3 and not os.listdir(rig.dir + "/rootdir")
     assert card.part in open("/proc/mounts").read(), "the card was touched"
-    assert card.sectors() == before, "written by a refused request"
+    now = card.sectors()
+    assert now == before, f"written by a refused request: {[(i, before[i], now[i]) for i in range(len(now)) if now[i] != before[i]][:20]}"
     assert run(rig.binary, "good") == (0, "ok")
     assert os.stat(out + "/good.bin").st_uid == rig.uid and open(out + "/good.bin", "rb").read() == before
     rig.remove()
@@ -786,6 +787,262 @@ def test_cameras(rig):
     assert j["state"] == "ok" and j["version"] == "0.2", j
     rig.remove()
     content(files110)
+    rig.stop()
+
+
+def program_job(rig, until=None):
+    """Update the program, until the job ends with an error, or until() says so."""
+    rig.post("program", {})
+    end = time.time() + 40
+    while time.time() < end:
+        try:
+            j = rig.get("job")
+        except OSError:  # nobody answers between the old one and the new one
+            j = {"state": "run"}
+        if j["state"] != "run" or until and until(j):
+            return j
+        time.sleep(0.02)
+    raise AssertionError(f"job never ends: {j}")
+
+
+def offered(rig):
+    """What the page would show, when GitHub has answered."""
+    for _ in range(100):
+        r = rig.get("cards")
+        if r["releases"]["R6.190"]["state"] != "loading":
+            break
+        time.sleep(0.05)
+    time.sleep(0.3)  # there may be one more question, for the release before
+    return rig.get("cards")["program"]
+
+
+def nothing_left(rig, folder):
+    """Only the program in its folder, and nothing of the update in the private one."""
+    end = time.time() + 5
+    while True:
+        here, mine = os.listdir(folder), [n for n in os.listdir(rig.home + "/.config/ML-R6-card-installer") if not n.startswith("card-")]
+        if here == ["Magic-Lantern-Installer"] and set(mine) <= {"page.txt"}:
+            return
+        assert time.time() < end, (here, mine)
+        time.sleep(0.1)
+
+
+def test_program_update(rig):
+    """The program replaces itself, starts again at the same address, and works."""
+    folder = rig.own_copy()
+    rig.offer()
+    card = Card(rig, "after", 64, "exfat")
+    rig.insert(card)
+    rig.start()
+    url, old = rig.url, rig.proc.pid
+    assert offered(rig) == "0.10.0" and rig.version() == "0.9.0"
+    rig.post("program", {})
+    rig.taken_over()
+    assert rig.url == url and rig.proc.pid != old
+    assert sha(open(rig.binary, "rb").read()) == sha(open(rig.original + "-0.10.0", "rb").read())
+    s = os.stat(rig.binary)
+    assert s.st_mode & 0o7777 == 0o755 and s.st_uid == rig.uid, s
+    nothing_left(rig, folder)
+    assert offered(rig) == "" and rig.get("job") is None
+    try:
+        rig.post("program", {})
+        raise AssertionError("updated again")
+    except urllib.error.HTTPError as e:
+        assert e.code == 409
+    # opened once more, it leads to the same page; and it still prepares a card, with its own helper
+    again = subprocess.run([rig.binary, "--no-browser"], env={"HOME": rig.home, "XDG_CONFIG_HOME": rig.home + "/.config"}, user=rig.uid, capture_output=True, text=True, timeout=10)
+    assert again.stdout.startswith(url.rsplit("/", 2)[0] + "/open/"), again
+    j = rig.job("install", rig.see(kind="plain"))
+    assert j["state"] == "ok" and rig.asked == 1, j
+    rig.remove()
+    check_content(card, rig, "0.6.3")
+    rig.stop()
+
+
+def test_program_root(rig):
+    """Started with sudo: the new file is still the user's."""
+    folder = rig.own_copy()
+    rig.offer()
+    rig.start(root=True)
+    assert offered(rig) == "0.10.0"
+    rig.post("program", {})
+    rig.taken_over()
+    nothing_left(rig, folder)
+    assert os.stat(rig.binary).st_uid == rig.uid
+    rig.stop()
+
+
+def test_program_not_offered(rig):
+    """Nothing newer, nothing for this system, or no answer: not a word, and the rest works."""
+    def check(what, want="", state="ok", **set_):
+        for k, v in set_.items():
+            setattr(rig, k, v)
+        rig.start()
+        got = offered(rig), rig.get("cards")["releases"]["R6.190"]["state"]
+        assert got == (want, state), f"{what}: {got}"
+        if not want:
+            try:
+                rig.post("program", {})
+                raise AssertionError(f"{what}: updated")
+            except urllib.error.HTTPError as e:
+                assert e.code == 409
+        rig.stop()
+        rig.github_up, rig.github_code, rig.before = True, 200, None
+
+    rig.own_copy()
+    rig.offer()
+    everything = rig.program
+    check("newer", "0.10.0")
+    check("the files of the same version in a newer release", before=everything)
+    check("another file in the release before", "0.10.0", before={**everything, ASSET: b"x"})
+    check("no network", state="offline", github_up=False)
+    check("GitHub has had enough questions", state="limit", github_code=403)
+    check("no file for this system", program={"Magic-Lantern-Installer-Mac.zip": b"x", "SHA256SUMS.txt": b"x"})
+    check("no list of checksums", program={ASSET: everything[ASSET]})
+    check("a release without the program", program={})
+    check("an old release", program=everything, tag="v0.8.0")
+    check("the same version", tag="v0.9.0")
+    check("a tag without a version", tag="nightly")
+    rig.tag = "v0.9.0"
+    rig.own_copy("0.10.0")
+    check("the release before is the newest again")
+    rig.binary = rig.original
+    check("a build to try", tag="v0.10.0")
+
+
+def test_program_bad(rig):
+    """Whatever goes wrong, the program that was there stays, and works."""
+    folder = rig.own_copy()
+    mine = sha(open(rig.binary, "rb").read())
+    rig.offer()
+    good = dict(rig.program)
+    rig.start()
+    url = rig.url
+    assert offered(rig) == "0.10.0"
+
+    def check(what, code):
+        j = program_job(rig)
+        assert j["state"] == "error" and j["problem"]["code"] == code, (what, j)
+        assert rig.url == url and rig.version() == "0.9.0" and rig.proc.poll() is None, what
+        assert sha(open(rig.binary, "rb").read()) == mine, what
+        os.chmod(folder, 0o755)
+        nothing_left(rig, folder)
+        assert offered(rig) == "0.10.0", what  # to try again
+
+    tgz = good[ASSET]
+    rig.program = {**good, "SHA256SUMS.txt": good["SHA256SUMS.txt"].replace(b"a", b"b")}
+    check("another checksum in the list", "update-download")
+    rig.program = {**good, ASSET: tgz[:5000] + b"xxxx" + tgz[5004:]}
+    check("another file", "update-download")
+    rig.program = good
+    rig.cut = len(tgz) // 2
+    check("the download stops", "update-download")
+    rig.cut = 0
+    rig.github_up = False
+    check("no network any more", "update-download")
+    rig.github_up = True
+    os.chmod(folder, 0o555)
+    check("a folder that can't be written", "update-place")
+    for step in ("takeover start", "takeover listen"):
+        open(rig.fault, "w").write(step)
+        os.chown(rig.fault, rig.uid, rig.uid)
+        check(step, "update-place")
+        assert not os.path.exists(rig.fault), f"never got to {step}"
+    os.rename(rig.binary, rig.binary + "2")
+    j = program_job(rig)
+    assert j["problem"]["code"] == "update-place", j
+    os.rename(rig.binary + "2", rig.binary)
+
+    # a file that isn't the program, with the right checksums
+    rig.stop()
+    bad = b"not a tar"
+    rig.program = {ASSET: bad, "SHA256SUMS.txt": f"{sha(bad)}  {ASSET}\n".encode()}
+    rig.start()
+    url = rig.url
+    assert offered(rig) == "0.10.0"
+    check("not a program", "update-place")
+
+    # the release says 0.10.0, the file in it is still the old version: nothing to do, and no more offers
+    rig.stop()
+    rig.offer("0.9.0", tag="v0.10.0")
+    rig.start()
+    assert offered(rig) == "0.10.0"
+    j = program_job(rig)
+    assert j["state"] == "ok" and j["problem"] is None and offered(rig) == "" and rig.version() == "0.9.0", j
+    nothing_left(rig, folder)
+
+    # and in the end the good one
+    rig.stop()
+    rig.offer()
+    rig.start()
+    assert offered(rig) == "0.10.0"
+    rig.post("program", {})
+    rig.taken_over()
+    nothing_left(rig, folder)
+    rig.stop()
+
+
+def test_program_busy(rig):
+    """Never together with a card, and a program killed in the middle leaves nothing behind."""
+    folder = rig.own_copy()
+    mine = sha(open(rig.binary, "rb").read())
+    rig.offer()
+    card = Card(rig, "busy", 64, "exfat")
+    rig.insert(card)
+    rig.start()
+    assert offered(rig) == "0.10.0"
+
+    def refused(path, body):
+        try:
+            rig.post(path, body)
+            raise AssertionError(f"{path} accepted")
+        except urllib.error.HTTPError as e:
+            assert e.code == 409
+    c = rig.see(kind="plain")
+    tried = []
+
+    def during(j):
+        if not tried:
+            tried.append(1)
+            refused("program", {})
+            rig.github_open.set()
+    rig.github_open.clear()
+    j = rig.job("install", c, during=during)
+    assert j["state"] == "ok" and tried and rig.version() == "0.9.0", j
+    rig.remove()
+    check_content(card, rig, "0.6.3")
+
+    rig.github_open.clear()
+    program_job(rig, until=lambda j: j.get("steps") and j["steps"][0]["state"] == "run")
+    refused("job", {"type": "install", "card": c["id"], "port": "R6.190"})
+    refused("program", {})
+    refused("quit", {})
+    assert len(os.listdir(folder)) == 2
+    rig.proc.kill()
+    rig.proc.wait()
+    rig.proc = None
+    rig.github_open.set()
+    assert sha(open(rig.binary, "rb").read()) == mine
+    rig.start()
+    nothing_left(rig, folder)
+
+    # the old one is killed when the new one is already there: the page goes on all the same
+    assert offered(rig) == "0.10.0"
+    open(rig.fault, "w").write("each")
+    os.chown(rig.fault, rig.uid, rig.uid)
+    program_job(rig, until=lambda j: os.path.exists(rig.fault + ".paused"))
+    rig.proc.kill()
+    rig.proc.wait()
+    os.remove(rig.fault)
+    os.remove(rig.fault + ".paused")
+    end = time.time() + 10
+    while rig.version() != "0.10.0":
+        assert time.time() < end, "nobody at the address"
+        time.sleep(0.05)
+    rig.proc = Running(rig.binary)
+    rig.stop()
+    rig.start()
+    nothing_left(rig, folder)
     rig.stop()
 
 

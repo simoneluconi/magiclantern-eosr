@@ -18,6 +18,7 @@ func init() {
 	if api := os.Getenv("MLI_TEST_API"); api != "" {
 		mlfiles.API, mlfiles.DownloadPrefix = func(*cameras.Port) string { return api }, api+"/"
 	}
+	updates = os.Getenv("MLI_TEST_API") != "" // never from the real releases
 	if s := os.Getenv("MLI_TEST_SYSTEM"); s != "" {
 		pageSystem = s // the texts of another system, for pictures of every screen
 	}
