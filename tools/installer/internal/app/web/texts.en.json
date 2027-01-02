@@ -1,0 +1,237 @@
+{
+  "app": "Magic Lantern card installer",
+  "button": {
+    "next": "Next", "back": "Back", "done": "I've done it", "start": "Start", "again": "Try again",
+    "other": "Do something else", "quit": "Close the program", "close": "Close", "copied": "Copied",
+    "help": "Copy details for help", "use": "Use this card", "zip": "Use a file I already have", "cancel": "Cancel"
+  },
+  "licences": "Licences",
+  "foot": "A community project, not made by Canon or by the official Magic Lantern team. It comes without any warranty.",
+
+  "looking": {"title": "Looking for a memory card…"},
+
+  "found": {
+    "ml": {"title": "This card already has Magic Lantern", "text": "We can bring it to the newest version. Your photos and your Magic Lantern settings stay as they are.", "textLocal": "We can put the version from your file on it. Your photos and your Magic Lantern settings stay as they are.", "button": "Update this card"},
+    "newest": {"title": "This card is up to date", "text": "It already has the newest version. There is nothing to do.", "button": "Close the program", "again": "Install it again"},
+    "unfinished": {"title": "This card isn't finished", "text": "An installation or an update stopped before the end. Your photos and settings are still there. We only need to finish the job.", "button": "Finish it now"},
+    "broken": {"title": "This card needs a repair", "text": "An important part of Magic Lantern is missing. **Don't put this card in the camera yet:** the camera may not switch on. Your photos and settings are still there.", "button": "Repair this card"},
+    "on": "On the card", "new": "Newest", "file": "In your file", "version": "version {v}", "unknown": "a version we don't recognise",
+    "built": "a version we don't recognise, made on {date}", "checking": "checking…", "offline": "no internet connection", "noAnswer": "GitHub doesn't tell us now", "local": "version {v}", "localUnknown": "a version we don't recognise",
+    "part": "not complete"
+  },
+
+  "welcome": {
+    "title": "Magic Lantern for your Canon EOS R6",
+    "text": "This program prepares your memory card. It shows you one step at a time, and it checks each one.",
+    "needs": ["Your camera, with a charged battery", "A memory card. The first time, one of 32 GB or less", "A card reader in this computer, or a USB one"],
+    "note": "Magic Lantern stays on the card. Your camera's own software isn't replaced: with another card in, the camera works as it always did."
+  },
+  "camera": {
+    "title": "Which camera do you have?",
+    "text": "The name is written on the camera.",
+    "yes": "EOS R6", "no": "Another camera",
+    "note": "The **R6 Mark II** and the **R6 V** are different cameras. If you have one of those, choose Another camera."
+  },
+  "wrongCamera": {
+    "title": "This won't work on your camera",
+    "text": "This version of Magic Lantern is only for the EOS R6. Nothing was changed on your card or your camera.",
+    "link": "See the project page"
+  },
+  "firmware": {
+    "title": "Which firmware does the camera have?",
+    "steps": ["Switch the camera on.", "Press **MENU**.", "Go to the tab with the **wrench**, last page.", "Look at the bottom line: **Firmware**."],
+    "yes": "It says 1.9.0", "no": "Another number",
+    "note": "You don't see that line? Turn the dial on top of the camera to **P** and look again."
+  },
+  "wrongFirmware": {
+    "title": "The camera needs firmware 1.9.0",
+    "text": "Is your number lower? Canon's website has the free update 1.9.0 for the EOS R6. Install it, then start this program again.",
+    "text2": "Is your number higher? Then Magic Lantern doesn't work with it yet.",
+    "link": "See the project page"
+  },
+  "choose": {
+    "title": "What do you want to do?",
+    "first": {"title": "First time on this camera", "text": "We unlock the camera, then prepare a card."},
+    "prepare": {"title": "Prepare another card", "text": "This camera has already worked with Magic Lantern."},
+    "update": {"title": "Update a card", "text": "The card already has Magic Lantern."}
+  },
+
+  "formatSmall": {
+    "title": "Format a small card in the camera",
+    "lead": "Part 1 of 2: unlock the camera",
+    "text": "Use a card of **32 GB or less**. An old one is fine.",
+    "warn": "Formatting erases everything on the card. Copy your photos to the computer first.",
+    "steps": ["Put the card in the camera and switch it on.", "Press **MENU** and go to the tab with the **wrench**.", "Choose **Format card**, then **OK**.", "Switch the camera off and take the card out."]
+  },
+  "formatML": {
+    "title": "Format the card in the camera",
+    "lead": "Part 2 of 2: the card for Magic Lantern",
+    "leadPrepare": "The card for Magic Lantern",
+    "text": "Use any memory card, large or small.",
+    "warn": "Formatting erases everything on the card. Copy your photos to the computer first.",
+    "steps": ["Put the card in the camera and switch it on.", "Press **MENU** and go to the tab with the **wrench**.", "Choose **Format card**, then **OK**.", "Switch the camera off and take the card out."]
+  },
+
+  "card": {
+    "title": "Put the card in the computer",
+    "titleFound": "Is this your card?",
+    "titleMany": "Which one is your card?",
+    "titleNone": "We can't use this card yet",
+    "waiting": "Waiting for the card…",
+    "slow": "Nothing happens? Take the card out and put it in again. Or try another card reader.",
+    "windows": "If Windows asks to format the card, click **Cancel**.",
+    "darwin": "If your Mac asks to let this program use the card, click **Allow**.",
+    "linux": "",
+    "strange": "This card doesn't look like a card from a camera. Be sure it's the right one.",
+    "noName": "SD card",
+    "noPhotos": "no photos", "onePhoto": "1 photo or video", "photos": "{n} photos and videos", "manyPhotos": "more than 2000 photos and videos",
+    "details": "{device} · {fs} · {id}"
+  },
+  "confirm": {
+    "unlock": {"title": "Prepare this card?", "text": "We put a small program on it. Later the camera runs it, once, to unlock itself."},
+    "install": {"title": "Install Magic Lantern on this card?", "text": "We download the newest version, copy it to the card and check it.",
+      "textLocal": "We copy version {v}, from your file, to the card and check it.", "textLocalUnknown": "We copy Magic Lantern from your file to the card and check it."},
+    "files": "There are files on this card. **Your photos and settings stay.** Only the files that belong to Magic Lantern are replaced.",
+    "windows": "Windows may ask if this program can make changes. Choose **Yes**.",
+    "darwin": "Your Mac will ask for your password.",
+    "linux": "The computer will ask for your password.",
+    "button": "Yes, go on", "no": "No, another card"
+  },
+
+  "work": {
+    "unlock": "Preparing the card…", "install": "Installing Magic Lantern…", "update": "Updating the card…", "repair": "Repairing the card…",
+    "stay": "Leave the card in the computer.",
+    "steps": {
+      "unlock": {"copy": "Copy the small program", "mark": "Make the card ready for the camera", "recheck": "Check the card", "eject": "Let go of the card"},
+      "install": {"get": "Download Magic Lantern", "copy": "Copy it to the card", "check": "Check every file", "mark": "Make the card able to start the camera", "recheck": "Check the card once more", "eject": "Let go of the card"}
+    },
+    "ask": {
+      "windows": {"title": "Windows is asking for permission", "text": "Choose **Yes** in the window that opened. You don't see it? Look for a blinking icon at the bottom of the screen and click it."},
+      "darwin": {"title": "Your Mac is asking for your password", "text": "Type the password you use to open this Mac. It may ask twice."},
+      "linux": {"title": "The computer is asking for your password", "text": "Type the password you use to open this computer."}
+    },
+    "manual": {"title": "One line to type", "text": "This computer can't ask for your password in a window. Open a terminal, paste this line, press Enter and type your password:", "copy": "Copy the line", "wait": "This page goes on by itself when it's done."}
+  },
+
+  "out": {
+    "ejected": "You can take the card out of the computer now.",
+    "windows": "Before you take the card out: open **File Explorer**, right-click the card and choose **Eject**.",
+    "darwin": "Before you take the card out: open **Finder** and click the small arrow next to the card's name.",
+    "linux": "Before you take the card out: eject it in your file manager."
+  },
+
+  "keys": {
+    "lead": "On the camera, step {n} of {total}",
+    "steps": [
+      {"title": "Put the card in slot 2", "text": "The camera must be **off**. Slot 2 is the one nearer to the lens. It doesn't work in slot 1.", "pic": "slot2"},
+      {"title": "Switch the camera on", "text": "It starts as usual.", "pic": "power"},
+      {"title": "Press the Playback button", "text": "It's the button with the triangle, below the large dial.", "pic": "play"},
+      {"title": "Press SET", "text": "It's the button in the middle of the large dial.", "pic": "set"},
+      {"title": "Wait a few seconds", "text": "The screen may not change. That's normal.", "pic": "wait", "seconds": 10},
+      {"title": "Switch the camera off", "text": "Then take the card out.", "pic": "powerOff"}
+    ]
+  },
+  "answer": {
+    "title": "Put the card back in the computer",
+    "text": "We look by ourselves if the camera is unlocked.",
+    "wrong": "This isn't the card we prepared. Put in the small card that was in the camera.",
+    "ready": {"title": "This card can unlock your camera", "text": "The small program is on it already. What comes now are a few steps on the camera.", "button": "Show me the steps"},
+    "no": {"title": "The camera isn't unlocked yet", "text": "The camera didn't run the small program. Most of the time the card was in the wrong slot. It must be in **slot 2**, the one nearer to the lens.", "button": "Do the camera steps again"},
+    "partial": {"title": "The camera stopped halfway", "text": "The small program started but didn't finish. Do it again, and wait ten seconds before you switch the camera off.", "button": "Do the camera steps again"},
+    "mismatch": {"title": "The camera's firmware isn't 1.9.0", "text": "The camera said no, and nothing was changed on it. Look at the firmware number again: it must be 1.9.0.", "button": "Show me where to look"}
+  },
+  "unlocked": {
+    "title": "Your camera is unlocked",
+    "text": "You won't have to do this again. Now we prepare the card for Magic Lantern.",
+    "same": "Use this same card", "other": "Use another card"
+  },
+
+  "ready": {
+    "title": "The card is ready",
+    "titleUpdate": "The card is updated",
+    "titleSame": "Everything was already right",
+    "version": "It has Magic Lantern {v}.",
+    "steps": ["With the camera **off**, put the card in. Both slots work.", "Switch the camera **on**. It looks the same as always.", "Press the button with the **trash can**. The Magic Lantern menu opens."],
+    "yes": "The menu opens", "no": "The menu doesn't open"
+  },
+  "done": {
+    "title": "That's it. Have fun!",
+    "text": "Most options are off at the start: turn on only what you need.",
+    "tip": "When you format this card in the camera, choose **Format card, keep ML**. Magic Lantern then stays on it.",
+    "guide": "How to use Magic Lantern", "issues": "Report a problem", "more": "Prepare or update another card"
+  },
+  "trash": {
+    "title": "Let's check the card",
+    "steps": ["Does the camera not react at all? Take the **battery** out, wait a few seconds and put it back.", "Be sure that no Canon menu is open when you press the trash can button.", "Put the card back in the computer: we check it again, all of it."],
+    "button": "Check the card", "guide": "Other things to try",
+    "sure": "Was this camera ever unlocked? A card alone isn't enough. If you aren't sure, unlock the camera: doing it twice does no harm.",
+    "unlock": "Unlock this camera",
+    "again": {"title": "Maybe the camera isn't unlocked", "text": "The card is right, we checked all of it. So the camera doesn't look at it yet. Each camera has to be unlocked once, also if the card works in another one.", "note": "If this one was unlocked already, doing it again does no harm."}
+  },
+
+  "zip": {
+    "title": "Use a file you already have",
+    "text": "On any computer with internet, open this page and download the file that starts with **{zip}**. Bring it here and choose it. Don't open it first.",
+    "button": "Choose the file", "ok": "This file is good: version {v}.", "okUnknown": "This file is good."
+  },
+
+  "refuse": {
+    "locked": "This card is locked. Take it out, move the small switch on its side up, and put it in again.",
+    "no-partition": "This card must be formatted in the camera first.",
+    "not-whole-card": "This card must be formatted in the camera first.",
+    "bad-fs": "This card must be formatted in the camera first.",
+    "bad-size": "This card is too small or too large for the camera.",
+    "too-big-for-unlock": "This card is too large for this part. Use one of 32 GB or less.",
+    "fs-for-unlock": "This card must be formatted in the camera first.",
+    "not-mounted": "The computer can't open this card. Take it out and put it in again.",
+    "unreadable": "The computer can't read this card. Take it out and put it in again.",
+    "no-access": "The computer doesn't let this program see the card.",
+    "other": "This card has Magic Lantern for another camera. Use another card, or format this one in your R6."
+  },
+  "danger": "**Don't put this card in the camera until we have finished it:** the camera may not switch on. If that happens, take the battery out and use another card.",
+  "problems": {
+    "card-gone": {"title": "The card isn't there any more", "text": "It was taken out, or the reader lost it. Put it in again.", "button": "Look for the card", "action": "card"},
+    "card-changed": {"title": "This is another card", "text": "The card in the computer isn't the one you chose, so we wrote nothing on it. Put the card you chose back in.", "button": "Look for the card", "action": "card"},
+    "card-error": {"title": "The computer couldn't write on the card", "text": "Take the card out, put it in again and repeat this step. If it happens again, use another card.", "button": "Try again", "action": "card"},
+    "write-failed": {"title": "The computer couldn't write on the card", "text": "Your photos are still there. Take the card out, put it in again and repeat this step. If it happens again, use another card.", "button": "Try again", "action": "card"},
+    "write-damaged": {"title": "This card may be worn out", "text": "It doesn't keep what the computer writes. Copy your photos to the computer, then use another card.", "button": "Use another card", "action": "card"},
+    "check-failed": {"title": "The card doesn't keep the files well", "text": "We copied the files more than once, and they still aren't right on the card. Use another card.", "button": "Use another card", "action": "card"},
+    "no-space": {"title": "The card is full", "text": "Magic Lantern needs a little room: about 10 MB. Copy some photos to the computer and delete them from the card.", "button": "Try again", "action": "card"},
+    "other-camera": {"title": "This card belongs to another camera", "text": "It has Magic Lantern for a different camera. Use another card, or format this one in your R6.", "button": "Use another card", "action": "card"},
+    "locked": {"title": "The card is locked", "text": "Take the card out. Move the small switch on its side up, towards the metal contacts. Put it in again.", "button": "Try again", "action": "card"},
+    "busy": {"title": "Another program is using the card", "text": "Close the windows that show the card and the programs that have photos open. Then try again.", "button": "Try again", "action": "retry"},
+    "declined": {"title": "The computer didn't get your permission", "text": "Without it we can't finish the card. Nothing is broken: try again and say yes.", "button": "Try again", "action": "retry"},
+    "denied": {"title": "The computer doesn't allow it", "text": "This program may not write on the card. Ask the person who takes care of this computer, or use another computer.",
+      "windows": "Something on this computer, maybe the antivirus, doesn't let this program write on the card. Use another computer, or ask the person who takes care of this one.",
+      "darwin": "Open **System Settings**, then **Privacy & Security**, then **Full Disk Access**. Turn on the Magic Lantern installer, close this program and open it again.",
+      "button": "Try again", "action": "retry"},
+    "no-access": {"title": "The computer doesn't let us see the card", "text": "This program may not read the card. Take it out, put it in again and repeat this step.",
+      "darwin": "Open **System Settings**, then **Privacy & Security**, then **Files & Folders**. Find the Magic Lantern installer and turn on **Removable Volumes**.",
+      "button": "Try again", "action": "card"},
+    "not-mounted": {"title": "The computer can't open the card", "text": "Take the card out, put it in again and repeat this step.", "button": "Try again", "action": "card"},
+    "not-back": {"title": "One more check is needed", "text": "The card is almost ready, but the computer can't open it for the last check. Take it out and put it in again.", "button": "Check the card", "action": "card"},
+    "bad-boot-sector": {"title": "This card must be formatted", "text": "There is something wrong in the way this card is formatted. Copy your photos to the computer, then format the card in the camera.", "button": "Show me how", "action": "format"},
+    "bad-fs": {"title": "This card must be formatted", "text": "Copy your photos to the computer, then format the card in the camera.", "button": "Show me how", "action": "format"},
+    "no-partition": {"title": "This card must be formatted", "text": "Copy your photos to the computer, then format the card in the camera.", "button": "Show me how", "action": "format"},
+    "not-whole-card": {"title": "This card must be formatted", "text": "Copy your photos to the computer, then format the card in the camera.", "button": "Show me how", "action": "format"},
+    "fs-for-unlock": {"title": "This card must be formatted", "text": "Copy your photos to the computer, then format the card in the camera.", "button": "Show me how", "action": "format"},
+    "too-big-for-unlock": {"title": "This card is too large for this part", "text": "To unlock the camera you need a card of 32 GB or less. After that, you can use any card.", "button": "Use another card", "action": "card"},
+    "bad-size": {"title": "We can't use this card", "text": "It's too small or too large for the camera. Use another one.", "button": "Use another card", "action": "card"},
+    "not-removable": {"title": "This isn't a memory card", "text": "To be safe, this program writes only on memory cards. Use a card reader.", "button": "Use another card", "action": "card"},
+    "system-disk": {"title": "This isn't a memory card", "text": "The computer needs this disk to work, so we don't touch it. Choose the card again.", "button": "Choose the card again", "action": "card"},
+    "offline": {"title": "There is no internet connection", "text": "We can't download Magic Lantern. Check the connection and try again.", "button": "Try again", "action": "retry"},
+    "limit": {"title": "GitHub doesn't answer us now", "text": "The download comes from GitHub, and it has had too many questions from your connection. Try again in an hour, or use a file you already have.", "button": "Try again", "action": "retry"},
+    "download-damaged": {"title": "The download isn't right", "text": "The file arrived damaged, so we didn't use it. Nothing was changed on the card.", "button": "Try again", "action": "retry"},
+    "no-release": {"title": "We can't find the newest version", "text": "Something changed on the project's page. Download the file yourself and choose it here.", "button": "Use a file I already have", "action": "zip"},
+    "zip-damaged": {"title": "This file can't be opened", "text": "It isn't a zip file, or it's damaged. Download it again and don't open it first.", "button": "Choose another file", "action": "zip"},
+    "zip-wrong": {"title": "This isn't the right file", "text": "The name must start with {zip}. Download it again from the project's page.", "button": "Choose another file", "action": "zip"}
+  },
+
+  "closed": {"title": "The program is closed", "text": "You can close this page too."},
+  "lost": {"title": "The program isn't running any more", "text": "To go on, open the Magic Lantern installer again. It looks at the card by itself."},
+  "helpTitle": "Details for help",
+  "helpCopied": "These details are copied: paste them in your message.",
+  "helpSelect": "Select these details and copy them in your message.",
+  "helpText": "Say also at which step you are. We take your name out of them, but have a look before you send them.",
+  "details": "Details"
+}

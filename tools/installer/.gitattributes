@@ -1,0 +1,4 @@
+# the script files must reach the card byte for byte
+internal/cardfiles/unlock/* -text
+testdata/* -text
+*.sh text eol=lf

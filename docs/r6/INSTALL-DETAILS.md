@@ -32,6 +32,7 @@ On exFAT, the flags go into both the main boot region (sectors 0-11) and the bac
 
 **Tools:**
 
+- **The [install and update tool](../../tools/installer)** does all the steps, flags included, and checks that the card is still the same one before every write. Its source, its tests and how to adapt it to a fork are in that folder.
 - **Windows, Mac and Linux: [`edit_card_flags.py`](../../tools/card-flags/edit_card_flags.py)** from ML, the one in the step by step guide. It works on FAT16, FAT32 and exFAT, and takes the card's partition: `E:` on Windows (as Administrator), `/dev/disk4s1` on a Mac, `/dev/sdX1` on Linux. Tested on all three with disk images. Use the version in this repository. Older versions compute the exFAT checksum wrongly.
 - **Other Windows scripts** in [`tools/r6/`](../../tools/r6/):
   - `write_script_flag.py` writes `SCRIPT` on a FAT32 card. It also writes `SCRIPT` into the sector just before the partition, where Canon looks on larger cards.

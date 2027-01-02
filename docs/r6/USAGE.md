@@ -327,6 +327,10 @@ In movie mode they cover the 16:9 image, and ML's bars sit in the black bands ab
 
 ## Updating ML
 
+The [install and update tool](INSTALL.md#the-easy-way-with-the-tool) does it for you: open it, put the card in the computer and click **Update this card**. Your photos and settings stay.
+
+By hand:
+
 1. Copy the new `autoexec.bin` **and** the new `ML/` folder from the same zip over the old ones. You can keep `ML/SETTINGS/`.
    - Always update `autoexec.bin` and `ML/modules/R6_190.sym` together. A mismatch gives a symbol-file warning (see [TROUBLESHOOTING.md](TROUBLESHOOTING.md)).
    - Don't delete `autoexec.bin` first and copy the new one later. A flagged card without it hangs the camera.

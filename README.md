@@ -6,6 +6,8 @@ Magic Lantern for the Canon EOS R6
 Magic Lantern (ML) runs next to Canon's firmware, straight from the memory card. This unofficial
 fork brings it to the R6, with extra video features.
 
+**New:** the [install and update tool](https://github.com/simoneluconi/magiclantern-eosr/releases/latest) sets up your card step by step, on Windows, Mac and Linux.
+
 > **A community project, still experimental.** It is separate from the official Magic Lantern:
 > for questions and problems, write [here](https://github.com/simoneluconi/magiclantern-eosr/issues).
 > The R6 code was written with the help of AI (it started from andrewpoison's LLM-assisted port and
@@ -87,7 +89,7 @@ ML stays off.
    the card flags: the guide has the steps for **Windows, Mac and Linux**.
 3. **Power on** and press the **Trash** button: that's the ML menu.
 
-The full walkthrough is in [INSTALL](docs/r6/INSTALL.md).
+The tool does these steps with you. The full walkthrough, also by hand, is in [INSTALL](docs/r6/INSTALL.md).
 
 ## Guides
 

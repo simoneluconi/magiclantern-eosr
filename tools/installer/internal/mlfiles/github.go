@@ -1,0 +1,163 @@
+package mlfiles
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"mlinstaller/project"
+)
+
+// API and DownloadPrefix are variables only for the tests. The prefix has no name of a repository in it: GitHub still
+// answers under the old name after a repository is renamed, but with addresses that have the new one. What is
+// downloaded is checked against the SHA-256 anyway.
+var (
+	API            = "https://api.github.com/repos/" + project.This.Repo
+	DownloadPrefix = "https://github.com/"
+)
+
+var (
+	ErrOffline   = errors.New("GitHub can't be reached")
+	ErrLimit     = errors.New("GitHub has had too many questions from this address")
+	ErrNoRelease = errors.New("no usable release found")
+	ErrDamaged   = errors.New("the download doesn't match its checksum")
+)
+
+// Release is the newest published release.
+type Release struct {
+	Version string `json:"version"`
+	Name    string `json:"name"`
+	URL     string `json:"url"`
+	Size    int64  `json:"size"`
+	SHA256  string `json:"sha256"`
+}
+
+var (
+	reAsset  = regexp.MustCompile("^" + regexp.QuoteMeta(project.This.ZipPrefix) + `[0-9A-Za-z.\-]+\.zip$`)
+	reDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+)
+
+var client = &http.Client{
+	Timeout: 3 * time.Minute,
+	CheckRedirect: func(r *http.Request, via []*http.Request) error {
+		if len(via) > 5 || r.URL.Scheme != via[0].URL.Scheme {
+			return errors.New("unexpected redirect")
+		}
+		return nil
+	},
+}
+
+func get(ctx context.Context, address string, limit int64, progress func(done int64)) ([]byte, error) {
+	r, err := http.NewRequestWithContext(ctx, "GET", address, nil)
+	if err != nil {
+		return nil, err
+	}
+	r.Header.Set("User-Agent", "ml-r6-card-installer")
+	resp, err := client.Do(r)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrOffline, errors.Unwrap(err))
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case 200:
+	case 403, 429:
+		return nil, fmt.Errorf("%w: answer %d", ErrLimit, resp.StatusCode)
+	case 404: // no release yet, or no such repository
+		return nil, fmt.Errorf("%w: answer 404", ErrNoRelease)
+	default:
+		return nil, fmt.Errorf("%w: answer %d", ErrOffline, resp.StatusCode)
+	}
+	var out []byte
+	buf := make([]byte, 64<<10)
+	for {
+		n, err := resp.Body.Read(buf)
+		if out = append(out, buf[:n]...); int64(len(out)) > limit {
+			return nil, ErrDamaged
+		}
+		if progress != nil {
+			progress(int64(len(out)))
+		}
+		if err == io.EOF {
+			return out, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%w: download interrupted", ErrOffline)
+		}
+	}
+}
+
+// Latest asks GitHub for the newest release.
+func Latest(ctx context.Context) (Release, error) {
+	b, err := get(ctx, API+"/releases/latest", 4<<20, nil)
+	if err != nil {
+		return Release{}, err
+	}
+	var j struct {
+		Tag    string `json:"tag_name"`
+		Assets []struct {
+			Name, State, Digest string
+			Size                int64
+			URL                 string `json:"browser_download_url"`
+		}
+	}
+	if json.Unmarshal(b, &j) != nil {
+		return Release{}, ErrNoRelease
+	}
+	for _, a := range j.Assets {
+		if !reAsset.MatchString(a.Name) || a.State != "uploaded" {
+			continue
+		}
+		if !reDigest.MatchString(a.Digest) || a.Size <= 0 || a.Size > MaxZip || !strings.HasPrefix(a.URL, DownloadPrefix) {
+			return Release{}, ErrNoRelease
+		}
+		if _, err := url.Parse(a.URL); err != nil {
+			return Release{}, ErrNoRelease
+		}
+		return Release{strings.TrimPrefix(j.Tag, "v"), a.Name, a.URL, a.Size, a.Digest[7:]}, nil
+	}
+	return Release{}, ErrNoRelease
+}
+
+// Tags returns commit -> release for what is published on GitHub, to name releases newer than this program.
+func Tags(ctx context.Context) map[string]string {
+	b, err := get(ctx, API+"/tags?per_page=100", 4<<20, nil)
+	if err != nil {
+		return nil
+	}
+	var j []struct {
+		Name   string
+		Commit struct{ SHA string }
+	}
+	if json.Unmarshal(b, &j) != nil {
+		return nil
+	}
+	m := map[string]string{}
+	for _, t := range j {
+		if v, ok := strings.CutPrefix(t.Name, "v"); ok && len(t.Commit.SHA) == 40 {
+			m[t.Commit.SHA] = v
+		}
+	}
+	return m
+}
+
+// Download gets the zip of a release and checks its size and SHA-256 against what GitHub's API said.
+func Download(ctx context.Context, r Release, progress func(done int64)) ([]byte, error) {
+	b, err := get(ctx, r.URL, r.Size, progress)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(b)
+	if int64(len(b)) != r.Size || hex.EncodeToString(sum[:]) != r.SHA256 {
+		return nil, ErrDamaged
+	}
+	return b, nil
+}

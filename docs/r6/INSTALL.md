@@ -1,5 +1,58 @@
 # Installing Magic Lantern on the EOS R6
 
+Magic Lantern stays on the memory card. Your camera's own software is not replaced, and with a normal card in, the camera works as it always did.
+
+Your camera must be an **EOS R6** (not the R6 Mark II, and not the R6 V) with firmware **1.9.0**. On the camera: **MENU**, the **wrench** tab, **Firmware**.
+
+There are two ways:
+
+- **[The easy way, with the tool](#the-easy-way-with-the-tool).** A small program does the computer part and shows you the rest, one step at a time.
+- **[By hand](#by-hand).** You copy the files and type a few commands yourself.
+
+## The easy way, with the tool
+
+The same tool also **updates** a card that already has Magic Lantern.
+
+**1. Download it** for your computer:
+
+- [Windows](https://github.com/simoneluconi/magiclantern-eosr/releases/latest/download/Magic-Lantern-Installer-Windows.exe)
+- [Mac](https://github.com/simoneluconi/magiclantern-eosr/releases/latest/download/Magic-Lantern-Installer-Mac.zip), Intel or Apple
+- [Linux](https://github.com/simoneluconi/magiclantern-eosr/releases/latest/download/Magic-Lantern-Installer-Linux.tar.gz)
+
+**2. Open it.** The tool is free and made by volunteers, so Windows and Mac don't know it and ask if you trust it. This is what to click:
+
+*Windows*
+
+1. If the browser says the file isn't commonly downloaded: in Edge click the three dots **…** next to it, **Keep**, **Show more**, **Keep anyway**.
+2. Double-click the file. If a blue window says **Windows protected your PC**, click **More info**, then **Run anyway**.
+3. When Windows asks if the tool may make changes, click **Yes**. That's for writing on the card.
+
+*Mac*
+
+1. Double-click the downloaded file, if the Mac hasn't opened it already. Then double-click **Magic Lantern Installer**.
+2. The Mac says it can't check it. Click **Done**.
+3. Open **System Settings > Privacy & Security**, scroll down and click **Open Anyway** next to the name of the tool. Then confirm.
+
+*Linux*
+
+1. Open the downloaded file and take **Magic-Lantern-Installer** out of it.
+2. Double-click it. If nothing happens, open a terminal in that folder and type:
+   ```
+   ./Magic-Lantern-Installer
+   ```
+
+**3. Follow it.** It opens a page in your browser and guides you from there. The first time you need a card of **32 GB or less** to unlock the camera. You format the cards in the camera, and that erases them: copy your photos to the computer first.
+
+If the tool doesn't start, because your computer doesn't allow programs like this one, use the way below.
+
+<details>
+<summary>How do I know that the tool is the real one?</summary>
+
+Download it only from this project's [releases](https://github.com/simoneluconi/magiclantern-eosr/releases/latest). Each release has a file `SHA256SUMS.txt` with the checksums of the three downloads. The source is in [tools/installer](../../tools/installer), and anyone can build it.
+</details>
+
+## By hand
+
 Take it one step at a time. You don't need to know anything about programming: you copy some files to a memory card and type a few commands, which are all written here.
 
 There are three parts:
@@ -7,8 +60,6 @@ There are three parts:
 1. **Unlock the camera.** You do this only once.
 2. **Prepare the card** that Magic Lantern will run from.
 3. **Switch on.**
-
-Magic Lantern stays on the card. Your camera's own software is not replaced, and with a normal card in, the camera works as it always did.
 
 ## Before you start
 
