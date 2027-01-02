@@ -177,8 +177,9 @@ func Inspect(root string) (State, error) {
 		return err == nil && st.Size() > 0
 	}
 	s.Port = s.Autoexec.Port
-	if s.Port == nil {
-		s.Port = cameras.ByID(m.Port)
+	// In the middle of a change of firmware autoexec.bin is still the old one: our note says where it was going
+	if p := cameras.ByID(m.Port); p != nil && (s.Port == nil || m.State == "updating" && p.SameCamera(s.Port)) {
+		s.Port = p
 	}
 	sym := s.Port != nil && hasSym(s.Port)
 	for _, p := range cameras.All {

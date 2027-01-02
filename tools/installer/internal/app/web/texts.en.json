@@ -135,6 +135,7 @@
   "answer": {
     "title": "Put the card back in the computer",
     "text": "We look by ourselves if the camera is unlocked.",
+    "again": "Prepare this card again",
     "wrong": "This isn't the card we prepared. Put in the small card that was in the camera.",
     "ready": {"title": "This card can unlock your camera", "text": "The small program is on it already. What comes now are a few steps on the camera.", "button": "Show me the steps"},
     "no": {"title": "The camera isn't unlocked yet", "text": "The camera didn't run the small program.", "button": "Do the camera steps again"},

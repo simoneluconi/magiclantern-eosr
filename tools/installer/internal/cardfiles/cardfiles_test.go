@@ -431,6 +431,9 @@ func TestSeveralCameras(t *testing.T) {
 		if _, err := c.Run(); err == nil {
 			break
 		}
+		if s := inspect(t, root); at != "start" && s.Port != x110 {
+			t.Errorf("stopped at %q: would be finished for %s", at, s.Port.ID)
+		}
 		if exists(path(root, x100.Symbols)) && exists(path(root, x110.Symbols)) {
 			t.Errorf("stopped at %q: symbols for two firmwares", at)
 		}
@@ -478,6 +481,12 @@ func TestScript(t *testing.T) {
 	write(t, root, "BOOTFLAG.TXT", "fw signature: 0xe95feb0e (expected 0xe95feb0e)\nEnableBootDisk() called\n")
 	if s := inspect(t, root); s.Bootflag != "ok" {
 		t.Errorf("%+v", s)
+	}
+	if err := PrepareScript(root, r6, always); err != nil {
+		t.Fatal(err)
+	}
+	if s := inspect(t, root); s.Bootflag != "" || s.Script || exists(path(root, "script.req")) || !exists(path(root, "extend.m")) {
+		t.Errorf("looks finished before the card is marked: %+v", s)
 	}
 	if err := WriteScript(root, r6, always); err != nil {
 		t.Fatal(err)

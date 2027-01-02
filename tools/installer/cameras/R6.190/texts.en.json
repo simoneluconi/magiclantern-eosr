@@ -1,6 +1,6 @@
 {
   "camera": {
-    "note": "The **R6 Mark II** and the **R6 V** are different cameras. If you have one of those, choose Another camera."
+    "note": "The **R6 Mark II** and the **R6 V** are different cameras."
   },
   "firmware": {
     "steps": ["Switch the camera on.", "Press **MENU**.", "Go to the tab with the **wrench**, last page.", "Look at the bottom line: **Firmware**."],

@@ -84,6 +84,12 @@ func Running() string {
 	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&j) != nil {
 		return ""
 	}
+	// The file may be old, and another program may have that port now. What it says is going to be opened: only a
+	// ticket, and only at the same place
+	at, ok := strings.CutPrefix(j.URL, "http://"+resp.Request.URL.Host+"/open/")
+	if _, err := hex.DecodeString(at); !ok || err != nil || len(at) != 48 {
+		return ""
+	}
 	return j.URL
 }
 
@@ -97,6 +103,7 @@ func (a *App) Ticket() string {
 	t := hex.EncodeToString(b)
 	a.mu.Lock()
 	a.tickets[t] = true
+	a.bye, a.lastPage = false, time.Now() // somebody is coming
 	a.mu.Unlock()
 	return "http://" + a.host + "/open/" + t
 }

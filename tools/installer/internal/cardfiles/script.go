@@ -9,16 +9,39 @@ import (
 	"mlinstaller/internal/disk"
 )
 
-// WriteScript puts the unlock script of a camera on a card and removes the answer of an earlier run, which would
-// look like a fresh one.
-func WriteScript(root string, port *cameras.Port, still func() error) error {
+// PrepareScript puts the unlock script of a camera on a card, except script.req, the file that makes the camera look
+// for it. So as long as the card isn't marked nothing on it looks finished. The answer of an earlier run goes: it
+// would look like a fresh one.
+func PrepareScript(root string, port *cameras.Port, still func() error) error {
 	if err := still(); err != nil {
 		return err
 	}
-	if err := remove(path(root, port.Unlock.Answer)); err != nil {
+	for _, name := range []string{port.Unlock.Answer, scriptReq} {
+		if err := remove(path(root, name)); err != nil {
+			return err
+		}
+	}
+	return writeScripts(root, port, still, func(name string) bool { return !strings.EqualFold(name, scriptReq) })
+}
+
+const scriptReq = "script.req"
+
+// WriteScript writes all of it, once the card is marked.
+func WriteScript(root string, port *cameras.Port, still func() error) error {
+	if err := writeScripts(root, port, still, func(string) bool { return true }); err != nil {
 		return err
 	}
+	if !ScriptOK(root, port) {
+		return ErrCheck
+	}
+	return nil
+}
+
+func writeScripts(root string, port *cameras.Port, still func() error, which func(name string) bool) error {
 	for _, f := range port.Scripts {
+		if !which(f.Name) {
+			continue
+		}
 		if b, err := disk.ReadFile(path(root, f.Name)); err == nil && bytes.Equal(b, f.Data) {
 			continue
 		}
@@ -29,13 +52,7 @@ func WriteScript(root string, port *cameras.Port, still func() error) error {
 			return err
 		}
 	}
-	if err := disk.SyncVolume(root); err != nil {
-		return err
-	}
-	if !ScriptOK(root, port) {
-		return ErrCheck
-	}
-	return nil
+	return disk.SyncVolume(root)
 }
 
 // ScriptOK: all the files of this camera's unlock script are on the card, whole.

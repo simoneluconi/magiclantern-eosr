@@ -36,7 +36,7 @@ func readInt(path string) int64 {
 	return n
 }
 
-type mount struct{ dev, point, fs, opts string }
+type mount struct{ id, dev, point, fs, opts string }
 
 func mounts() []mount {
 	b, _ := os.ReadFile("/proc/self/mountinfo")
@@ -52,7 +52,7 @@ func parseMounts(text string) []mount {
 		if !ok || len(f) < 6 || len(r) < 3 {
 			continue
 		}
-		list = append(list, mount{dev: f[2], point: unescape.Replace(f[4]), fs: r[0], opts: f[5] + "," + r[2]})
+		list = append(list, mount{id: f[0], dev: f[2], point: unescape.Replace(f[4]), fs: r[0], opts: f[5] + "," + r[2]})
 	}
 	return list
 }

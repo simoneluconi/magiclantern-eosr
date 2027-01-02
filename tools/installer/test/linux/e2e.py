@@ -599,7 +599,7 @@ def test_swapped(rig):
         one_version(card, rig)
         card = by_hand(rig, "mine" + str(len(when)), "0.6.2")
 
-    # the same card, out and in again during the download: that's fine. In its place there was nothing
+    # the same card, out and in again during the download: it has to be chosen again, and then it goes on
     rig.stop()
     rig.github_open.clear()
     rig.insert(card)
@@ -617,6 +617,8 @@ def test_swapped(rig):
             swapped.append(1)
             rig.github_open.set()
     j = rig.job("install", c, during=again)
+    assert j["problem"]["code"] in ("card-gone", "card-changed"), j
+    j = rig.job("install", rig.see(version="0.6.2"))
     assert j["state"] == "ok", j
     rig.remove()
     check_content(card, rig, "0.6.3", card.users)
@@ -678,9 +680,25 @@ def test_cancel(rig):
         if j["command"] and not said:
             said.append(1)
             rig.remove()
-    j = rig.job("unlock", rig.see(script=True), during=out)
+    j = rig.job("unlock", rig.see(script=False, kind="plain"), during=out)
     assert j["problem"]["code"] == "card-gone", j
     assert not card.flags()
+
+    # the card of another camera isn't for this: it would no longer start that one
+    other = by_hand(rig, "other", "0.6.2")
+    with other.inside() as root:
+        b = open(root + "/autoexec.bin", "rb").read().replace(b"Camera   : R6\n", b"Camera   : R \n")
+        open(root + "/autoexec.bin", "wb").write(b)
+    small = Card(rig, "small", 8, "fat32")
+    with small.inside() as root:
+        put(root, {"autoexec.bin": b})
+    small.mark()
+    before = small.sectors()
+    rig.insert(small)
+    j = rig.job("unlock", rig.see(kind="other"))
+    assert j["problem"]["code"] == "other-camera", j
+    rig.remove()
+    assert small.sectors() == before
     rig.stop()
 
 

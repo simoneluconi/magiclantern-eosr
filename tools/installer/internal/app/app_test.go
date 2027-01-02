@@ -2,8 +2,10 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"regexp"
 	"strings"
@@ -110,6 +112,19 @@ func TestTicket(t *testing.T) {
 	if code, at := get(second); second == "" || code != 200 || at != url {
 		t.Errorf("already open: %q %d at %s", second, code, at)
 	}
+	// an old file, and another program that answers on that port
+	evil := ""
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprintf(w, `{"url":%q}`, evil) }))
+	defer other.Close()
+	keep, _ := os.ReadFile(a.pageFile())
+	os.WriteFile(a.pageFile(), []byte(other.URL+"/0123/"), 0o600)
+	hex48 := strings.Repeat("ab", 24)
+	for _, evil = range []string{"file:///tmp/x.desktop", "https://example.com/open/" + hex48, other.URL + "/open/../x", other.URL + "/open/" + hex48 + "?x", "http://127.0.0.1:1/open/" + hex48} {
+		if u := Running(); u != "" {
+			t.Errorf("would open %q", u)
+		}
+	}
+	os.WriteFile(a.pageFile(), keep, 0o600)
 	page, err := http.Get(url + "api/alive")
 	if err != nil {
 		t.Fatal(err)
@@ -175,6 +190,27 @@ func TestTabClosed(t *testing.T) {
 	case <-a.quit:
 	case <-time.After(byeGrace + 3*time.Second):
 		t.Error("still running after the page was closed")
+	}
+}
+
+// The program is opened again just after its tab was closed.
+func TestOpenedAgain(t *testing.T) {
+	a, url := start(t)
+	r, err := http.Get(url + "api/alive")
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	r.Body.Close()
+	ask(t, "POST", url+"api/bye", map[string]string{"X-Card-Installer": "1"})
+	time.Sleep(byeGrace - 2*time.Second)
+	if Running() == "" {
+		t.Error("not found")
+	}
+	select {
+	case <-a.quit:
+		t.Error("ended while the browser was opening")
+	case <-time.After(4 * time.Second):
 	}
 }
 

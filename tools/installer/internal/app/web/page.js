@@ -4,6 +4,7 @@
 let TEXTS, CAMERAS = [], cam = null; // from cameras/: the one the user has, or the one a card is for
 let T, LINKS = {}, system = "", name = "", ended = false; // LINKS: from project/project.json
 let flow = "", role = "", force = false; // flow: first, prepare, update; role: unlock, install
+let asked = ""; // the card that waits for the answer to "which camera"
 let checked = false; // the whole card was checked because the menu didn't open
 let cards = [], releases = {}, chosen = null;
 let tick = null, timer = 0; // called with fresh cards while a screen waits for one
@@ -64,6 +65,7 @@ function size(bytes) {
 
 function show(id, pic, ...content) {
   name = id;
+  sessionStorage.setItem("screen", id);
   tick = null;
   clearTimeout(timer);
   main.replaceChildren(el("div", { class: pic ? "split" : "split plain", id: "s-" + id }, el("div", {}, content), pic ? picture(pic) : null));
@@ -126,7 +128,7 @@ function recognised(c) {
   if (c.port) setCamera(c.port);
   if (ours(c)) found(c);
   else if (c.bootflag === "ok") unlocked(c);
-  else answered(c.bootflag || "ready");
+  else answered(c.bootflag || "ready", c);
 }
 
 // The page was reloaded, or opened in a second window: go on where the program is.
@@ -135,6 +137,7 @@ async function resume() {
   try { j = await api("job"); } catch { /* nothing to go on with */ }
   if (j && j.state === "run") { join(j); follow(j.id); }
   else if (j && j.state === "ok" && j.type === "unlock") { join(j); keys(0, j.ejected); }
+  else if (j && j.state === "ok" && sessionStorage.getItem("screen") === "ready") { join(j); finished(j); }
   else start();
 }
 function join(j) {
@@ -162,7 +165,7 @@ function found(c) {
   const release = newest();
   const kind = c.kind === "ml" && c.newest && release.state !== "local" ? "newest" : c.kind;
   const t = T.found[kind], local = release.state === "local";
-  const go = cam ? work : camera; // nothing on the card tells for which camera it is: ask
+  const go = cam ? work : () => { asked = c.id; camera(); }; // nothing on the card tells for which camera it is: ask
   show("found-" + kind, kind === "newest" ? "good" : kind === "broken" ? "bad" : "computer",
     h1(t.title),
     cardBox(c),
@@ -182,7 +185,7 @@ function found(c) {
 
 function welcome() {
   const t = T.welcome;
-  flow = "";
+  flow = asked = "";
   const other = known(); // the user may have come here from that card
   show("welcome", "camera", h1(t.title), p(t.text), el("ul", { class: "needs" }, t.needs.map((n) => el("li", {}, n))), p(t.note, "dim"),
     row(button(T.button.start, camera, true)));
@@ -211,7 +214,9 @@ function wrongFirmware() {
   show("wrong-firmware", "", h1(list.length > 1 ? fill(t.titleMany, { list: list.join(", ") }) : t.title), p(t.text), p(t.text2), el("p", {}, out(t.link, LINKS.project)), row(button(T.button.quit, quit, true), button(T.button.back, firmware)));
 }
 function choose() {
-  const t = T.choose;
+  const t = T.choose, c = cards.find((x) => x.id === asked);
+  asked = "";
+  if (c) { found(c); return; }
   const one = (k, go) => el("button", { class: "choice", type: "button", id: "choose-" + k, onclick: () => { flow = k; force = false; go(); } }, el("b", {}, t[k].title), el("span", {}, t[k].text));
   show("choose", "", h1(t.title), cam.unlock ? one("first", () => { role = "unlock"; format(); }) : null, one("prepare", () => { role = "install"; format(); }), one("update", () => { role = "install"; wait(); }),
     el("div", { class: "links" }, link(T.button.back, firmware)));
@@ -239,8 +244,8 @@ function cardBox(c, action) {
 function refusal(c) {
   const r = T.refuse, why = c.refuse || (role === "unlock" ? c.refuseUnlock : "");
   if (why) return r[why] || r["bad-fs"];
-  if (role === "install" && c.kind === "other") return r.other;
-  const of = role === "install" && ours(c) && CAMERAS.find((x) => x.id === c.port);
+  if (c.kind === "other") return r.other;
+  const of = ours(c) && CAMERAS.find((x) => x.id === c.port);
   if (of && cam && of.name !== cam.name) return fill(r.otherKnown, { name: of.name });
   return "";
 }
@@ -379,7 +384,7 @@ function keys(i, ejected) {
   show("keys-" + (i + 1), s.pic, p(fill(T.keys.lead, { n: i + 1, total: list.length }), "lead"), h1(s.title),
     i === 0 && ejected !== undefined ? p(ejected ? T.out.ejected : T.out[system]) : null, p(s.text), count,
     row(go, i > 0 ? button(T.button.back, () => keys(i - 1)) : null));
-  tick = () => { const c = cards.find((x) => unlocking(x) && x.bootflag); if (c) recognised(c); }; // the camera has already done it
+  tick = () => { const c = cards.find((x) => unlocking(x) && x.bootflag === "ok"); if (c) recognised(c); }; // the camera has already done it
   if (s.seconds) {
     let left = s.seconds;
     go.disabled = true; go.hidden = true;
@@ -401,16 +406,16 @@ function answer() {
     if (!c) {
       if (cards.length) { hint.textContent = refusalOrWrong(cards[0]); hint.hidden = false; }
     } else if (c.bootflag === "ok") unlocked(c);
-    else answered(c.bootflag || "no");
+    else answered(c.bootflag || "no", c);
   };
 }
 const refusalOrWrong = (c) => c.refuse ? refusal(c) : T.answer.wrong;
 
-function answered(kind) {
+function answered(kind, c) {
   const t = T.answer[kind];
   role = "unlock"; flow = "first";
   show("answer-" + kind, kind === "ready" ? "computer" : "bad", h1(t.title), p(t.text), row(button(t.button, kind === "mismatch" ? firmware : () => keys(0, false), true)),
-    el("div", { class: "links" }, kind === "ready" ? link(T.button.other, welcome) : link(T.button.help, help)));
+    el("div", { class: "links" }, kind === "ready" ? link(T.button.other, welcome) : [c ? link(T.answer.again, () => { chosen = c; confirm(c); }) : null, link(T.button.help, help)]));
 }
 
 function unlocked(c) {

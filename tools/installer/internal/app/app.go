@@ -564,8 +564,16 @@ func (r *run) unlock() error {
 	if reason := r.card.RefuseUnlock(); reason != "" {
 		return Problem{Code: reason}
 	}
+	// the card of another camera would lose its marks, and no longer start it
+	s, err := cardfiles.Inspect(r.card.Mount)
+	if err != nil {
+		return err
+	}
+	if s.Kind == cardfiles.Other || s.Kind != cardfiles.Plain && s.Port != nil && !s.Port.SameCamera(r.port) {
+		return cardfiles.ErrOther
+	}
 	r.step("copy")
-	if err := cardfiles.WriteScript(r.card.Mount, r.port, r.still); err != nil {
+	if err := cardfiles.PrepareScript(r.card.Mount, r.port, r.still); err != nil {
 		return err
 	}
 	// only SCRIPT: with the camera unlocked, a card marked to start Magic Lantern but without it stops the camera
@@ -573,10 +581,8 @@ func (r *run) unlock() error {
 		return err
 	}
 	r.step("recheck")
-	if !cardfiles.ScriptOK(r.card.Mount, r.port) {
-		if err := cardfiles.WriteScript(r.card.Mount, r.port, r.still); err != nil {
-			return err
-		}
+	if err := cardfiles.WriteScript(r.card.Mount, r.port, r.still); err != nil {
+		return err
 	}
 	r.eject()
 	return nil
@@ -605,14 +611,10 @@ func (r *run) install(force bool) error {
 	r.set(func(j *Job) { j.Version = pkg.Version })
 	a.log.Printf("content %s, flags %s, release %s", before.Kind, r.flags, pkg.Version)
 
-	// The download takes its time. Meanwhile the card may have been changed, or taken out and put back.
-	if r.still() != nil {
-		if !r.card.HasSerial() {
-			return disk.ErrNotFound // nothing tells two such cards apart
-		}
-		if err := r.hold(); err != nil {
-			return err
-		}
+	// The download takes its time. If the card was taken out meanwhile, also if it seems to be back, the user has to
+	// choose it again: Linux can take another card for the old one while some program has a folder of that one open
+	if err := r.still(); err != nil {
+		return err
 	}
 	r.step("copy")
 	cp := &cardfiles.Copier{Root: r.card.Mount, Pkg: pkg, Still: r.still, Fault: fault, Progress: func(done, total int) {

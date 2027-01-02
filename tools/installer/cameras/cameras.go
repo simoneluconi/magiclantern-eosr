@@ -104,7 +104,7 @@ func (p *Port) Ours(name string) bool {
 func (p *Port) StartBytes() []byte { b, _ := hex.DecodeString(p.Autoexec.Starts); return b }
 
 var (
-	reID       = regexp.MustCompile(`^[0-9A-Za-z]{1,20}\.[0-9]{2,4}$`)
+	reID       = regexp.MustCompile(`^[0-9A-Z][0-9A-Za-z]{0,19}\.[0-9]{2,4}$`)
 	reName     = regexp.MustCompile(`^[0-9A-Za-z .-]{2,40}$`)
 	reFirmware = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z]*$`)
 	reRepo     = regexp.MustCompile(`^([0-9A-Za-z-]+/[0-9A-Za-z._-]+)?$`)
@@ -112,6 +112,7 @@ var (
 	reSymbols  = regexp.MustCompile(`^ML/modules/[0-9A-Za-z_]+\.sym$`)
 	reWord     = regexp.MustCompile(`^[0-9A-Za-z]+$`)
 	reFile     = regexp.MustCompile(`^[0-9A-Za-z_]{1,8}\.[0-9A-Za-z]{1,3}$`)
+	reCommit   = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 	reHex      = regexp.MustCompile(`^([0-9a-f]{2}){0,16}$`)
 )
 
@@ -123,8 +124,11 @@ func Load(f fs.FS) ([]*Port, error) {
 	}
 	var list []*Port
 	for _, d := range dirs {
-		if !d.IsDir() || !reID.MatchString(d.Name()) {
+		if !d.IsDir() {
 			continue
+		}
+		if !reID.MatchString(d.Name()) {
+			return nil, fmt.Errorf("cameras/%s: the name must be like R6.190", d.Name())
 		}
 		p, err := load(f, d.Name())
 		if err != nil {
@@ -184,6 +188,11 @@ func load(f fs.FS, id string) (*Port, error) {
 	}
 	if err := json.Unmarshal(b, &p.Versions); err != nil {
 		return nil, fmt.Errorf("versions.json: %w", err)
+	}
+	for c, v := range p.Versions {
+		if !reCommit.MatchString(c) || v == "" {
+			return nil, fmt.Errorf("versions.json: check %q", c)
+		}
 	}
 	if b, err = fs.ReadFile(f, id+"/modules.txt"); err != nil {
 		return nil, err

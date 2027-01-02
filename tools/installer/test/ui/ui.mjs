@@ -137,7 +137,8 @@ try {
   await rig("script", { card: "small", log: "partial" });
   await cameraSteps(); await click("Next"); await at("answer");
   await rig("restart").then((url) => cdp("Page.navigate", { url })); await at("welcome"); // the program was closed in between
-  await insert("small"); await at("answer-partial"); await shot("answer-partial"); await remove(); await click("Do the camera steps again");
+  await insert("small"); await at("answer-partial"); await shot("answer-partial"); await click("Do the camera steps again");
+  await at("keys-1"); await sleep(3500); await at("keys-1"); await remove(); // with the card still in the computer
   await rig("script", { card: "small", log: "mismatch" });
   await cameraSteps(); await click("Next"); await at("answer");
   await insert("small"); await at("answer-mismatch"); await shot("answer-mismatch"); await remove(); await click("Show me where to look");

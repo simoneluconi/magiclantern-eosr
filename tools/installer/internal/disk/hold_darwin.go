@@ -1,5 +1,3 @@
-//go:build !windows
-
 package disk
 
 import (
@@ -11,8 +9,8 @@ import (
 // InUse: another program has the file open for itself. Only Windows does that.
 func InUse(err error) bool { return false }
 
-// hold keeps the top folder of the card open. As long as it is, the system can't give the number of this file
-// system to another one, and the folder at the path is either the same one or it isn't.
+// hold keeps the top folder of the card open. macOS ends a file system by force when its card is pulled: the folder
+// is dead then, also if another card comes to the same place. (Not so on Linux, see there.)
 func hold(c Card) (*Held, error) {
 	dir, err := os.Open(c.Mount)
 	if err != nil {
