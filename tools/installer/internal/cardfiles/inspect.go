@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"mlinstaller/cameras"
 	"mlinstaller/internal/disk"
 	"mlinstaller/internal/mlfiles"
 )
@@ -20,7 +21,7 @@ type Kind string
 
 const (
 	Plain      Kind = "plain"      // nothing of Magic Lantern
-	Ready      Kind = "ml"         // Magic Lantern for the R6, whole
+	Ready      Kind = "ml"         // Magic Lantern for a camera we know, whole
 	Unfinished Kind = "unfinished" // an installation or update stopped in the middle
 	Broken     Kind = "broken"     // parts of Magic Lantern, but autoexec.bin is missing or damaged
 	Other      Kind = "other"      // Magic Lantern for another camera or firmware
@@ -29,6 +30,7 @@ const (
 // State is what is on a card.
 type State struct {
 	Kind         Kind
+	Port         *cameras.Port // for which camera and firmware, or nil if nothing tells
 	Autoexec     mlfiles.Autoexec
 	FlagsOn      string // serial of the file system on which this program has verified the flags
 	NeedFlags    bool   // this program wanted to write the flags and couldn't yet
@@ -47,6 +49,7 @@ const MaxPhotos = 2000
 type marker struct {
 	About     string `json:"about"`
 	State     string `json:"state"` // "updating" or "complete"
+	Port      string `json:"port,omitempty"`
 	Version   string `json:"version,omitempty"`
 	FlagsOn   string `json:"flags_on,omitempty"`
 	NeedFlags bool   `json:"need_flags,omitempty"`
@@ -141,29 +144,50 @@ func Inspect(root string) (State, error) {
 				s.Empty = false
 			}
 		case name == "ml", name == autoexec, name == "misc", name == "system volume information",
-			name == "script.req", name == "extend.m", name == "bootflag.txt", strings.HasPrefix(name, "."):
+			unlockFile(name), strings.HasPrefix(name, "."):
 		default:
 			s.Empty = false
 		}
 	}
-	s.Bootflag = readBootflag(root)
-	s.Script = scriptOK(root)
+	script := scriptOn(root)
+	s.Script = script != nil
+	for _, p := range cameras.All {
+		if p.Unlock != nil && s.Bootflag == "" && (script == nil || script == p) {
+			if s.Bootflag = readAnswer(root, p); s.Bootflag != "" && script == nil {
+				script = p
+			}
+		}
+	}
 
 	var auto []byte
 	if st, err := os.Stat(path(root, autoexec)); err == nil && st.Mode().IsRegular() && st.Size() < maxRead {
 		auto, _ = os.ReadFile(path(root, autoexec))
 	}
 	s.Autoexec = mlfiles.ReadAutoexec(auto)
-	sym := false
-	if st, err := os.Stat(path(root, mlfiles.SymName)); err == nil {
-		sym = st.Size() > 0
-	}
 	if list, err := os.ReadDir(path(root, "ML/SETTINGS")); err == nil {
 		s.RanBefore = len(list) > 0
 	}
 	m, hasMarker := readMarker(root)
 	if hasMarker {
 		s.FlagsOn, s.NeedFlags = m.FlagsOn, m.NeedFlags
+	}
+	// Whose card is it? autoexec.bin says it best. Without one: our own note, the symbol files, the unlock script
+	hasSym := func(p *cameras.Port) bool {
+		st, err := os.Stat(path(root, p.Symbols))
+		return err == nil && st.Size() > 0
+	}
+	s.Port = s.Autoexec.Port
+	if s.Port == nil {
+		s.Port = cameras.ByID(m.Port)
+	}
+	sym := s.Port != nil && hasSym(s.Port)
+	for _, p := range cameras.All {
+		if s.Port == nil && hasSym(p) {
+			s.Port, sym = p, true
+		}
+	}
+	if s.Port == nil {
+		s.Port = script
 	}
 	started := hasMarker && m.State == "updating" || exists(path(root, stageName))
 	switch {

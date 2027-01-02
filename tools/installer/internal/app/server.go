@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"mlinstaller/cameras"
 	"mlinstaller/internal/mlfiles"
 	"mlinstaller/project"
 )
@@ -144,13 +145,32 @@ func (a *App) routes() http.Handler {
 	m := http.NewServeMux()
 	web, _ := fs.Sub(webFiles, "web")
 	m.Handle("GET /", http.FileServerFS(web))
+	m.HandleFunc("GET /licences.txt", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		b, _ := webFiles.ReadFile("web/licences.txt")
+		io.WriteString(w, "The source of this program: "+project.This.Page()+"\n\n"+string(b))
+	})
 	m.HandleFunc("GET /api/info", func(w http.ResponseWriter, r *http.Request) {
-		send(w, map[string]any{"system": pageSystem, "version": a.Version, "links": project.This.Links()})
+		type view struct {
+			ID       string          `json:"id"`
+			Name     string          `json:"name"`
+			Firmware string          `json:"firmware"`
+			Unlock   bool            `json:"unlock"`
+			Zip      string          `json:"zip"`
+			Page     string          `json:"page"` // with its releases
+			Texts    json.RawMessage `json:"texts"`
+		}
+		var list []view
+		for _, p := range cameras.All {
+			list = append(list, view{p.ID, p.Name, p.Firmware, p.Unlock != nil, p.ZipPrefix, "https://github.com/" + p.GitHub(), p.Texts})
+		}
+		send(w, map[string]any{"system": pageSystem, "version": a.Version, "links": project.This.Links(), "cameras": list})
 	})
 	m.HandleFunc("GET /api/ticket", func(w http.ResponseWriter, r *http.Request) { send(w, map[string]string{"url": a.Ticket()}) })
 	m.HandleFunc("POST /api/cancel", func(w http.ResponseWriter, r *http.Request) { send(w, a.Cancel()) })
 	m.HandleFunc("GET /api/cards", func(w http.ResponseWriter, r *http.Request) {
-		send(w, map[string]any{"cards": a.Cards(), "release": a.releaseView()})
+		cards := a.Cards()
+		send(w, map[string]any{"cards": cards, "releases": a.Releases(r.URL.Query().Get("port"), cards)})
 	})
 	m.HandleFunc("GET /api/log", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -165,14 +185,14 @@ func (a *App) routes() http.Handler {
 	})
 	m.HandleFunc("POST /api/job", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
-			Type, Card string
-			Force      bool
+			Type, Card, Port string
+			Force            bool
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&q); err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
-		id, err := a.Start(q.Type, q.Card, q.Force)
+		id, err := a.Start(q.Type, q.Card, q.Port, q.Force)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
@@ -185,7 +205,7 @@ func (a *App) routes() http.Handler {
 			send(w, map[string]string{"error": "zip-damaged"})
 			return
 		}
-		v, err := a.useZip(data)
+		v, err := a.useZip(data, r.URL.Query().Get("port"))
 		switch {
 		case errors.Is(err, mlfiles.ErrNotZip):
 			send(w, map[string]string{"error": "zip-damaged"})

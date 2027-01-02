@@ -8,10 +8,13 @@ import (
 	"strings"
 	"testing"
 
+	"mlinstaller/cameras"
 	"mlinstaller/internal/disk"
 	"mlinstaller/internal/mlfiles"
 	"mlinstaller/internal/mltest"
 )
+
+var r6 = cameras.ByID("R6.190")
 
 const oldCommit, newCommit = "5367574b6", "e096932f9" // v0.6.2 and v0.6.3
 
@@ -104,7 +107,7 @@ func checkWhole(t *testing.T, root string, p *mlfiles.Package, when string) {
 	if err != nil || len(bad) > 0 {
 		t.Errorf("%s: %d files differ, %v", when, len(bad), err)
 	}
-	if s := inspect(t, root); s.Kind != Ready || mlfiles.VersionOf(s.Autoexec.Commit, nil) != p.Version {
+	if s := inspect(t, root); s.Kind != Ready || mlfiles.VersionOf(s.Port, s.Autoexec.Commit, nil) != p.Version {
 		t.Errorf("%s: %+v", when, s)
 	}
 	for _, n := range []string{stageName, "ML/INSTALL.NEW", "INSTALL.NEW"} {
@@ -134,7 +137,7 @@ func TestInstallAndUpdate(t *testing.T) {
 	r := install(t, root, new)
 	checkWhole(t, root, new, "updated")
 	checkUsers(t, root, "updated")
-	if n := len(r.Written); n < 3 || r.Written[n-1] != mlfiles.SymName || r.Written[n-2] != "autoexec.bin" {
+	if n := len(r.Written); n < 3 || r.Written[n-1] != r6.Symbols || r.Written[n-2] != "autoexec.bin" {
 		t.Errorf("order: %v", r.Written)
 	}
 	for _, n := range r.Removed {
@@ -186,7 +189,7 @@ func TestInterrupted(t *testing.T) {
 			}
 			s := inspect(t, root)
 			checkUsers(t, root, at)
-			auto := mlfiles.VersionOf(s.Autoexec.Commit, nil)
+			auto := mlfiles.VersionOf(s.Port, s.Autoexec.Commit, nil)
 			switch {
 			case repair && !s.Autoexec.Whole && s.Kind != Broken, repair && s.Autoexec.Whole && s.Kind != Unfinished:
 				t.Errorf("repair stopped at %q: %+v", at, s)
@@ -194,7 +197,7 @@ func TestInterrupted(t *testing.T) {
 				t.Errorf("stopped at %q: autoexec.bin is not whole", at)
 			case !repair && at != "start" && s.Kind != Unfinished:
 				t.Errorf("stopped at %q: not recognised, %s", at, s.Kind)
-			case !repair && (at == "finish" || at == "move "+mlfiles.SymName) != (auto == new.Version):
+			case !repair && (at == "finish" || at == "move "+r6.Symbols) != (auto == new.Version):
 				t.Errorf("stopped at %q with %s", at, auto)
 			}
 			checkOneVersion(t, root, at, old, new)
@@ -209,12 +212,12 @@ func TestInterrupted(t *testing.T) {
 // autoexec.bin and all the modules are of the same version.
 func checkOneVersion(t *testing.T, root, at string, versions ...*mlfiles.Package) {
 	t.Helper()
-	sym, err := os.ReadFile(path(root, mlfiles.SymName))
+	sym, err := os.ReadFile(path(root, r6.Symbols))
 	if err != nil {
 		return // no modules are loaded
 	}
 	for _, p := range versions {
-		if string(sym) != string(p.Get(mlfiles.SymName).Data) {
+		if string(sym) != string(p.Get(r6.Symbols).Data) {
 			continue
 		}
 		auto, err := os.ReadFile(path(root, "autoexec.bin"))
@@ -330,7 +333,7 @@ func TestBroken(t *testing.T) {
 	// no symbol file: starts, but with a warning
 	root := t.TempDir()
 	install(t, root, old)
-	os.Remove(path(root, mlfiles.SymName))
+	os.Remove(path(root, r6.Symbols))
 	if s := inspect(t, root); s.Kind != Unfinished {
 		t.Errorf("no sym: %s", s.Kind)
 	}
@@ -343,7 +346,7 @@ func TestUnknownAndOther(t *testing.T) {
 		write(t, root, n, string(b))
 	}
 	s := inspect(t, root)
-	if s.Kind != Ready || mlfiles.VersionOf(s.Autoexec.Commit, nil) != "" || s.Autoexec.Built != "2027-01-01" {
+	if s.Kind != Ready || mlfiles.VersionOf(s.Port, s.Autoexec.Commit, nil) != "" || s.Autoexec.Built != "2027-01-01" {
 		t.Errorf("unknown build: %+v", s)
 	}
 	install(t, root, new)
@@ -358,8 +361,94 @@ func TestUnknownAndOther(t *testing.T) {
 	if _, err := (&Copier{Root: root, Pkg: new}).Run(); err != ErrOther {
 		t.Errorf("other camera: %v", err)
 	}
-	if exists(path(root, mlfiles.SymName)) {
+	if exists(path(root, r6.Symbols)) {
 		t.Error("other camera: written")
+	}
+}
+
+// A second camera, with two firmwares, that exists only here.
+func withTestCameras(t *testing.T) (x100, x110 *cameras.Port) {
+	more, err := cameras.Load(os.DirFS("../../cameras/testports"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := cameras.All
+	cameras.All = append(append([]*cameras.Port{}, before...), more...)
+	t.Cleanup(func() { cameras.All = before })
+	return cameras.ByID("X1.100"), cameras.ByID("X1.110")
+}
+
+func TestSeveralCameras(t *testing.T) {
+	_, forR6 := pkgs(t)
+	x100, x110 := withTestCameras(t)
+	pkg := func(firmware string, seed int64) *mlfiles.Package {
+		p, err := mlfiles.OpenPackage(mltest.Zip(mltest.FilesFor("X1", firmware, "0123456ab", seed)), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	a, b := pkg("100", 5), pkg("110", 6)
+	if a.Port != x100 || b.Port != x110 || forR6.Port != r6 {
+		t.Fatal("the zip is for another camera")
+	}
+	// each camera is told from the others, and one doesn't touch the card of another
+	root := t.TempDir()
+	install(t, root, forR6)
+	if s := inspect(t, root); s.Port != r6 || s.Kind != Ready {
+		t.Errorf("%+v", s)
+	}
+	if _, err := (&Copier{Root: root, Pkg: a}).Run(); err != ErrOther {
+		t.Errorf("X1 on the card of an R6: %v", err)
+	}
+	checkWhole(t, root, forR6, "after that")
+	root = t.TempDir()
+	install(t, root, a)
+	addUsers(t, root)
+	if _, err := (&Copier{Root: root, Pkg: forR6}).Run(); err != ErrOther {
+		t.Errorf("R6 on the card of an X1: %v", err)
+	}
+	// without autoexec.bin we still know whose card it is
+	for _, hide := range []string{"autoexec.bin", "ML/installer.json"} {
+		os.Remove(path(root, hide))
+		if s := inspect(t, root); s.Port != x100 || s.Kind != Broken {
+			t.Errorf("without %s: %+v", hide, s)
+		}
+	}
+	install(t, root, a)
+	// the same camera gets a new firmware. Pulled at any moment: never two kinds of symbols and modules
+	for stop := 0; ; stop++ {
+		root := t.TempDir()
+		install(t, root, a)
+		n, at := 0, ""
+		c := &Copier{Root: root, Pkg: b, Fault: func(step string) error {
+			if n++; n > stop {
+				at = step
+				return errors.New("pulled")
+			}
+			return nil
+		}}
+		if _, err := c.Run(); err == nil {
+			break
+		}
+		if exists(path(root, x100.Symbols)) && exists(path(root, x110.Symbols)) {
+			t.Errorf("stopped at %q: symbols for two firmwares", at)
+		}
+		if b, _ := os.ReadFile(path(root, x100.Symbols)); b != nil {
+			for _, f := range a.Files {
+				if got, _ := os.ReadFile(path(root, f.Name)); string(got) != string(f.Data) {
+					t.Errorf("stopped at %q: %s is not of the old firmware", at, f.Name)
+				}
+			}
+		}
+		install(t, root, b)
+		checkWhole(t, root, b, "finished after "+at)
+	}
+	install(t, root, b)
+	checkWhole(t, root, b, "another firmware")
+	checkUsers(t, root, "another firmware")
+	if s := inspect(t, root); s.Port != x110 || exists(path(root, x100.Symbols)) {
+		t.Errorf("another firmware: %+v", s)
 	}
 }
 
@@ -390,7 +479,7 @@ func TestScript(t *testing.T) {
 	if s := inspect(t, root); s.Bootflag != "ok" {
 		t.Errorf("%+v", s)
 	}
-	if err := WriteScript(root, always); err != nil {
+	if err := WriteScript(root, r6, always); err != nil {
 		t.Fatal(err)
 	}
 	if s := inspect(t, root); s.Bootflag != "" || !s.Script || !s.Empty {
@@ -403,7 +492,7 @@ func TestScript(t *testing.T) {
 		"shopping list": "",
 	} {
 		write(t, root, "BOOTFLAG.TXT", text)
-		if got := readBootflag(root); got != want {
+		if got := readAnswer(root, r6); got != want {
 			t.Errorf("%q: %q", text, got)
 		}
 	}
@@ -422,7 +511,7 @@ func TestLocalCopiesOfTheRepository(t *testing.T) {
 	if repo == "" {
 		t.Skip("MLI_TEST_REPO is not set")
 	}
-	for a, b := range map[string]string{"unlock/script.req": "tools/r6/bootflag-enable/script.req", "unlock/extend.m": "tools/r6/bootflag-enable/extend.m",
+	for a, b := range map[string]string{"../../cameras/R6.190/unlock/script.req": "tools/r6/bootflag-enable/script.req", "../../cameras/R6.190/unlock/extend.m": "tools/r6/bootflag-enable/extend.m",
 		"../../testdata/edit_card_flags.py": "tools/card-flags/edit_card_flags.py"} {
 		x, err1 := os.ReadFile(a)
 		y, err2 := os.ReadFile(filepath.Join(repo, b))
@@ -439,13 +528,13 @@ func TestLocalCopiesOfTheRepository(t *testing.T) {
 		var miss []string
 		for _, m := range strings.Split(string(b), "\n") {
 			m = strings.TrimSpace(m)
-			if m != "" && !strings.HasPrefix(m, "#") && !mlfiles.OursInModules(m+".mo") {
+			if m != "" && !strings.HasPrefix(m, "#") && !r6.Ours(m+".mo") {
 				miss = append(miss, m)
 			}
 		}
 		sort.Strings(miss)
 		if len(miss) > 0 {
-			t.Errorf("%s: add to internal/mlfiles/modules.txt: %v", f, miss)
+			t.Errorf("%s: add to cameras/R6.190/modules.txt: %v", f, miss)
 		}
 	}
 }

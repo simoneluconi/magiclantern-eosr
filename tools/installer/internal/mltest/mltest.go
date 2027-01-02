@@ -11,12 +11,15 @@ import (
 	"sort"
 )
 
-// Autoexec makes a file with the header, the text and the checksum of a real autoexec.bin.
-func Autoexec(commit string, seed int64) []byte {
+// Autoexec makes a file with the header, the text and the checksum of a real autoexec.bin for the R6.
+func Autoexec(commit string, seed int64) []byte { return AutoexecFor("R6", "190", commit, seed) }
+
+// AutoexecFor another camera.
+func AutoexecFor(camera, firmware, commit string, seed int64) []byte {
 	b := make([]byte, 80<<10)
 	rand.New(rand.NewSource(seed)).Read(b)
 	copy(b, []byte{0x00, 0xbf, 0x01, 0xe0})
-	copy(b[64:], fmt.Sprintf("\n\nMagic Lantern 2027-01-01.R6.190\nCamera   : R6\nFirmware : 190\nCommit: %s r6.190-clean\nBuilt on : 2027-01-01 15:48:56 by x@y\n\n\x00", commit))
+	copy(b[64:], fmt.Sprintf("\n\nMagic Lantern 2027-01-01.%s.%s\nCamera   : %[1]s\nFirmware : %[2]s\nCommit: %[3]s r6.190-clean\nBuilt on : 2027-01-01 15:48:56 by x@y\n\n\x00", camera, firmware, commit))
 	var x uint32
 	for i := 0; i < len(b)-4; i += 4 {
 		x ^= binary.LittleEndian.Uint32(b[i:])
@@ -25,11 +28,14 @@ func Autoexec(commit string, seed int64) []byte {
 	return b
 }
 
-// Files of a small release.
-func Files(commit string, seed int64) map[string][]byte {
+// Files of a small release for the R6.
+func Files(commit string, seed int64) map[string][]byte { return FilesFor("R6", "190", commit, seed) }
+
+// FilesFor another camera.
+func FilesFor(camera, firmware, commit string, seed int64) map[string][]byte {
 	data := func(n int) []byte { b := make([]byte, n); rand.New(rand.NewSource(seed + int64(n))).Read(b); return b }
 	return map[string][]byte{
-		"autoexec.bin": Autoexec(commit, seed), "ML/modules/R6_190.sym": data(3000), "ML/modules/lua.mo": data(70000),
+		"autoexec.bin": AutoexecFor(camera, firmware, commit, seed), "ML/modules/" + camera + "_" + firmware + ".sym": data(3000), "ML/modules/lua.mo": data(70000),
 		"ML/modules/silent.hid": {}, "ML/fonts/term12.rbf": data(1780), "ML/scripts/calc.lua": data(512),
 		"ML/scripts/lib/keys.lua": data(4097), "ML/cropmks/CineSco2.bmp": data(7420), "ML/README": data(10),
 	}

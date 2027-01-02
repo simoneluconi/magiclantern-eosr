@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"mlinstaller/cameras"
 )
 
 func TestCleaner(t *testing.T) {
@@ -209,6 +211,35 @@ func TestTexts(t *testing.T) {
 	for _, k := range []string{"no-partition", "bad-size", "not-whole-card", "bad-fs", "locked", "too-big-for-unlock", "fs-for-unlock", "not-mounted", "unreadable", "no-access"} {
 		if reasons[k] == nil {
 			t.Errorf("no text for the card reason %q", k)
+		}
+	}
+	// a camera changes texts that exist, and only those
+	var inside func(path string, base, more any)
+	inside = func(path string, base, more any) {
+		m, ok := more.(map[string]any)
+		b, ok2 := base.(map[string]any)
+		if !ok {
+			if base == nil {
+				t.Errorf("%s: there is no such text", path)
+			}
+			return
+		}
+		for k, v := range m {
+			if !ok2 || b[k] == nil {
+				t.Errorf("%s.%s: there is no such text", path, k)
+				continue
+			}
+			inside(path+"."+k, b[k], v)
+		}
+	}
+	for _, p := range cameras.All {
+		var more map[string]any
+		if err := json.Unmarshal(p.Texts, &more); err != nil {
+			t.Fatal(err)
+		}
+		texts["cameras "+p.ID] = more // for the words below
+		for k, v := range more {
+			inside(p.ID+"."+k, texts[k], v)
 		}
 	}
 	// no word of the trade in what a beginner reads

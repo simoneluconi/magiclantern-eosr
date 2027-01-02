@@ -1,6 +1,6 @@
 # Card installer
 
-A small program for Windows, Mac and Linux that prepares SD cards for Magic Lantern on the EOS R6 (firmware 1.9.0), one step at a time, for people who are not used to computers. It unlocks the camera, prepares a card, updates a card and repairs one.
+A small program for Windows, Mac and Linux that prepares SD cards for Magic Lantern, one step at a time, for people who are not used to computers. It unlocks the camera, prepares a card, updates a card and repairs one. Now it knows one camera, the EOS R6 with firmware 1.9.0; others can be added.
 
 It runs as the normal user and shows its page in the browser, from `127.0.0.1` only. For the one write that needs more rights (the flags in the first sectors of the card) it starts itself again with the system's own permission window. An update of a card that works never asks.
 
@@ -23,18 +23,28 @@ To make the program install the releases of your own repository, change one file
 | Field | What |
 |---|---|
 | `repo` | your repository on GitHub, `owner/name` |
-| `zip_prefix` | how the name of your release zip starts, up to the version: `magiclantern-eosr-R6-1.9.0-v` finds `magiclantern-eosr-R6-1.9.0-v0.6.3.zip` |
 | `guide`, `troubleshooting` | the pages the program links to, inside your repository |
 | `app_id`, `data_folder` | names of your own, so that two versions of the program on one computer don't share their permissions and backups |
 
-All the links in the program come from there. The newest release is asked to GitHub, with the SHA-256 that GitHub gives for the zip. The file is built into the program: changing it later needs a new build.
+All the links in the program come from there. The file is built into the program: changing it later needs a new build. If your releases or your camera are others, look at the camera's folder too.
 
-Look also at these, they belong to the releases of this project:
+## Another camera, or another firmware
 
-- `internal/mlfiles/versions.json`: commit and version of the releases published so far. Empty it (`{}`) if yours are others: the newer ones are learned from your tags.
-- `internal/mlfiles/modules.txt`: names of modules that an update may remove when they are no longer in the zip. Add yours.
+Each camera with one firmware has a folder in [`cameras/`](cameras/), called as its platform in Magic Lantern: [`cameras/R6.190`](cameras/R6.190/). To add one, add a folder; no code has to change as long as the camera is unlocked in the same way, or needs no unlocking. The program then asks which camera and which firmware the user has, and recognises the cards by themselves.
 
-The camera is **not** in that file. Firmware 1.9.0, its signature in the unlock script, the checks of `autoexec.bin` and the name of the symbol file belong together: for another camera all of them have to change, and be tried on it.
+| File | What |
+|---|---|
+| `camera.json` | `name` and `firmware` as the camera shows them; `zip_prefix`, how the name of the release zip starts, up to the version; `symbols`, the symbol file; `autoexec`, how its `autoexec.bin` is recognised: the lines `Camera   :` and `Firmware :` in it, the first bytes in hex, and `xor` if the build ends with the checksum word. `repo` only if its releases are in another repository |
+| `unlock` in `camera.json`, and the folder `unlock/` | how the camera is made to start from a card, once. Leave it out if nothing is needed. The method `script` puts the files of `unlock/` on a FAT32 card of 32 GB or less marked `SCRIPT`; `answer` is the file the camera writes, `begins`, `ok` and `mismatch` what it says in it |
+| `texts.en.json` | the texts that are different for this camera: where to find the firmware, the steps on the camera, what to press. Anything from `internal/app/web/texts.en.json` can be changed here. `{camera}` and `{firmware}` become its name and number |
+| `versions.json` | commit and version of the releases published so far, `{}` for none: the newer ones are learned from the tags |
+| `modules.txt` | names of all modules ever shipped: only these may be removed by an update |
+
+Two firmwares of one camera are two folders with the same `name`. Who updates the camera's firmware can update the same card.
+
+A camera that is unlocked in **another way** needs a new method: in `cameras/cameras.go` and in the jobs of `internal/app/app.go`. In `cameras/testports` there is a made-up camera with two firmwares and nothing to unlock, for the tests.
+
+Before publishing a new camera try everything on a real one: a wrong `unlock` or a card marked to start without a whole `autoexec.bin` can stop it at power-on, until the battery is taken out.
 
 ## Where things are
 
@@ -42,6 +52,7 @@ The camera is **not** in that file. Firmware 1.9.0, its signature in the unlock 
 |---|---|
 | `internal/app/web/texts.en.json` | every text of the page, to translate |
 | `internal/app/web/page.js`, `pictures.js` | the screens and the drawings |
+| `cameras` | what is special for each camera |
 | `internal/app` | the local web server and the jobs |
 | `internal/cardfiles` | what is on a card, copying a release to it, the unlock script |
 | `internal/mlfiles` | releases: GitHub, the zip, which version an `autoexec.bin` is |
@@ -49,7 +60,7 @@ The camera is **not** in that file. Firmware 1.9.0, its signature in the unlock 
 | `internal/helper` | the part with administrator rights, with all its checks |
 | `internal/disk` | finding, opening, unmounting cards, one file for each system |
 
-For a new release nothing has to change here: the newest one is found on GitHub by the name of its zip, and the names of versions come from the tags. When a module with a new name is added to the project, add it to `internal/mlfiles/modules.txt`.
+For a new release nothing has to change here: the newest one is found on GitHub by the name of its zip, and the names of versions come from the tags. When a module with a new name is added to the project, add it to the camera's `modules.txt`.
 
 ## Tests
 

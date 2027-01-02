@@ -1,0 +1,28 @@
+{
+  "camera": {
+    "note": "The **R6 Mark II** and the **R6 V** are different cameras. If you have one of those, choose Another camera."
+  },
+  "firmware": {
+    "steps": ["Switch the camera on.", "Press **MENU**.", "Go to the tab with the **wrench**, last page.", "Look at the bottom line: **Firmware**."],
+    "note": "You don't see that line? Turn the dial on top of the camera to **P** and look again."
+  },
+  "wrongFirmware": {
+    "text": "Is your number lower? Canon's website has the free update 1.9.0 for the EOS R6. Install it, then start this program again."
+  },
+  "keys": {
+    "steps": [
+      {"title": "Put the card in slot 2", "text": "The camera must be **off**. Slot 2 is the one nearer to the lens. It doesn't work in slot 1.", "pic": "slot2"},
+      {"title": "Switch the camera on", "text": "It starts as usual.", "pic": "power"},
+      {"title": "Press the Playback button", "text": "It's the button with the triangle, below the large dial.", "pic": "play"},
+      {"title": "Press SET", "text": "It's the button in the middle of the large dial.", "pic": "set"},
+      {"title": "Wait a few seconds", "text": "The screen may not change. That's normal.", "pic": "wait", "seconds": 10},
+      {"title": "Switch the camera off", "text": "Then take the card out.", "pic": "powerOff"}
+    ]
+  },
+  "answer": {
+    "no": {"text": "The camera didn't run the small program. Most of the time the card was in the wrong slot. It must be in **slot 2**, the one nearer to the lens."}
+  },
+  "ready": {
+    "steps": ["With the camera **off**, put the card in. Both slots work.", "Switch the camera **on**. It looks the same as always.", "Press the button with the **trash can**. The Magic Lantern menu opens."]
+  }
+}

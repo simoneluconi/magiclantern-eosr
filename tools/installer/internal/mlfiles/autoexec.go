@@ -1,70 +1,71 @@
-// Package mlfiles knows the files of Magic Lantern for the R6: how to tell a whole autoexec.bin from a broken one,
-// which release it is, and what a release zip must look like.
+// Package mlfiles knows the files of Magic Lantern: how to tell a whole autoexec.bin from a broken one, for which
+// camera and which release it is, and what a release zip must look like.
 package mlfiles
 
 import (
 	"bytes"
-	_ "embed"
 	"encoding/binary"
-	"encoding/json"
 	"regexp"
 	"strings"
+
+	"mlinstaller/cameras"
 )
 
 // Autoexec is what an autoexec.bin says about itself.
 type Autoexec struct {
-	Whole  bool   // complete, and made for the R6 with firmware 1.9.0
-	Commit string // "5367574b6"
-	Built  string // "2027-01-01"
+	Whole  bool          // complete, and made for a camera and firmware we know: Port
+	Port   *cameras.Port // also if it isn't whole, as long as its text can be read
+	Commit string        // "5367574b6"
+	Built  string        // "2027-01-01"
 }
 
 var (
-	autoexecHead = []byte{0x00, 0xbf, 0x01, 0xe0}
-	reCommit     = regexp.MustCompile(`\nCommit: ([0-9a-f]{7,40})`)
-	reBuilt      = regexp.MustCompile(`\nBuilt on : (\d{4}-\d\d-\d\d)`)
+	reCamera   = regexp.MustCompile(`\nCamera   : ([0-9A-Za-z]+)`)
+	reFirmware = regexp.MustCompile(`\nFirmware : ([0-9A-Za-z]+)`)
+	reCommit   = regexp.MustCompile(`\nCommit: ([0-9a-f]{7,40})`)
+	reBuilt    = regexp.MustCompile(`\nBuilt on : (\d{4}-\d\d-\d\d)`)
 )
 
-// ReadAutoexec checks an autoexec.bin. The build adds a last word that makes the XOR of the whole file zero
-// (build_tools/xor_chk.c), and the text with camera, firmware and commit is near the start.
+func first(re *regexp.Regexp, b []byte) string {
+	if m := re.FindSubmatch(b); m != nil {
+		return string(m[1])
+	}
+	return ""
+}
+
+// ReadAutoexec checks an autoexec.bin. The text with camera, firmware and commit is near the start. Where the build
+// adds a last word that makes the XOR of the whole file zero (build_tools/xor_chk.c), every damage is found.
 func ReadAutoexec(b []byte) Autoexec {
-	var a Autoexec
 	head := b[:min(len(b), 1024)]
-	if m := reCommit.FindSubmatch(head); m != nil {
-		a.Commit = string(m[1])
+	a := Autoexec{Commit: first(reCommit, head), Built: first(reBuilt, head)}
+	camera, firmware := first(reCamera, head), first(reFirmware, head)
+	for _, p := range cameras.All {
+		if p.Autoexec.Camera == camera && p.Autoexec.Firmware == firmware {
+			a.Port = p
+		}
 	}
-	if m := reBuilt.FindSubmatch(head); m != nil {
-		a.Built = string(m[1])
-	}
-	if len(b) < 64<<10 || len(b)%4 != 0 || !bytes.HasPrefix(b, autoexecHead) ||
-		!bytes.Contains(head, []byte("\nCamera   : R6\n")) || !bytes.Contains(head, []byte("\nFirmware : 190\n")) {
+	if a.Port == nil || len(b) < 64<<10 || len(b)%4 != 0 || !bytes.HasPrefix(b, a.Port.StartBytes()) {
 		return a
 	}
 	var x uint32
-	for i := 0; i < len(b); i += 4 {
+	for i := 0; i < len(b) && a.Port.Autoexec.XOR; i += 4 {
 		x ^= binary.LittleEndian.Uint32(b[i:])
 	}
 	a.Whole = x == 0
 	return a
 }
 
-//go:embed versions.json
-var versionsJSON []byte
-
-// versions: first 9 digits of the commit -> release, for the releases published before this program was built
-var versions = func() map[string]string {
-	m := map[string]string{}
-	if err := json.Unmarshal(versionsJSON, &m); err != nil {
-		panic(err)
-	}
-	return m
-}()
+// OtherCamera tells if this autoexec.bin is Magic Lantern for something that this program doesn't know.
+func OtherCamera(b []byte) bool {
+	return ReadAutoexec(b).Port == nil && (first(reCamera, b) != "" || first(reFirmware, b) != "")
+}
 
 // VersionOf names the release built from this commit, or "". more holds releases learned from GitHub.
-func VersionOf(commit string, more map[string]string) string {
-	if len(commit) < 7 {
+func VersionOf(p *cameras.Port, commit string, more map[string]string) string {
+	if p == nil || len(commit) < 7 {
 		return ""
 	}
-	for _, m := range []map[string]string{more, versions} {
+	for _, m := range []map[string]string{more, p.Versions} {
 		for c, v := range m {
 			if strings.HasPrefix(c, commit) || strings.HasPrefix(commit, c) {
 				return v
@@ -83,23 +84,4 @@ func Published(commit, version string, more map[string]string) bool {
 		}
 	}
 	return true
-}
-
-// module names this project has shipped: only these may be removed from ML/modules by an update
-//
-//go:embed modules.txt
-var modulesTXT string
-
-var ourModules = func() map[string]bool {
-	m := map[string]bool{}
-	for _, f := range strings.Fields(modulesTXT) {
-		m[strings.ToLower(f)] = true
-	}
-	return m
-}()
-
-// OursInModules: is this file name in ML/modules one that this project has shipped at some time?
-func OursInModules(name string) bool {
-	base, ext, _ := strings.Cut(strings.ToLower(name), ".")
-	return (ext == "mo" || ext == "hid") && ourModules[base] || base == "r6_190" && ext == "sym"
 }

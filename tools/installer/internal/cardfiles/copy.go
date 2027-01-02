@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"mlinstaller/cameras"
 	"mlinstaller/internal/disk"
 	"mlinstaller/internal/mlfiles"
 )
@@ -102,7 +103,8 @@ func (c *Copier) Stale() []string {
 	list, _ := os.ReadDir(path(c.Root, "ML/modules"))
 	var out []string
 	for _, e := range list {
-		if name := "ML/modules/" + e.Name(); !e.IsDir() && mlfiles.OursInModules(e.Name()) && c.Pkg.Get(name) == nil {
+		ours := slices.ContainsFunc(cameras.All, func(p *cameras.Port) bool { return p.SameCamera(c.Pkg.Port) && p.Ours(e.Name()) })
+		if name := "ML/modules/" + e.Name(); !e.IsDir() && ours && c.Pkg.Get(name) == nil {
 			out = append(out, name)
 		}
 	}
@@ -132,7 +134,8 @@ func (c *Copier) Run() (Result, error) {
 	if err != nil {
 		return r, err
 	}
-	if s.Kind == Other {
+	// the same camera with another firmware is fine: its card moves on together with it
+	if s.Kind == Other || s.Kind != Plain && s.Port != nil && !s.Port.SameCamera(c.Pkg.Port) {
 		return r, ErrOther
 	}
 	for try := 0; ; try++ {
@@ -155,13 +158,13 @@ func (c *Copier) Run() (Result, error) {
 }
 
 func (c *Copier) swapIn(bad []mlfiles.File, stale []string, s State, r *Result) error {
-	stage := path(c.Root, stageName)
+	stage, symbols := path(c.Root, stageName), c.Pkg.Port.Symbols
 	// a symbol file that is already right next to an autoexec.bin that isn't: it must go and come back too
 	has := func(name string) bool {
 		return slices.ContainsFunc(bad, func(f mlfiles.File) bool { return f.Name == name })
 	}
-	if has(mlfiles.AutoexecName) && !has(mlfiles.SymName) {
-		bad = append(bad, *c.Pkg.Get(mlfiles.SymName))
+	if has(mlfiles.AutoexecName) && !has(symbols) {
+		bad = append(bad, *c.Pkg.Get(symbols))
 	}
 	if err := c.still(); err != nil {
 		return err
@@ -179,7 +182,7 @@ func (c *Copier) swapIn(bad []mlfiles.File, stale []string, s State, r *Result) 
 	if err := os.MkdirAll(stage, 0o777); err != nil {
 		return err
 	}
-	if err := writeMarker(c.Root, marker{State: "updating", Version: c.Pkg.Version, FlagsOn: s.FlagsOn, NeedFlags: s.NeedFlags}); err != nil {
+	if err := writeMarker(c.Root, marker{State: "updating", Port: c.Pkg.Port.ID, Version: c.Pkg.Version, FlagsOn: s.FlagsOn, NeedFlags: s.NeedFlags}); err != nil {
 		return err
 	}
 	total, done := 0, 0
@@ -225,12 +228,17 @@ func (c *Copier) swapIn(bad []mlfiles.File, stale []string, s State, r *Result) 
 		r.Written = append(r.Written, f.Name)
 		return nil
 	}
-	if has(mlfiles.SymName) {
-		if err := c.step("remove %s", mlfiles.SymName); err != nil {
-			return err
-		}
-		if err := remove(path(c.Root, mlfiles.SymName)); err != nil {
-			return err
+	if has(symbols) {
+		for _, p := range cameras.All { // also the ones for another firmware of this camera
+			if p != c.Pkg.Port && !exists(path(c.Root, p.Symbols)) {
+				continue
+			}
+			if err := c.step("remove %s", p.Symbols); err != nil {
+				return err
+			}
+			if err := remove(path(c.Root, p.Symbols)); err != nil {
+				return err
+			}
 		}
 		if err := disk.SyncVolume(c.Root); err != nil { // before anything else changes
 			return err
@@ -239,7 +247,7 @@ func (c *Copier) swapIn(bad []mlfiles.File, stale []string, s State, r *Result) 
 	sym, auto := -1, -1
 	for i, f := range bad {
 		switch f.Name {
-		case mlfiles.SymName:
+		case symbols:
 			sym = i
 		case mlfiles.AutoexecName:
 			auto = i
@@ -287,7 +295,7 @@ func (c *Copier) finish() error {
 // NeedFlags remembers on the card that its flags still have to be written. Until Complete it's an unfinished card.
 func (c *Copier) NeedFlags() error {
 	m, _ := readMarker(c.Root)
-	m.State, m.Version, m.NeedFlags, m.FlagsOn = "updating", c.Pkg.Version, true, ""
+	m.State, m.Port, m.Version, m.NeedFlags, m.FlagsOn = "updating", c.Pkg.Port.ID, c.Pkg.Version, true, ""
 	return c.mark(m)
 }
 
@@ -295,7 +303,7 @@ func (c *Copier) NeedFlags() error {
 // the flags were verified, so that the next update doesn't have to ask for administrator rights to look at them.
 func (c *Copier) Complete(serial string) error {
 	m, ok := readMarker(c.Root)
-	want := marker{About: m.About, State: "complete", Version: c.Pkg.Version, FlagsOn: m.FlagsOn}
+	want := marker{About: m.About, State: "complete", Port: c.Pkg.Port.ID, Version: c.Pkg.Version, FlagsOn: m.FlagsOn}
 	if serial != "" {
 		want.FlagsOn = serial
 	}

@@ -1,0 +1,14 @@
+{
+  "name": "EOS R6",
+  "firmware": "1.9.0",
+  "zip_prefix": "magiclantern-eosr-R6-1.9.0-v",
+  "symbols": "ML/modules/R6_190.sym",
+  "autoexec": { "camera": "R6", "firmware": "190", "starts": "00bf01e0", "xor": true },
+  "unlock": {
+    "method": "script",
+    "answer": "BOOTFLAG.TXT",
+    "begins": "fw signature",
+    "ok": "EnableBootDisk() called",
+    "mismatch": "signature mismatch"
+  }
+}

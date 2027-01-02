@@ -10,11 +10,12 @@ import (
 	"path"
 	"sort"
 	"strings"
+
+	"mlinstaller/cameras"
 )
 
 const (
 	AutoexecName = "autoexec.bin"
-	SymName      = "ML/modules/R6_190.sym"
 	MaxZip       = 64 << 20
 	maxUnpacked  = 128 << 20
 	maxFiles     = 4000
@@ -32,11 +33,12 @@ type Package struct {
 	Files    []File
 	Version  string // "0.6.3", or "" if the release can't be told
 	Autoexec Autoexec
+	Port     *cameras.Port
 }
 
 var (
 	ErrNotZip     = errors.New("not a zip, or a damaged one")
-	ErrNotRelease = errors.New("not a Magic Lantern zip for the EOS R6")
+	ErrNotRelease = errors.New("not a Magic Lantern zip for a camera we know")
 )
 
 // Get returns a file of the package, or nil.
@@ -68,7 +70,7 @@ func safeName(n string) bool {
 }
 
 // OpenPackage reads a release zip into memory (about 3 MB) and checks it: every file against its own CRC, only
-// names that belong on the card, a whole autoexec.bin for the R6, and its symbol file.
+// names that belong on the card, a whole autoexec.bin for a camera we know, and its symbol file.
 func OpenPackage(data []byte, more map[string]string) (*Package, error) {
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -110,14 +112,18 @@ func OpenPackage(data []byte, more map[string]string) (*Package, error) {
 		sum := sha256.Sum256(b)
 		p.Files = append(p.Files, File{f.Name, b, hex.EncodeToString(sum[:])})
 	}
-	a, s := p.Get(AutoexecName), p.Get(SymName)
-	if a == nil || s == nil || len(s.Data) == 0 {
+	a := p.Get(AutoexecName)
+	if a == nil {
 		return nil, ErrNotRelease
 	}
 	if p.Autoexec = ReadAutoexec(a.Data); !p.Autoexec.Whole {
 		return nil, ErrNotRelease
 	}
-	p.Version = VersionOf(p.Autoexec.Commit, more)
+	p.Port = p.Autoexec.Port
+	if s := p.Get(p.Port.Symbols); s == nil || len(s.Data) == 0 {
+		return nil, ErrNotRelease
+	}
+	p.Version = VersionOf(p.Port, p.Autoexec.Commit, more)
 	sort.Slice(p.Files, func(i, j int) bool { return p.Files[i].Name < p.Files[j].Name })
 	return p, nil
 }

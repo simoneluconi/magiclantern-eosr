@@ -61,7 +61,7 @@ func versionInfo(version string) []byte {
 	str := func(k, v string) []byte { return versionBlock(k, true, wide(v)) }
 	return versionBlock("VS_VERSION_INFO", false, fixed.Bytes(),
 		versionBlock("StringFileInfo", true, nil, versionBlock("040904B0", true, nil,
-			str("FileDescription", "Magic Lantern card installer"), str("ProductName", "Magic Lantern card installer (EOS R6)"),
+			str("FileDescription", "Magic Lantern card installer (unofficial)"), str("ProductName", "Magic Lantern card installer (unofficial)"),
 			str("FileVersion", version), str("ProductVersion", version), str("OriginalFilename", file+"-Windows.exe"),
 			str("LegalCopyright", "GPL v2. A community project, not made by Canon."))),
 		versionBlock("VarFileInfo", true, nil, versionBlock("Translation", false, []byte{0x09, 0x04, 0xB0, 0x04})))

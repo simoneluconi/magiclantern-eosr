@@ -1,4 +1,4 @@
-// Magic Lantern card installer: prepares SD cards for Magic Lantern on the Canon EOS R6, one step at a time.
+// Magic Lantern card installer: prepares SD cards for Magic Lantern, one step at a time. The cameras are in cameras/.
 package main
 
 import (

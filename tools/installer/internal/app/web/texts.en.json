@@ -21,7 +21,7 @@
   },
 
   "welcome": {
-    "title": "Magic Lantern for your Canon EOS R6",
+    "title": "Magic Lantern for your {camera}",
     "text": "This program prepares your memory card. It shows you one step at a time, and it checks each one.",
     "needs": ["Your camera, with a charged battery", "A memory card. The first time, one of 32 GB or less", "A card reader in this computer, or a USB one"],
     "note": "Magic Lantern stays on the card. Your camera's own software isn't replaced: with another card in, the camera works as it always did."
@@ -29,23 +29,24 @@
   "camera": {
     "title": "Which camera do you have?",
     "text": "The name is written on the camera.",
-    "yes": "EOS R6", "no": "Another camera",
-    "note": "The **R6 Mark II** and the **R6 V** are different cameras. If you have one of those, choose Another camera."
+    "no": "Another camera",
+    "note": ""
   },
   "wrongCamera": {
     "title": "This won't work on your camera",
-    "text": "This version of Magic Lantern is only for the EOS R6. Nothing was changed on your card or your camera.",
+    "text": "This version of Magic Lantern is only for: {list}. Nothing was changed on your card or your camera.",
     "link": "See the project page"
   },
   "firmware": {
     "title": "Which firmware does the camera have?",
-    "steps": ["Switch the camera on.", "Press **MENU**.", "Go to the tab with the **wrench**, last page.", "Look at the bottom line: **Firmware**."],
-    "yes": "It says 1.9.0", "no": "Another number",
-    "note": "You don't see that line? Turn the dial on top of the camera to **P** and look again."
+    "steps": ["Switch the camera on.", "Press **MENU**.", "Go to the tab with the **wrench** and look for the line **Firmware**."],
+    "yes": "It says {v}", "no": "Another number",
+    "note": ""
   },
   "wrongFirmware": {
-    "title": "The camera needs firmware 1.9.0",
-    "text": "Is your number lower? Canon's website has the free update 1.9.0 for the EOS R6. Install it, then start this program again.",
+    "title": "The camera needs firmware {firmware}",
+    "titleMany": "The camera needs one of these: firmware {list}",
+    "text": "Is your number lower? Canon's website has free updates for the {camera}. Install the right one, then start this program again.",
     "text2": "Is your number higher? Then Magic Lantern doesn't work with it yet.",
     "link": "See the project page"
   },
@@ -123,10 +124,10 @@
   "keys": {
     "lead": "On the camera, step {n} of {total}",
     "steps": [
-      {"title": "Put the card in slot 2", "text": "The camera must be **off**. Slot 2 is the one nearer to the lens. It doesn't work in slot 1.", "pic": "slot2"},
+      {"title": "Put the card in the camera", "text": "The camera must be **off**.", "pic": "power"},
       {"title": "Switch the camera on", "text": "It starts as usual.", "pic": "power"},
-      {"title": "Press the Playback button", "text": "It's the button with the triangle, below the large dial.", "pic": "play"},
-      {"title": "Press SET", "text": "It's the button in the middle of the large dial.", "pic": "set"},
+      {"title": "Press the Playback button", "text": "It's the button with the triangle.", "pic": "play"},
+      {"title": "Press SET", "text": "", "pic": "set"},
       {"title": "Wait a few seconds", "text": "The screen may not change. That's normal.", "pic": "wait", "seconds": 10},
       {"title": "Switch the camera off", "text": "Then take the card out.", "pic": "powerOff"}
     ]
@@ -136,9 +137,9 @@
     "text": "We look by ourselves if the camera is unlocked.",
     "wrong": "This isn't the card we prepared. Put in the small card that was in the camera.",
     "ready": {"title": "This card can unlock your camera", "text": "The small program is on it already. What comes now are a few steps on the camera.", "button": "Show me the steps"},
-    "no": {"title": "The camera isn't unlocked yet", "text": "The camera didn't run the small program. Most of the time the card was in the wrong slot. It must be in **slot 2**, the one nearer to the lens.", "button": "Do the camera steps again"},
+    "no": {"title": "The camera isn't unlocked yet", "text": "The camera didn't run the small program.", "button": "Do the camera steps again"},
     "partial": {"title": "The camera stopped halfway", "text": "The small program started but didn't finish. Do it again, and wait ten seconds before you switch the camera off.", "button": "Do the camera steps again"},
-    "mismatch": {"title": "The camera's firmware isn't 1.9.0", "text": "The camera said no, and nothing was changed on it. Look at the firmware number again: it must be 1.9.0.", "button": "Show me where to look"}
+    "mismatch": {"title": "The camera's firmware isn't {firmware}", "text": "The camera said no, and nothing was changed on it. Look at the firmware number again: it must be {firmware}.", "button": "Show me where to look"}
   },
   "unlocked": {
     "title": "Your camera is unlocked",
@@ -151,7 +152,7 @@
     "titleUpdate": "The card is updated",
     "titleSame": "Everything was already right",
     "version": "It has Magic Lantern {v}.",
-    "steps": ["With the camera **off**, put the card in. Both slots work.", "Switch the camera **on**. It looks the same as always.", "Press the button with the **trash can**. The Magic Lantern menu opens."],
+    "steps": ["With the camera **off**, put the card in.", "Switch the camera **on**. It looks the same as always.", "Press the button with the **trash can**. The Magic Lantern menu opens."],
     "yes": "The menu opens", "no": "The menu doesn't open"
   },
   "done": {
@@ -186,7 +187,8 @@
     "not-mounted": "The computer can't open this card. Take it out and put it in again.",
     "unreadable": "The computer can't read this card. Take it out and put it in again.",
     "no-access": "The computer doesn't let this program see the card.",
-    "other": "This card has Magic Lantern for another camera. Use another card, or format this one in your R6."
+    "other": "This card has Magic Lantern for another camera. Use another card, or format this one in your camera.",
+    "otherKnown": "This card has Magic Lantern for the {name}. Use another card, or format this one in your camera."
   },
   "danger": "**Don't put this card in the camera until we have finished it:** the camera may not switch on. If that happens, take the battery out and use another card.",
   "problems": {
@@ -197,7 +199,7 @@
     "write-damaged": {"title": "This card may be worn out", "text": "It doesn't keep what the computer writes. Copy your photos to the computer, then use another card.", "button": "Use another card", "action": "card"},
     "check-failed": {"title": "The card doesn't keep the files well", "text": "We copied the files more than once, and they still aren't right on the card. Use another card.", "button": "Use another card", "action": "card"},
     "no-space": {"title": "The card is full", "text": "Magic Lantern needs a little room: about 10 MB. Copy some photos to the computer and delete them from the card.", "button": "Try again", "action": "card"},
-    "other-camera": {"title": "This card belongs to another camera", "text": "It has Magic Lantern for a different camera. Use another card, or format this one in your R6.", "button": "Use another card", "action": "card"},
+    "other-camera": {"title": "This card belongs to another camera", "text": "It has Magic Lantern for a different camera. Use another card, or format this one in your camera.", "button": "Use another card", "action": "card"},
     "locked": {"title": "The card is locked", "text": "Take the card out. Move the small switch on its side up, towards the metal contacts. Put it in again.", "button": "Try again", "action": "card"},
     "busy": {"title": "Another program is using the card", "text": "Close the windows that show the card and the programs that have photos open. Then try again.", "button": "Try again", "action": "retry"},
     "declined": {"title": "The computer didn't get your permission", "text": "Without it we can't finish the card. Nothing is broken: try again and say yes.", "button": "Try again", "action": "retry"},

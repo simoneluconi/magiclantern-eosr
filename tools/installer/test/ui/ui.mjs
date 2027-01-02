@@ -74,7 +74,7 @@ async function shot(name, width = 1180) {
   texts.push(`--- ${file}${tall > 820 ? "  (height " + tall + ")" : ""}\n${text}`);
 }
 async function open(system, set = {}) {
-  await rig("set", { values: { system, github_up: true, permission: "yes", latest: "0.6.3", ...set } });
+  await rig("set", { values: { system, github_up: true, permission: "yes", latest: "0.6.3", cameras: "", ...set } });
   const url = await rig("restart");
   await cdp("Page.navigate", { url: "about:blank" });
   await cdp("Page.navigate", { url });
@@ -221,6 +221,20 @@ try {
   await rig("restart").catch(() => 0); // the program goes away under the page
   await at("lost", 15000); await shot("lost"); await remove();
   await open("windows"); await at("welcome"); await click("Close the program"); await at("closed"); await shot("closed");
+
+  // ---- a program that knows several cameras: a made-up one, with two firmwares and nothing to unlock
+  await open("windows", { cameras: "1" }); await at("welcome"); await shot("several-welcome"); await click("Start");
+  await at("camera"); await shot("several-camera"); await click("Another camera"); await at("wrong-camera"); await shot("several-wrong-camera"); await click("Back");
+  await click("EOS R6"); await at("firmware"); await click("It says 1.9.0"); await until("the unlock", "!!document.getElementById('choose-first')"); await click("Back"); await click("Back");
+  await click("EOS X1"); await at("firmware"); await shot("several-firmware"); await click("Another number"); await at("wrong-firmware"); await shot("several-wrong-firmware"); await click("Back");
+  await click("It says 1.0.0"); await at("choose"); expect("nothing to unlock", await js("!!document.getElementById('choose-first')"), false); await shot("several-choose");
+  await click("Prepare another card"); await click("I've done it"); await insert("x1"); await until("the card", "!!document.querySelector('.sd .btn')"); await click("Use this card");
+  await at("confirm-install"); await click("Yes, go on"); await at("ready"); await shot("several-ready"); await remove();
+  await js("start()"); await at("welcome"); await insert("x1"); await at("found-newest"); await shot("several-found"); await click("Do something else"); await questions();
+  await click("Prepare another card"); await click("I've done it"); await until("the other camera's card", "!!document.querySelector('.sd.no')"); await shot("several-other-card"); await remove();
+  await js("start()"); await at("welcome"); await click("Start"); await click("EOS X1"); await click("It says 1.1.0"); await click("Update a card"); // the camera has a new firmware now
+  await insert("x1"); await until("the card", "!!document.querySelector('.sd .btn')"); await click("Use this card"); await at("confirm-install"); await click("Yes, go on"); await at("ready");
+  await until("its version", "document.querySelector('main').innerText.includes('0.2')"); await remove();
 
   // ---- every problem text, and a narrow window
   await open("darwin"); await at("welcome");

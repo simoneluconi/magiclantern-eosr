@@ -15,8 +15,11 @@ import (
 	"strings"
 	"testing"
 
+	"mlinstaller/cameras"
 	"mlinstaller/internal/mltest"
 )
+
+var r6 = cameras.ByID("R6.190")
 
 func TestRealReleases(t *testing.T) {
 	dir := os.Getenv("MLI_TEST_ZIPS")
@@ -35,7 +38,7 @@ func TestRealReleases(t *testing.T) {
 			t.Errorf("%s recognised as %q", f, p.Version)
 		}
 		for _, x := range p.Files {
-			if strings.HasPrefix(x.Name, "ML/modules/") && !OursInModules(x.Name[len("ML/modules/"):]) {
+			if strings.HasPrefix(x.Name, "ML/modules/") && !r6.Ours(x.Name[len("ML/modules/"):]) {
 				t.Errorf("%s is missing in modules.txt", x.Name)
 			}
 		}
@@ -47,7 +50,7 @@ func TestRealReleases(t *testing.T) {
 
 func TestAutoexec(t *testing.T) {
 	b := mltest.Autoexec("5367574b6", 1)
-	if a := ReadAutoexec(b); !a.Whole || a.Commit != "5367574b6" || VersionOf(a.Commit, nil) != "0.6.2" {
+	if a := ReadAutoexec(b); !a.Whole || a.Commit != "5367574b6" || VersionOf(a.Port, a.Commit, nil) != "0.6.2" {
 		t.Errorf("%+v", a)
 	}
 	for i := 0; i < len(b); i += 997 {
@@ -62,10 +65,10 @@ func TestAutoexec(t *testing.T) {
 			t.Errorf("cut at %d not seen", n)
 		}
 	}
-	if v := VersionOf("abcdef012", map[string]string{"abcdef0123456789": "9.9.9"}); v != "9.9.9" {
+	if v := VersionOf(r6, "abcdef012", map[string]string{"abcdef0123456789": "9.9.9"}); v != "9.9.9" {
 		t.Errorf("from GitHub's tags: %q", v)
 	}
-	if VersionOf("", nil) != "" || VersionOf("5", nil) != "" {
+	if VersionOf(r6, "", nil) != "" || VersionOf(r6, "5", nil) != "" {
 		t.Error("short commit accepted")
 	}
 }
@@ -107,7 +110,7 @@ func TestBadZips(t *testing.T) {
 		"drive":           {with(func(m map[string][]byte) { m["ML/C:x"] = nil }), ErrNotRelease},
 		"same name":       {with(func(m map[string][]byte) { m["ML/readme"] = nil }), ErrNotRelease},
 		"no autoexec":     {with(func(m map[string][]byte) { delete(m, AutoexecName) }), ErrNotRelease},
-		"no symbols":      {with(func(m map[string][]byte) { delete(m, SymName) }), ErrNotRelease},
+		"no symbols":      {with(func(m map[string][]byte) { delete(m, r6.Symbols) }), ErrNotRelease},
 		"broken autoexec": {with(func(m map[string][]byte) { m[AutoexecName] = m[AutoexecName][:70000] }), ErrNotRelease},
 		"other camera": {with(func(m map[string][]byte) {
 			m[AutoexecName] = bytes.Replace(m[AutoexecName], []byte("Camera   : R6"), []byte("Camera   : R5"), 1)
@@ -139,6 +142,9 @@ func TestGitHub(t *testing.T) {
 			w.WriteHeader(status)
 			fmt.Fprintf(w, `{"tag_name":"v0.6.2","assets":[{"name":"card-installer-windows.zip","size":5,"state":"uploaded","digest":"%s","browser_download_url":"%s/x"},
 				{"name":"%s","size":%d,"state":"uploaded","digest":"%s","browser_download_url":"%s/f.zip"}]}`, digest, srv.URL, name, size, digest, srv.URL)
+		case "/releases": // the one before the newest has the zip
+			fmt.Fprintf(w, `[{"tag_name":"v9","draft":true,"assets":[{"name":"magiclantern-eosr-R6-1.9.0-v9.zip","size":1,"state":"uploaded"}]},{"tag_name":"x","assets":[]},
+				{"tag_name":"older","assets":[{"name":"magiclantern-eosr-R6-1.9.0-v0.6.1.zip","size":7,"state":"uploaded","digest":"%s","browser_download_url":"%s/f.zip"}]}]`, digest, srv.URL)
 		case "/tags":
 			fmt.Fprint(w, `[{"name":"v9.0.0","commit":{"sha":"0123456789012345678901234567890123456789"}},{"name":"release_200D","commit":{"sha":"1123456789012345678901234567890123456789"}}]`)
 		default:
@@ -146,19 +152,22 @@ func TestGitHub(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	defer func(a, b string) { API, DownloadPrefix = a, b }(API, DownloadPrefix)
-	API, DownloadPrefix = srv.URL, srv.URL+"/"
+	defer func(a func(*cameras.Port) string, b string) { API, DownloadPrefix = a, b }(API, DownloadPrefix)
+	API, DownloadPrefix = func(*cameras.Port) string { return srv.URL }, srv.URL+"/"
 	ctx := context.Background()
 
-	r, err := Latest(ctx)
+	r, err := Latest(ctx, r6)
 	if err != nil || r.Version != "0.6.2" || r.Name != name {
 		t.Fatalf("%+v %v", r, err)
 	}
 	if b, err := Download(ctx, r, nil); err != nil || !bytes.Equal(b, data) {
 		t.Errorf("download: %v", err)
 	}
-	if m := Tags(ctx); VersionOf("012345678", m) != "9.0.0" || len(m) != 1 {
+	if m := Tags(ctx, r6, r); VersionOf(r6, "012345678", m) != "9.0.0" || len(m) != 1 {
 		t.Errorf("tags: %v", m)
+	}
+	if m := Tags(ctx, r6, Release{Version: "1.2", Tag: "release_200D"}); VersionOf(r6, "112345678", m) != "1.2" || len(m) != 2 {
+		t.Errorf("a tag without the version: %v", m)
 	}
 	serve = bytes.Clone(data)
 	serve[100] ^= 1
@@ -174,16 +183,16 @@ func TestGitHub(t *testing.T) {
 		t.Errorf("long download: %v", err)
 	}
 	digest = ""
-	if _, err := Latest(ctx); !errors.Is(err, ErrNoRelease) {
+	if _, err := Latest(ctx, r6); !errors.Is(err, ErrNoRelease) {
 		t.Errorf("no checksum: %v", err)
 	}
-	digest, name = "sha256:"+hex.EncodeToString(sum[:]), "magiclantern-eosr-R5II-1.3.2-v0.1.zip"
-	if _, err := Latest(ctx); !errors.Is(err, ErrNoRelease) {
-		t.Errorf("only another camera: %v", err)
+	digest, name = "sha256:"+hex.EncodeToString(sum[:]), "magiclantern-eosr-X1-1.0.0-v0.1.zip"
+	if r, err := Latest(ctx, r6); err != nil || r.Version != "0.6.1" {
+		t.Errorf("the newest is for another camera: %+v %v", r, err)
 	}
 	for code, want := range map[int]error{403: ErrLimit, 429: ErrLimit, 404: ErrNoRelease, 502: ErrOffline} {
 		status = code
-		if _, err := Latest(ctx); !errors.Is(err, want) {
+		if _, err := Latest(ctx, r6); !errors.Is(err, want) {
 			t.Errorf("answer %d: %v", code, err)
 		}
 	}
@@ -193,7 +202,7 @@ func TestGitHub(t *testing.T) {
 		t.Error("Published")
 	}
 	srv.Close()
-	if _, err := Latest(ctx); !errors.Is(err, ErrOffline) {
+	if _, err := Latest(ctx, r6); !errors.Is(err, ErrOffline) {
 		t.Errorf("offline: %v", err)
 	}
 }

@@ -96,7 +96,7 @@ function Wait-Card([hashtable]$want) {
 # $do runs when the copy gets to the step that starts with $at; $problem: the error that must come
 function Start-Job2($type, $card, $at, $do, $problem) {
     if ($at) { [IO.File]::WriteAllText($fault, 'each', $utf8) }
-    Send-App 'job' (@{ type = $type; card = $card.id; force = $false } | ConvertTo-Json) | Out-Null
+    Send-App 'job' (@{ type = $type; card = $card.id; port = 'R6.190'; force = $false } | ConvertTo-Json) | Out-Null
     do {
         if ($at -and (Test-Path "$fault.paused")) {
             if ($do -and [IO.File]::ReadAllText("$fault.paused").StartsWith($at)) { Remove-Item $fault; & $do | Out-Null; $do = $null }

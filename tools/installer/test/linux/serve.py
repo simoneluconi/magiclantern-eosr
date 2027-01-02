@@ -8,7 +8,7 @@ import sys
 import threading
 
 import harness
-from harness import SCRIPT_LOG_BAD, SCRIPT_LOG_OK, Card, Rig, main_args
+from harness import SCRIPT_LOG_BAD, SCRIPT_LOG_OK, Card, Rig, made_up_release, main_args
 
 
 class Table:
@@ -80,6 +80,10 @@ def main():
         t.make("old", 64, "exfat", "0.6.2", ("ML/SETTINGS/magic.cfg",) + small, flags=True)
         t.make("new", 64, "exfat", "0.6.3", ("ML/SETTINGS/magic.cfg",), flags=True)
         t.make("broken", 64, "exfat", "0.6.2", ("ML/SETTINGS/magic.cfg",), flags=True)
+        zip100, files100 = made_up_release("X1", "100", "e096932f9", 5)
+        zip110, _ = made_up_release("X1", "110", "e096932f9", 6)
+        rig.extra = {"magiclantern-test-X1-1.0.0-v0.1.zip": zip100, "magiclantern-test-X1-1.1.0-v0.2.zip": zip110}
+        t.make("x1", 64, "exfat", files=small)
         t.make("usb", 8, "fat32", label="DATA", camera=False, files=("letter.txt",))
         t.do({"cmd": "edit", "card": "broken", "delete": ["autoexec.bin"]})
 

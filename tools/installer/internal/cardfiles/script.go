@@ -2,70 +2,78 @@ package cardfiles
 
 import (
 	"bytes"
-	_ "embed"
 	"os"
 	"strings"
 
+	"mlinstaller/cameras"
 	"mlinstaller/internal/disk"
 )
 
-// The script that unlocks the camera: copies of tools/r6/bootflag-enable/ in the repository.
-var (
-	//go:embed unlock/script.req
-	scriptReq []byte
-	//go:embed unlock/extend.m
-	extendM []byte
-)
-
-const bootflagName = "BOOTFLAG.TXT"
-
-var scriptFiles = []struct {
-	name string
-	data *[]byte
-}{{"script.req", &scriptReq}, {"extend.m", &extendM}}
-
-// WriteScript puts the unlock script on a card and removes the answer of an earlier run, which would look like a
-// fresh one.
-func WriteScript(root string, still func() error) error {
+// WriteScript puts the unlock script of a camera on a card and removes the answer of an earlier run, which would
+// look like a fresh one.
+func WriteScript(root string, port *cameras.Port, still func() error) error {
 	if err := still(); err != nil {
 		return err
 	}
-	if err := remove(path(root, bootflagName)); err != nil {
+	if err := remove(path(root, port.Unlock.Answer)); err != nil {
 		return err
 	}
-	for _, f := range scriptFiles {
-		if b, err := disk.ReadFile(path(root, f.name)); err == nil && bytes.Equal(b, *f.data) {
+	for _, f := range port.Scripts {
+		if b, err := disk.ReadFile(path(root, f.Name)); err == nil && bytes.Equal(b, f.Data) {
 			continue
 		}
 		if err := still(); err != nil {
 			return err
 		}
-		if err := writeSwap(path(root, f.name), *f.data); err != nil {
+		if err := writeSwap(path(root, f.Name), f.Data); err != nil {
 			return err
 		}
 	}
 	if err := disk.SyncVolume(root); err != nil {
 		return err
 	}
-	if !scriptOK(root) {
+	if !ScriptOK(root, port) {
 		return ErrCheck
 	}
 	return nil
 }
 
-func scriptOK(root string) bool {
-	for _, f := range scriptFiles {
-		if b, err := disk.ReadFile(path(root, f.name)); err != nil || !bytes.Equal(b, *f.data) {
+// ScriptOK: all the files of this camera's unlock script are on the card, whole.
+func ScriptOK(root string, port *cameras.Port) bool {
+	for _, f := range port.Scripts {
+		if b, err := disk.ReadFile(path(root, f.Name)); err != nil || !bytes.Equal(b, f.Data) {
 			return false
 		}
 	}
-	return true
+	return len(port.Scripts) > 0
 }
 
-// ScriptOK: both files of the unlock script are on the card, whole.
-func ScriptOK(root string) bool { return scriptOK(root) }
+// scriptOn says whose unlock script is on the card, or nil.
+func scriptOn(root string) *cameras.Port {
+	for _, p := range cameras.All {
+		if ScriptOK(root, p) {
+			return p
+		}
+	}
+	return nil
+}
 
-// RemoveScript takes the unlock script off a card that will be used for Magic Lantern. Files with the same names
+// unlockFile: is this name one of an unlock script, or of its answer? For those the card doesn't count as used.
+func unlockFile(name string) bool {
+	for _, p := range cameras.All {
+		for _, f := range p.Scripts {
+			if strings.EqualFold(f.Name, name) {
+				return true
+			}
+		}
+		if p.Unlock != nil && strings.EqualFold(p.Unlock.Answer, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// RemoveScript takes the unlock scripts off a card that will be used for Magic Lantern. Files with the same names
 // but another content are not ours and stay.
 func RemoveScript(root string, still func() error) error {
 	gone := func(name string) error {
@@ -74,30 +82,35 @@ func RemoveScript(root string, still func() error) error {
 		}
 		return remove(path(root, name))
 	}
-	for _, f := range scriptFiles {
-		if b, err := os.ReadFile(path(root, f.name)); err == nil && bytes.Equal(b, *f.data) {
-			if err := gone(f.name); err != nil {
+	for _, p := range cameras.All {
+		for _, f := range p.Scripts {
+			if b, err := os.ReadFile(path(root, f.Name)); err == nil && bytes.Equal(b, f.Data) {
+				if err := gone(f.Name); err != nil {
+					return err
+				}
+			}
+		}
+		if p.Unlock != nil && readAnswer(root, p) != "" {
+			if err := gone(p.Unlock.Answer); err != nil {
 				return err
 			}
 		}
 	}
-	if readBootflag(root) != "" {
-		return gone(bootflagName)
-	}
 	return nil
 }
 
-// readBootflag reads what the script wrote on the camera.
-func readBootflag(root string) string {
-	b, err := os.ReadFile(path(root, bootflagName))
+// readAnswer reads what the script wrote on the camera: "", "ok", "mismatch" or "partial".
+func readAnswer(root string, p *cameras.Port) string {
+	u := p.Unlock
+	b, err := os.ReadFile(path(root, u.Answer))
 	switch text := string(b); {
 	case err != nil:
 		return ""
-	case strings.Contains(text, "EnableBootDisk() called"):
+	case strings.Contains(text, u.OK):
 		return "ok"
-	case strings.Contains(text, "signature mismatch"):
+	case strings.Contains(text, u.Mismatch):
 		return "mismatch"
-	case strings.HasPrefix("fw signature", text) || strings.HasPrefix(text, "fw signature"): // also empty or cut
+	case strings.HasPrefix(u.Begins, text) || strings.HasPrefix(text, u.Begins): // also empty or cut
 		return "partial"
 	}
 	return ""

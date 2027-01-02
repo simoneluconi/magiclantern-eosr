@@ -6,8 +6,10 @@ gets to root only through the test's own "pkexec", which starts nothing but the 
 import fcntl
 import hashlib
 import http.server
+import io
 import json
 import os
+import random
 import shutil
 import socket
 import struct
@@ -245,6 +247,8 @@ class Rig:
         self.github_open = threading.Event()  # cleared: a download waits
         self.github_open.set()
         self.latest = "0.6.3"
+        self.cameras = ""  # "1": the program also knows a camera that doesn't exist (cameras/testports)
+        self.extra = {}  # more zips in the newest release: name -> bytes
         self.proc = None
         self._socket()
         self._github()
@@ -317,7 +321,7 @@ class Rig:
         return r
 
     def helper(self, cmd):
-        r = subprocess.run(cmd, env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "MLI_TEST_DISK": ",".join(self.readers)}, capture_output=True, text=True)
+        r = subprocess.run(cmd, env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "MLI_TEST_DISK": ",".join(self.readers), "MLI_TEST_CAMERAS": self.cameras}, capture_output=True, text=True)
         return r.returncode, r.stderr
 
     # ---- GitHub
@@ -341,13 +345,14 @@ class Rig:
                 if not rig.github_up or rig.github_code != 200:
                     self.send_error(503 if not rig.github_up else rig.github_code)
                     return
-                data = open(rig.zip(rig.latest), "rb").read()
+                zips = {os.path.basename(rig.zip(rig.latest)): open(rig.zip(rig.latest), "rb").read(), **rig.extra}
+                data = zips.get(self.path[1:], b"")
                 if self.path == "/releases/latest":
-                    name = os.path.basename(rig.zip(rig.latest))
-                    data = json.dumps({"tag_name": "v" + rig.latest, "assets": [{"name": name, "state": "uploaded", "size": len(data),
-                                       "digest": "sha256:" + hashlib.sha256(data).hexdigest(), "browser_download_url": rig.github + "/" + name}]}).encode()
+                    data = json.dumps({"tag_name": "v" + rig.latest, "assets": [{"name": n, "state": "uploaded", "size": len(z),
+                                       "digest": "sha256:" + hashlib.sha256(z).hexdigest(), "browser_download_url": rig.github + "/" + n}
+                                       for n, z in zips.items()]}).encode()
                 elif self.path.startswith("/tags"):
-                    data = b"[]"
+                    data = json.dumps([{"name": "v" + rig.latest, "commit": {"sha": {"0.6.2": "5367574b6", "0.6.3": "e096932f9"}[rig.latest].ljust(40, "0")}}]).encode()
                 else:
                     rig.github_open.wait(60)
                 self.send_response(200)
@@ -366,7 +371,7 @@ class Rig:
         self.fault = self.home + "/fault"
         env = {"PATH": "/usr/bin:/bin", "HOME": self.home, "XDG_CONFIG_HOME": self.home + "/.config", "MLI_TEST_DISK": ",".join(self.readers),
                "MLI_TEST_MOUNT": self.dir + "/mount", "MLI_TEST_PKEXEC": self.dir + "/pkexec", "MLI_TEST_API": self.github, "MLI_TEST_FAULT": self.fault,
-               "MLI_TEST_SYSTEM": self.system}
+               "MLI_TEST_SYSTEM": self.system, "MLI_TEST_CAMERAS": self.cameras}
         os.makedirs(self.home + "/.config", exist_ok=True)
         os.chown(self.home + "/.config", uid, uid)
         self.run = lambda: subprocess.Popen([self.binary, "--no-browser"], env=env, user=uid, group=uid, extra_groups=[],
@@ -397,7 +402,7 @@ class Rig:
         while time.time() < end:
             r = self.get("cards")
             c = r["cards"]
-            if r["release"]["state"] != "loading" and len(c) == 1 and all(c[0][k] == v for k, v in want.items()):
+            if all(v["state"] != "loading" for v in r["releases"].values()) and len(c) == 1 and all(c[0][k] == v for k, v in want.items()):
                 return c[0]
             time.sleep(0.2)
         raise AssertionError(f"wanted {want}, got {r}")
@@ -408,8 +413,8 @@ class Rig:
             assert time.time() < end, "card still there"
             time.sleep(0.2)
 
-    def job(self, kind, card, force=False, during=None):
-        self.post("job", {"type": kind, "card": card["id"], "force": force})
+    def job(self, kind, card, force=False, during=None, port="R6.190"):
+        self.post("job", {"type": kind, "card": card["id"], "port": port, "force": force})
         end = time.time() + 120
         while time.time() < end:
             j = self.get("job")
@@ -435,6 +440,21 @@ class Rig:
                 sh("umount", line.split(":")[0] + "p1", check=False)
                 sh("losetup", "-d", line.split(":")[0])
         shutil.rmtree(self.dir)
+
+
+def made_up_release(camera, firmware, commit, seed):
+    """A small release for a camera that doesn't exist, as internal/mltest makes them."""
+    rnd = random.Random(seed)
+    auto = bytearray(rnd.randbytes(80 << 10))
+    text = f"\n\nMagic Lantern 2027-01-01.{camera}.{firmware}\nCamera   : {camera}\nFirmware : {firmware}\nCommit: {commit} x\nBuilt on : 2027-01-01 15:48:56 by x@y\n\n\0".encode()
+    auto[64:64 + len(text)] = text
+    files = {"autoexec.bin": bytes(auto), f"ML/modules/{camera}_{firmware}.sym": rnd.randbytes(3000), "ML/modules/lua.mo": rnd.randbytes(70000),
+             "ML/fonts/term12.rbf": rnd.randbytes(1780)}
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for n, b in files.items():
+            z.writestr(n, b)
+    return out.getvalue(), files
 
 
 def slot():

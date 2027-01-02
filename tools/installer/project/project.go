@@ -1,5 +1,5 @@
 // Package project says where this program belongs: the repository with the releases, and its links. For a fork only
-// project.json has to change (see "Your own fork" in the README).
+// project.json has to change (see "Your own fork" in the README). What is special for each camera is in cameras/.
 package project
 
 import (
@@ -12,7 +12,6 @@ import (
 // Project is project.json. It is built into the program: nothing is read from outside.
 type Project struct {
 	Repo            string `json:"repo"`            // "owner/name" on GitHub
-	ZipPrefix       string `json:"zip_prefix"`      // start of the name of the release zip, up to the version
 	Guide           string `json:"guide"`           // pages of the repository
 	Troubleshooting string `json:"troubleshooting"` //
 	AppID           string `json:"app_id"`          // the name of the app for macOS
@@ -51,8 +50,6 @@ func parse(b []byte) (Project, error) {
 	switch {
 	case !reRepo.MatchString(p.Repo):
 		return p, bad("repo")
-	case !reName.MatchString(p.ZipPrefix):
-		return p, bad("zip_prefix")
 	case !rePage.MatchString(p.Guide):
 		return p, bad("guide")
 	case !rePage.MatchString(p.Troubleshooting):
@@ -72,6 +69,6 @@ func (p Project) Page() string { return "https://github.com/" + p.Repo }
 func (p Project) Links() map[string]string {
 	return map[string]string{
 		"project": p.Page(), "issues": p.Page() + "/issues", "releases": p.Page() + "/releases/latest",
-		"guide": p.Page() + "/" + p.Guide, "trouble": p.Page() + "/" + p.Troubleshooting, "zip": p.ZipPrefix,
+		"guide": p.Page() + "/" + p.Guide, "trouble": p.Page() + "/" + p.Troubleshooting,
 	}
 }

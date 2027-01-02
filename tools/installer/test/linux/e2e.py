@@ -5,9 +5,10 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 
-from harness import SCRIPT_LOG_BAD, Card, Rig, main_args, sh, sha, whole
+from harness import SCRIPT_LOG_BAD, Card, Rig, made_up_release, main_args, sh, sha, whole
 
 OURS = {"autoexec.bin", "ML/installer.json"}
 USERS = {"DCIM/100CANON/IMG_0001.CR3": os.urandom(300000), "MISC/note.txt": b"mine", "ML/SETTINGS/magic.cfg": b"my settings\n",
@@ -450,7 +451,7 @@ def test_offline(rig):
     rig.insert(card)
     rig.start()
     c = rig.see(kind="plain")
-    assert rig.get("cards")["release"]["state"] == "offline"
+    assert rig.get("cards")["releases"]["R6.190"]["state"] == "offline"
     j = rig.job("install", c)
     assert j["problem"]["code"] == "offline", j
     assert rig.post("zip", b"not a zip") == {"error": "zip-damaged"}
@@ -629,7 +630,7 @@ def test_limit(rig):
     rig.insert(card)
     rig.start()
     c = rig.see(kind="plain")
-    assert rig.get("cards")["release"]["state"] == "limit"
+    assert rig.get("cards")["releases"]["R6.190"]["state"] == "limit"
     end = time.time() + 12
     while time.time() < end:
         rig.get("cards")
@@ -727,6 +728,46 @@ def test_names(rig):
         j = rig.job("install", c)
         assert j["state"] == "ok", j
         rig.remove()
+    rig.stop()
+
+
+def test_cameras(rig):
+    """A second camera with two firmwares, and nothing to unlock: each gets its own files, and never another's card."""
+    zip100, files100 = made_up_release("X1", "100", "e096932f9", 5)
+    zip110, files110 = made_up_release("X1", "110", "e096932f9", 6)
+    rig.extra = {"magiclantern-test-X1-1.0.0-v0.1.zip": zip100, "magiclantern-test-X1-1.1.0-v0.2.zip": zip110}
+    rig.cameras = "1"
+    card = Card(rig, "x1", 64, "exfat")
+    rig.insert(card)
+    rig.start()
+    assert [c["id"] for c in rig.get("info")["cameras"]] == ["R6.190", "X1.100", "X1.110"]
+    c = rig.see(kind="plain", port="")
+    for bad in (("unlock", "X1.100"), ("install", ""), ("install", "R5.1")):  # nothing to unlock, not said, not known
+        try:
+            rig.job(bad[0], c, port=bad[1])
+            raise AssertionError(f"accepted {bad}")
+        except urllib.error.HTTPError as e:
+            assert e.code == 409
+    j = rig.job("install", c, port="X1.100")
+    assert j["state"] == "ok" and j["version"] == "0.1", j
+    rig.remove()
+
+    def content(files):
+        with card.inside() as root:
+            have = read_all(root)
+        assert {n: b for n, b in have.items() if n != "ML/installer.json"} == files, set(have) ^ set(files)
+    content(files100)
+    assert card.flags() == {"EOS_DEVELOP", "BOOTDISK"}
+    rig.insert(card)
+    c = rig.see(kind="ml", port="X1.100", newest=True, version="0.1")
+    assert set(rig.get("cards")["releases"]) == {"X1.100"}  # GitHub isn't asked about cameras nobody has
+    j = rig.job("install", c, port="R6.190")
+    assert j["problem"]["code"] == "other-camera", j
+    rig.see(kind="ml", port="X1.100")
+    j = rig.job("install", c, port="X1.110")  # the camera's firmware was updated
+    assert j["state"] == "ok" and j["version"] == "0.2", j
+    rig.remove()
+    content(files110)
     rig.stop()
 
 

@@ -14,14 +14,14 @@ import (
 	"strings"
 	"time"
 
-	"mlinstaller/project"
+	"mlinstaller/cameras"
 )
 
 // API and DownloadPrefix are variables only for the tests. The prefix has no name of a repository in it: GitHub still
 // answers under the old name after a repository is renamed, but with addresses that have the new one. What is
 // downloaded is checked against the SHA-256 anyway.
 var (
-	API            = "https://api.github.com/repos/" + project.This.Repo
+	API            = func(p *cameras.Port) string { return "https://api.github.com/repos/" + p.GitHub() }
 	DownloadPrefix = "https://github.com/"
 )
 
@@ -39,11 +39,12 @@ type Release struct {
 	URL     string `json:"url"`
 	Size    int64  `json:"size"`
 	SHA256  string `json:"sha256"`
+	Tag     string `json:"tag"` // usually "v" and the version
 }
 
 var (
-	reAsset  = regexp.MustCompile("^" + regexp.QuoteMeta(project.This.ZipPrefix) + `[0-9A-Za-z.\-]+\.zip$`)
-	reDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	reVersion = regexp.MustCompile(`^[0-9][0-9A-Za-z.\-]{0,30}$`)
+	reDigest  = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 )
 
 var client = &http.Client{
@@ -95,25 +96,23 @@ func get(ctx context.Context, address string, limit int64, progress func(done in
 	}
 }
 
-// Latest asks GitHub for the newest release.
-func Latest(ctx context.Context) (Release, error) {
-	b, err := get(ctx, API+"/releases/latest", 4<<20, nil)
-	if err != nil {
-		return Release{}, err
+type published struct {
+	Tag               string `json:"tag_name"`
+	Draft, Prerelease bool
+	Assets            []struct {
+		Name, State, Digest string
+		Size                int64
+		URL                 string `json:"browser_download_url"`
 	}
-	var j struct {
-		Tag    string `json:"tag_name"`
-		Assets []struct {
-			Name, State, Digest string
-			Size                int64
-			URL                 string `json:"browser_download_url"`
-		}
-	}
-	if json.Unmarshal(b, &j) != nil {
-		return Release{}, ErrNoRelease
-	}
+}
+
+// zipFor finds the zip for a camera in a release. Its version is in its name: with more cameras in one repository the tag
+// may be another.
+func (j published) zipFor(p *cameras.Port) (Release, error) {
 	for _, a := range j.Assets {
-		if !reAsset.MatchString(a.Name) || a.State != "uploaded" {
+		version, ok := strings.CutPrefix(a.Name, p.ZipPrefix)
+		version, zip := strings.CutSuffix(version, ".zip")
+		if !ok || !zip || !reVersion.MatchString(version) || a.State != "uploaded" {
 			continue
 		}
 		if !reDigest.MatchString(a.Digest) || a.Size <= 0 || a.Size > MaxZip || !strings.HasPrefix(a.URL, DownloadPrefix) {
@@ -122,14 +121,46 @@ func Latest(ctx context.Context) (Release, error) {
 		if _, err := url.Parse(a.URL); err != nil {
 			return Release{}, ErrNoRelease
 		}
-		return Release{strings.TrimPrefix(j.Tag, "v"), a.Name, a.URL, a.Size, a.Digest[7:]}, nil
+		return Release{version, a.Name, a.URL, a.Size, a.Digest[7:], j.Tag}, nil
+	}
+	return Release{}, errNotHere
+}
+
+var errNotHere = errors.New("no zip for this camera in this release")
+
+// Latest asks GitHub for the newest release for a camera. Usually that's the newest of the repository. If that one is
+// for other cameras only, the newest before it that has the zip.
+func Latest(ctx context.Context, p *cameras.Port) (Release, error) {
+	b, err := get(ctx, API(p)+"/releases/latest", 4<<20, nil)
+	if err != nil {
+		return Release{}, err
+	}
+	var one published
+	if json.Unmarshal(b, &one) != nil {
+		return Release{}, ErrNoRelease
+	}
+	if r, err := one.zipFor(p); err != errNotHere {
+		return r, err
+	}
+	if b, err = get(ctx, API(p)+"/releases?per_page=50", 16<<20, nil); err != nil {
+		return Release{}, err
+	}
+	var all []published
+	if json.Unmarshal(b, &all) != nil {
+		return Release{}, ErrNoRelease
+	}
+	for _, j := range all {
+		if r, err := j.zipFor(p); !j.Draft && !j.Prerelease && err != errNotHere {
+			return r, err
+		}
 	}
 	return Release{}, ErrNoRelease
 }
 
-// Tags returns commit -> release for what is published on GitHub, to name releases newer than this program.
-func Tags(ctx context.Context) map[string]string {
-	b, err := get(ctx, API+"/tags?per_page=100", 4<<20, nil)
+// Tags returns commit -> version for what is published on GitHub, to name releases newer than this program. The
+// version is in the tag ("v0.6.3"); for the newest release, which has any tag, in the name of its zip.
+func Tags(ctx context.Context, p *cameras.Port, newest Release) map[string]string {
+	b, err := get(ctx, API(p)+"/tags?per_page=100", 4<<20, nil)
 	if err != nil {
 		return nil
 	}
@@ -142,7 +173,11 @@ func Tags(ctx context.Context) map[string]string {
 	}
 	m := map[string]string{}
 	for _, t := range j {
-		if v, ok := strings.CutPrefix(t.Name, "v"); ok && len(t.Commit.SHA) == 40 {
+		v, ok := strings.CutPrefix(t.Name, "v")
+		if t.Name == newest.Tag && newest.Tag != "" {
+			v, ok = newest.Version, true
+		}
+		if ok && len(t.Commit.SHA) == 40 {
 			m[t.Commit.SHA] = v
 		}
 	}

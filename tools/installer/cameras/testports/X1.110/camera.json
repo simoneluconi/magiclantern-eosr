@@ -1,0 +1,7 @@
+{
+  "name": "EOS X1",
+  "firmware": "1.1.0",
+  "zip_prefix": "magiclantern-test-X1-1.1.0-v",
+  "symbols": "ML/modules/X1_110.sym",
+  "autoexec": { "camera": "X1", "firmware": "110", "starts": "", "xor": false }
+}

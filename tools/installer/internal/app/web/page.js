@@ -1,13 +1,34 @@
 // The screens, one at a time. All texts are in texts.en.json; **two stars** make bold.
 "use strict";
 
+let TEXTS, CAMERAS = [], cam = null; // from cameras/: the one the user has, or the one a card is for
 let T, LINKS = {}, system = "", name = "", ended = false; // LINKS: from project/project.json
 let flow = "", role = "", force = false; // flow: first, prepare, update; role: unlock, install
 let checked = false; // the whole card was checked because the menu didn't open
-let cards = [], release = { state: "loading", version: "" }, chosen = null;
+let cards = [], releases = {}, chosen = null;
 let tick = null, timer = 0; // called with fresh cards while a screen waits for one
 
 const main = document.getElementById("screen");
+
+// ---- the camera: its name, its firmware and its own steps take the place of the general texts
+
+function over(base, more) {
+  if (more === undefined) return base;
+  if (typeof more !== "object" || Array.isArray(more)) return more;
+  const o = { ...base };
+  for (const k of Object.keys(more)) o[k] = over((base || {})[k], more[k]);
+  return o;
+}
+function naming(v, c) {
+  if (typeof v === "string") return v.replaceAll("{camera}", c ? c.name : "camera").replaceAll("{firmware}", c ? c.firmware : "");
+  if (Array.isArray(v)) return v.map((x) => naming(x, c));
+  return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, naming(x, c)])) : v;
+}
+function setCamera(id) {
+  cam = CAMERAS.find((c) => c.id === id) || (CAMERAS.length === 1 ? CAMERAS[0] : null);
+  T = naming(over(TEXTS, cam ? cam.texts : {}), cam);
+}
+const newest = () => cam && releases[cam.id] || { state: "loading", version: "" };
 
 // ---- small helpers
 
@@ -69,10 +90,10 @@ let misses = 0;
 async function poll() {
   if (ended) return;
   try {
-    const r = await api("cards");
+    const r = await api("cards" + (cam ? "?port=" + cam.id : ""));
     misses = 0;
     cards = r.cards || [];
-    release = r.release;
+    releases = r.releases || {};
     if (tick) tick();
   } catch {
     if (++misses > 3) { lost(); return; }
@@ -97,10 +118,12 @@ const unlocking = (c) => !c.refuse && !ours(c) && (c.bootflag || c.script); // b
 const known = () => cards.find(ours) || cards.find(unlocking);
 
 function start() {
+  setCamera("");
   show("looking", "computer", h1(T.looking.title));
   tick = () => { const c = known(); c ? recognised(c) : welcome(); };
 }
 function recognised(c) {
+  if (c.port) setCamera(c.port);
   if (ours(c)) found(c);
   else if (c.bootflag === "ok") unlocked(c);
   else answered(c.bootflag || "ready");
@@ -115,6 +138,7 @@ async function resume() {
   else start();
 }
 function join(j) {
+  setCamera(j.port);
   role = j.type; force = j.force; flow = role === "unlock" ? "first" : "update";
   chosen = cards.find((c) => c.id === j.card) || { id: j.card, kind: j.was || "plain" };
 }
@@ -125,17 +149,20 @@ function versionText(c) {
   return c.built ? fill(T.found.built, { date: c.built }) : T.found.unknown;
 }
 function releaseText() {
+  const release = newest();
   if (release.state === "ok") return fill(T.found.version, { v: release.version });
   if (release.state === "local") return release.version ? fill(T.found.local, { v: release.version }) : T.found.localUnknown;
   return release.state === "loading" ? T.found.checking : release.state === "offline" ? T.found.offline : T.found.noAnswer;
 }
-const noNet = () => ["offline", "limit", "no-release"].includes(release.state);
+const noNet = () => ["offline", "limit", "no-release"].includes(newest().state);
 
 function found(c) {
+  if (c.port && (!cam || cam.id !== c.port)) setCamera(c.port);
   flow = "update"; role = "install"; force = false; chosen = c;
+  const release = newest();
   const kind = c.kind === "ml" && c.newest && release.state !== "local" ? "newest" : c.kind;
   const t = T.found[kind], local = release.state === "local";
-  const go = () => work();
+  const go = cam ? work : camera; // nothing on the card tells for which camera it is: ask
   show("found-" + kind, kind === "newest" ? "good" : kind === "broken" ? "bad" : "computer",
     h1(t.title),
     cardBox(c),
@@ -147,7 +174,7 @@ function found(c) {
   tick = () => {
     const now = cards.find((x) => x.id === c.id);
     if (!now) { const o = cards.find(ours); o ? found(o) : start(); }
-    else if (JSON.stringify([now, release]) !== was) found(now);
+    else if (JSON.stringify([now, newest()]) !== was) found(now);
   };
 }
 
@@ -162,27 +189,31 @@ function welcome() {
   tick = () => { const c = known(); if (c && (!other || c.id !== other.id)) recognised(c); };
 }
 function camera() {
-  const t = T.camera;
-  show("camera", "camera", h1(t.title), p(t.text), row(button(t.yes, firmware, true), button(t.no, wrongCamera)), el("p", { class: "dim afterrow" }, rich(t.note)),
+  const t = T.camera, names = [...new Set(CAMERAS.map((c) => c.name))];
+  const notes = new Set(CAMERAS.map((c) => c.texts.camera && c.texts.camera.note));
+  show("camera", "camera", h1(t.title), p(t.text),
+    row(names.map((n) => button(n, () => { setCamera(CAMERAS.find((c) => c.name === n).id); firmware(); }, true)), button(t.no, wrongCamera)),
+    [...notes].map((n) => n ? el("p", { class: "dim afterrow" }, rich(n)) : null),
     el("div", { class: "links" }, link(T.button.back, welcome)));
 }
 function wrongCamera() {
-  const t = T.wrongCamera;
-  show("wrong-camera", "", h1(t.title), p(t.text), el("p", {}, out(t.link, LINKS.project)), row(button(T.button.quit, quit, true), button(T.button.back, camera)));
+  const t = T.wrongCamera, names = [...new Set(CAMERAS.map((c) => c.name))].join(", ");
+  show("wrong-camera", "", h1(t.title), p(fill(t.text, { list: names })), el("p", {}, out(t.link, LINKS.project)), row(button(T.button.quit, quit, true), button(T.button.back, camera)));
 }
 function firmware() {
-  const t = T.firmware;
-  show("firmware", "firmware", h1(t.title), steps(t.steps), p(t.note, "dim"), row(button(t.yes, choose, true), button(t.no, wrongFirmware)),
+  const t = T.firmware, same = CAMERAS.filter((c) => cam && c.name === cam.name);
+  show("firmware", "firmware", h1(t.title), steps(t.steps), p(t.note, "dim"),
+    row(same.map((c) => button(fill(t.yes, { v: c.firmware }), () => { setCamera(c.id); choose(); }, true)), button(t.no, wrongFirmware)),
     el("div", { class: "links" }, link(T.button.back, camera)));
 }
 function wrongFirmware() {
-  const t = T.wrongFirmware;
-  show("wrong-firmware", "", h1(t.title), p(t.text), p(t.text2), el("p", {}, out(t.link, LINKS.project)), row(button(T.button.quit, quit, true), button(T.button.back, firmware)));
+  const t = T.wrongFirmware, list = CAMERAS.filter((c) => cam && c.name === cam.name).map((c) => c.firmware);
+  show("wrong-firmware", "", h1(list.length > 1 ? fill(t.titleMany, { list: list.join(", ") }) : t.title), p(t.text), p(t.text2), el("p", {}, out(t.link, LINKS.project)), row(button(T.button.quit, quit, true), button(T.button.back, firmware)));
 }
 function choose() {
   const t = T.choose;
   const one = (k, go) => el("button", { class: "choice", type: "button", id: "choose-" + k, onclick: () => { flow = k; force = false; go(); } }, el("b", {}, t[k].title), el("span", {}, t[k].text));
-  show("choose", "", h1(t.title), one("first", () => { role = "unlock"; format(); }), one("prepare", () => { role = "install"; format(); }), one("update", () => { role = "install"; wait(); }),
+  show("choose", "", h1(t.title), cam.unlock ? one("first", () => { role = "unlock"; format(); }) : null, one("prepare", () => { role = "install"; format(); }), one("update", () => { role = "install"; wait(); }),
     el("div", { class: "links" }, link(T.button.back, firmware)));
 }
 
@@ -209,6 +240,8 @@ function refusal(c) {
   const r = T.refuse, why = c.refuse || (role === "unlock" ? c.refuseUnlock : "");
   if (why) return r[why] || r["bad-fs"];
   if (role === "install" && c.kind === "other") return r.other;
+  const of = role === "install" && ours(c) && CAMERAS.find((x) => x.id === c.port);
+  if (of && cam && of.name !== cam.name) return fill(r.otherKnown, { name: of.name });
   return "";
 }
 
@@ -237,7 +270,7 @@ function pick(c) {
   chosen = c;
   if (role === "unlock" && c.bootflag === "ok") { unlocked(c); return; } // the camera has already done it
   if (role === "install" && flow === "update" && !force) {
-    if (ours(c)) { found(c); return; }
+    if (ours(c) && (!c.port || c.port === cam.id)) { found(c); return; } // with another firmware it's installed again
     flow = "prepare"; // nothing to update on it: say what will happen first
   }
   confirm(c);
@@ -245,7 +278,7 @@ function pick(c) {
 
 function confirm(c) {
   const t = T.confirm, k = role === "unlock" ? "unlock" : "install";
-  const offline = k === "install" && noNet(), local = k === "install" && release.state === "local";
+  const release = newest(), offline = k === "install" && noNet(), local = k === "install" && release.state === "local";
   const asks = role === "unlock" || force || c.script || c.flags !== "on" && c.flags !== "likely";
   show("confirm-" + k, "computer", h1(t[k].title), cardBox(c),
     p(!local ? t[k].text : release.version ? fill(t[k].textLocal, { v: release.version }) : t[k].textLocalUnknown),
@@ -257,7 +290,7 @@ function confirm(c) {
   const was = [offline && release.state, local && release.version].join();
   tick = () => {
     if (!cards.some((x) => x.id === c.id)) wait();
-    else if (was !== [k === "install" && noNet() && release.state, k === "install" && release.state === "local" && release.version].join()) confirm(c);
+    else if (was !== [k === "install" && noNet() && newest().state, k === "install" && newest().state === "local" && newest().version].join()) confirm(c);
   };
 }
 
@@ -265,7 +298,7 @@ function confirm(c) {
 
 async function work() {
   let id = 0;
-  try { id = (await api("job", { type: role === "unlock" ? "unlock" : "install", card: chosen.id, force })).id; } catch {
+  try { id = (await api("job", { type: role === "unlock" ? "unlock" : "install", card: chosen.id, port: cam.id, force })).id; } catch {
     // another window was quicker: follow what it has started
     let j;
     try { j = await api("job"); } catch { /* the program is gone: poll will say so */ }
@@ -397,27 +430,27 @@ function trash() {
   const t = T.trash;
   const check = () => { flow = "update"; role = "install"; force = true; wait(); };
   const unlock = () => { flow = "first"; role = "unlock"; force = checked = false; format(); };
-  if (checked) { // the card is right, all of it: then it's the camera
+  if (checked && cam && cam.unlock) { // the card is right, all of it: then it's the camera
     show("trash-unlock", "camera", h1(t.again.title), p(t.again.text), p(t.again.note, "dim"), row(button(t.unlock, unlock, true)),
       el("div", { class: "links" }, link(t.button, check), out(t.guide, LINKS.trouble)));
     return;
   }
-  show("trash", "trash", h1(t.title), steps(t.steps), row(button(t.button, check, true)), p(t.sure, "dim afterrow"),
-    el("div", { class: "links" }, link(t.unlock, unlock), out(t.guide, LINKS.trouble)));
+  show("trash", "trash", h1(t.title), steps(t.steps), row(button(t.button, check, true)), cam && cam.unlock ? p(t.sure, "dim afterrow") : null,
+    el("div", { class: "links" }, cam && cam.unlock ? link(t.unlock, unlock) : null, out(t.guide, LINKS.trouble)));
 }
 
 // ---- a zip chosen by the user
 
-const zipName = () => LINKS.zip.replace(/-v$/, "");
+const zipName = () => (cam || CAMERAS[0]).zip.replace(/-v$/, "");
 
 function zip() {
-  const t = T.zip, back = chosen;
+  const t = T.zip, back = chosen, page = (cam || CAMERAS[0]).page + "/releases";
   const input = el("input", { type: "file", accept: ".zip,application/zip", id: "zipfile" });
-  show("zip", "", h1(t.title), p(fill(t.text, { zip: zipName() })), el("p", {}, out(LINKS.releases.replace("https://", ""), LINKS.releases)), input, row(button(t.button, () => input.click(), true), button(T.button.back, () => back ? confirm(back) : start())));
+  show("zip", "", h1(t.title), p(fill(t.text, { zip: zipName() })), el("p", {}, out(page.replace("https://", ""), page)), input, row(button(t.button, () => input.click(), true), button(T.button.back, () => back ? confirm(back) : start())));
   input.addEventListener("change", async () => {
     if (!input.files.length) return;
     let r;
-    try { r = await api("zip", input.files[0], true); } catch { r = { error: "zip-damaged" }; }
+    try { r = await api("zip" + (cam ? "?port=" + cam.id : ""), input.files[0], true); } catch { r = { error: "zip-damaged" }; }
     if (r.error) { problem({ code: r.error }); return; }
     const box = main.querySelector(".split > div");
     box.replaceChildren(h1(t.title), p(r.version ? fill(t.ok, { v: r.version }) : t.okUnknown), row(button(T.button.next, () => back ? (ours(back) && !force ? work() : confirm(back)) : start(), true)));
@@ -444,8 +477,9 @@ async function help() {
 }
 
 (async () => {
-  T = await (await fetch("texts.en.json")).json();
-  ({ system, links: LINKS } = await api("info"));
+  TEXTS = await (await fetch("texts.en.json")).json();
+  ({ system, links: LINKS, cameras: CAMERAS } = await api("info"));
+  setCamera("");
   document.getElementById("foot").replaceChildren(el("p", {}, T.foot), out(T.licences, "licences.txt"), link(T.button.help, help), link(T.button.quit, quit));
   document.getElementById("foot").lastChild.id = "quit";
   new EventSource("api/alive"); // tells the program that this page is open

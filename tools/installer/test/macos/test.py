@@ -110,7 +110,7 @@ class App:
         """do() is called when the copy gets to the step that starts with `at`."""
         if at:
             open(self.fault, "w").write("each")
-        self.call("job", {"type": kind, "card": card["id"], "force": force})
+        self.call("job", {"type": kind, "card": card["id"], "port": "R6.190", "force": force})
         while True:
             if at and os.path.exists(self.fault + ".paused"):
                 if do and open(self.fault + ".paused").read().startswith(at):

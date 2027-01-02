@@ -1,6 +1,5 @@
 {
   "repo": "simoneluconi/magiclantern-eosr",
-  "zip_prefix": "magiclantern-eosr-R6-1.9.0-v",
   "guide": "blob/main/docs/r6/USAGE.md",
   "troubleshooting": "blob/main/docs/r6/TROUBLESHOOTING.md",
   "app_id": "magiclantern-eosr.card-installer",

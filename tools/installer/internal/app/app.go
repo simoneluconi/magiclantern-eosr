@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"mlinstaller/cameras"
 	"mlinstaller/internal/bootsector"
 	"mlinstaller/internal/cardfiles"
 	"mlinstaller/internal/disk"
@@ -32,14 +33,8 @@ type App struct {
 	mu       sync.Mutex
 	job      *Job
 	lastJob  int
-	release  *mlfiles.Release
-	relErr   string
-	relNext  time.Time     // don't ask GitHub again before
-	relWait  time.Duration // and wait longer after each failure
-	relBusy  bool
-	tags     map[string]string
-	pkg      *mlfiles.Package // downloaded
-	local    *mlfiles.Package // a zip chosen by the user: used instead of the newest release
+	newest   map[string]*newest // by camera
+	local    *mlfiles.Package   // a zip chosen by the user: used instead of the newest release
 	ejected  map[string]bool
 	flags    map[string]*bool     // raw look at the flags, once for each card
 	mounting map[string]bool      // cards we have tried to open by ourselves
@@ -68,14 +63,16 @@ func New(version string) (*App, error) {
 	}
 	a := &App{Version: version, dir: filepath.Join(base, project.This.DataFolder), quit: make(chan struct{}),
 		ejected: map[string]bool{}, flags: map[string]*bool{}, mounting: map[string]bool{}, seen: map[string]bool{}, odd: map[string]time.Time{},
-		tickets: map[string]bool{}, lastPage: time.Now()}
+		tickets: map[string]bool{}, newest: map[string]*newest{}, lastPage: time.Now()}
 	if err := os.MkdirAll(a.dir, 0o700); err != nil {
 		return nil, err
 	}
 	os.Chmod(a.dir, 0o700)
 	a.tidy()
 	a.log.Printf("Card installer %s, %s", version, systemName())
-	a.askRelease()
+	if len(cameras.All) == 1 {
+		a.askRelease(cameras.All[0])
+	}
 	return a, nil
 }
 
@@ -90,83 +87,6 @@ func (a *App) tidy() {
 	}
 }
 
-func (a *App) askRelease() {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.relBusy || a.release != nil || time.Now().Before(a.relNext) {
-		return
-	}
-	a.relBusy = true
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		r, err := mlfiles.Latest(ctx)
-		var tags map[string]string
-		if err == nil {
-			tags = mlfiles.Tags(ctx)
-		}
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		a.relBusy = false
-		switch {
-		case err == nil:
-			a.release, a.relErr, a.tags = &r, "", tags
-			a.log.Printf("newest release: %s", r.Version)
-		case errors.Is(err, mlfiles.ErrLimit):
-			a.relErr = "limit"
-		case errors.Is(err, mlfiles.ErrNoRelease):
-			a.relErr = "no-release"
-		default:
-			a.relErr = "offline"
-		}
-		if err != nil {
-			a.relWait = min(max(2*a.relWait, 5*time.Second), time.Minute)
-			if a.relErr != "offline" { // GitHub did answer: everyone behind this address shares 60 questions an hour
-				a.relWait = 10 * time.Minute
-			}
-			a.relNext = time.Now().Add(a.relWait)
-			a.log.Printf("newest release: %v", err)
-		}
-	}()
-}
-
-// ReleaseView is what the page knows about the newest version.
-type ReleaseView struct {
-	State   string `json:"state"` // "loading", "ok", "offline", "limit", "no-release", "local"
-	Version string `json:"version"`
-}
-
-func (a *App) releaseView() ReleaseView {
-	a.askRelease()
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	switch {
-	case a.local != nil:
-		return ReleaseView{"local", a.local.Version}
-	case a.release != nil:
-		return ReleaseView{"ok", a.release.Version}
-	case a.relErr != "":
-		return ReleaseView{a.relErr, ""}
-	}
-	return ReleaseView{State: "loading"}
-}
-
-func (a *App) useZip(data []byte) (string, error) {
-	a.mu.Lock()
-	tags := a.tags
-	a.mu.Unlock()
-	p, err := mlfiles.OpenPackage(data, tags)
-	if err != nil {
-		a.log.Printf("chosen zip: %v", err)
-		return "", err
-	}
-	a.mu.Lock()
-	a.local = p
-	a.mu.Unlock()
-	a.log.Printf("chosen zip: release %q, commit %s", p.Version, p.Autoexec.Commit)
-	return p.Version, nil
-}
-
 // CardView is a card as the page shows it.
 type CardView struct {
 	ID       string `json:"id"`
@@ -177,6 +97,7 @@ type CardView struct {
 	Refuse   string `json:"refuse"`       // why it can't be used at all
 	Unlock   string `json:"refuseUnlock"` // why it can't be used to unlock the camera
 	Kind     string `json:"kind"`
+	Port     string `json:"port"` // for which camera and firmware it is, "" if nothing tells
 	Version  string `json:"version"`
 	Built    string `json:"built"`
 	Newest   bool   `json:"newest"`
@@ -225,11 +146,16 @@ func (a *App) view(c disk.Card) CardView {
 	case s.Kind == cardfiles.Ready && v.Flags != "on" && v.Flags != "likely":
 		v.Kind = string(cardfiles.Unfinished) // all the files, but the camera wouldn't start them
 	}
-	if s.Autoexec.Whole {
-		v.Version, v.Built = mlfiles.VersionOf(s.Autoexec.Commit, a.tags), s.Autoexec.Built
+	if s.Port == nil {
+		return v
 	}
-	if a.release != nil {
-		v.Newest = v.Version != "" && v.Version == a.release.Version && mlfiles.Published(s.Autoexec.Commit, v.Version, a.tags)
+	v.Port = s.Port.ID
+	n := a.of(s.Port)
+	if s.Autoexec.Whole {
+		v.Version, v.Built = mlfiles.VersionOf(s.Port, s.Autoexec.Commit, n.tags), s.Autoexec.Built
+	}
+	if n.release != nil {
+		v.Newest = v.Version != "" && v.Version == n.release.Version && mlfiles.Published(s.Autoexec.Commit, v.Version, n.tags)
 	}
 	return v
 }
@@ -322,6 +248,7 @@ type Job struct {
 	ID      int      `json:"id"`
 	Type    string   `json:"type"`
 	Card    string   `json:"card"`
+	Port    string   `json:"port"`
 	Was     string   `json:"was"` // what the card was before: a Kind
 	Force   bool     `json:"force"`
 	State   string   `json:"state"` // "run", "ok", "error"
@@ -349,6 +276,7 @@ type run struct {
 	a     *App
 	j     *Job
 	card  disk.Card
+	port  *cameras.Port // the camera the card is for
 	held  *disk.Held
 	ctx   context.Context
 	flags string // what we know about the flags of the card, "" before looking
@@ -412,7 +340,7 @@ func (r *run) step(id string) {
 
 // Start begins a job: "unlock" prepares the card that unlocks the camera, "install" brings a card to the release,
 // whatever is on it now. force asks for the rights to check the flags even if they seem right.
-func (a *App) Start(kind, card string, force bool) (int, error) {
+func (a *App) Start(kind, card, camera string, force bool) (int, error) {
 	steps := map[string][]string{
 		"unlock":  {"copy", "mark", "recheck", "eject"},
 		"install": {"get", "copy", "check", "mark", "recheck", "eject"},
@@ -420,24 +348,31 @@ func (a *App) Start(kind, card string, force bool) (int, error) {
 	if steps == nil {
 		return 0, errors.New("unknown job")
 	}
+	port := cameras.ByID(camera)
+	if camera == "" && len(cameras.All) == 1 {
+		port = cameras.All[0]
+	}
+	if port == nil || kind == "unlock" && port.Unlock == nil {
+		return 0, errors.New("unknown camera")
+	}
 	a.mu.Lock()
 	if a.job != nil && a.job.State == "run" {
 		a.mu.Unlock()
 		return 0, errors.New("another job is running")
 	}
 	a.lastJob++
-	j := &Job{ID: a.lastJob, Type: kind, Card: card, Force: force, State: "run"}
+	j := &Job{ID: a.lastJob, Type: kind, Card: card, Port: port.ID, Force: force, State: "run"}
 	for _, s := range steps {
 		j.Steps = append(j.Steps, Step{s, "wait"})
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.job, a.cancel = j, cancel
 	a.mu.Unlock()
-	a.log.Printf("job: %s", kind)
+	a.log.Printf("job: %s for %s", kind, port.ID)
 
 	go func() {
 		defer cancel()
-		r := &run{a: a, j: j, ctx: ctx}
+		r := &run{a: a, j: j, ctx: ctx, port: port}
 		var err error
 		if r.card, err = disk.ByID(card); err != nil {
 			err = Problem{Code: "card-gone"}
@@ -630,7 +565,7 @@ func (r *run) unlock() error {
 		return Problem{Code: reason}
 	}
 	r.step("copy")
-	if err := cardfiles.WriteScript(r.card.Mount, r.still); err != nil {
+	if err := cardfiles.WriteScript(r.card.Mount, r.port, r.still); err != nil {
 		return err
 	}
 	// only SCRIPT: with the camera unlocked, a card marked to start Magic Lantern but without it stops the camera
@@ -638,48 +573,13 @@ func (r *run) unlock() error {
 		return err
 	}
 	r.step("recheck")
-	if !cardfiles.ScriptOK(r.card.Mount) {
-		if err := cardfiles.WriteScript(r.card.Mount, r.still); err != nil {
+	if !cardfiles.ScriptOK(r.card.Mount, r.port) {
+		if err := cardfiles.WriteScript(r.card.Mount, r.port, r.still); err != nil {
 			return err
 		}
 	}
 	r.eject()
 	return nil
-}
-
-// release gives the files to install: the zip chosen by the user, or the newest release.
-func (r *run) release() (*mlfiles.Package, error) {
-	a := r.a
-	a.mu.Lock()
-	local, pkg, rel, tags := a.local, a.pkg, a.release, a.tags
-	a.mu.Unlock()
-	if local != nil {
-		return local, nil
-	}
-	if pkg != nil {
-		return pkg, nil
-	}
-	if rel == nil {
-		got, err := mlfiles.Latest(r.ctx)
-		if err != nil {
-			return nil, err
-		}
-		rel, tags = &got, mlfiles.Tags(r.ctx)
-	}
-	data, err := mlfiles.Download(r.ctx, *rel, func(done int64) {
-		r.set(func(j *Job) { j.Percent = int(done * 100 / rel.Size) })
-	})
-	if err != nil {
-		return nil, err
-	}
-	if pkg, err = mlfiles.OpenPackage(data, tags); err != nil {
-		return nil, err
-	}
-	pkg.Version = rel.Version
-	a.mu.Lock()
-	a.pkg, a.release, a.tags, a.relErr = pkg, rel, tags, ""
-	a.mu.Unlock()
-	return pkg, nil
 }
 
 func (r *run) install(force bool) error {

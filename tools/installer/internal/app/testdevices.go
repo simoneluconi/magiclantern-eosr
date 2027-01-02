@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"mlinstaller/cameras"
 	"mlinstaller/internal/mlfiles"
 )
 
@@ -15,7 +16,7 @@ import (
 // file with the step to stop at; the file is removed when it happens.
 func init() {
 	if api := os.Getenv("MLI_TEST_API"); api != "" {
-		mlfiles.API, mlfiles.DownloadPrefix = api, api+"/"
+		mlfiles.API, mlfiles.DownloadPrefix = func(*cameras.Port) string { return api }, api+"/"
 	}
 	if s := os.Getenv("MLI_TEST_SYSTEM"); s != "" {
 		pageSystem = s // the texts of another system, for pictures of every screen
