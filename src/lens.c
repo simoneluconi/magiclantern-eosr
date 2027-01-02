@@ -699,9 +699,29 @@ const char * lens_format_shutter(int raw_shutter)
     return shutter;
 }
 
+/* The f-numbers as Canon writes them, x10: half and third stops. values_aperture has the exact
+ * ones, which read differently (12.8 is f/13 for Canon, 24 is f/2.5) */
+static int aperture_canon_x10(int raw_aperture)
+{
+    /* eighths of a stop above a full one: 0, 3 (1/3), 4 (1/2), 5 (2/3); f/1.0 is raw 8 */
+    static const uint16_t f[][4] =
+    {
+        { 10, 11, 12, 12 }, { 14, 16, 18, 18 }, { 20, 22, 25, 25 }, { 28, 32, 35, 35 },
+        { 40, 45, 45, 50 }, { 56, 63, 67, 71 }, { 80, 90, 95, 100 }, { 110, 130, 130, 140 },
+        { 160, 180, 190, 200 }, { 220, 250, 270, 290 }, { 320, 360, 380, 400 }, { 450, 510, 540, 570 },
+    };
+    int stop = raw_aperture / 8 - 1, step = raw_aperture % 8;
+    if (stop >= 0 && stop < COUNT(f))
+    {
+        if (step == 0) return f[stop][0];
+        if (step >= 3 && step <= 5) return f[stop][step - 2];
+    }
+    return RAW2VALUE(aperture, raw_aperture);   /* the steps between, e.g. in movies */
+}
+
 const char * lens_format_aperture(int raw_aperture)
 {
-    int f = RAW2VALUE(aperture, raw_aperture);
+    int f = aperture_canon_x10(raw_aperture);
     
     static char aperture[16];
     if (f < 100)
