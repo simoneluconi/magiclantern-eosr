@@ -34,8 +34,6 @@ tags
 *.log
 *.pyc
 build_tools/xor_chk
-docs/html
-docs/latex
 pymite-nat.c
 pymite-img.c
 platform/*/build
@@ -68,7 +66,6 @@ INSTALL.tex-e
 UserGuide.tex-e
 UserGuide-cam.tex-e
 zip.txt
-doxygen-doc/*
 platform/build
 modules/build
 modules/*/build
