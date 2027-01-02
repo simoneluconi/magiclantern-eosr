@@ -225,6 +225,11 @@ update_lens_display(int top, int bottom)
 {
     if (top) draw_ml_topbar();
     if (bottom) draw_ml_bottombar();
+    #if defined(FEATURE_REC_NOTIFY) && defined(FEATURE_CROPMARKS)
+    /* the bars lie over the red REC frame: back in the same step, so it doesn't blink */
+    extern void rec_frame_draw();
+    rec_frame_draw();
+    #endif
     //~ lvinfo_display(top, bottom);
     //~ info_print_screen();
 }

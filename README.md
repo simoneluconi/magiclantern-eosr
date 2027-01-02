@@ -39,7 +39,7 @@ fork brings it to the R6, with extra video features.
 | 🎯 | **Face-only&nbsp;AF** | In video, the focus stays put while nobody is in the frame, and follows again as soon as someone is back. |
 | 📸 | **REC&nbsp;in&nbsp;photo&nbsp;mode** | Press REC while shooting photos and the clip uses **your movie settings, manual exposure included**. Press it again and you're back to photos. |
 | 🔁 | **Movie&nbsp;Restart** | At the time limit the camera saves the clip and starts the next one by itself. |
-| 🔴 | **Red&nbsp;REC&nbsp;frame** | A red frame around the image while you record, on every INFO screen, as thick and as see-through as you like. |
+| 🔴 | **Red&nbsp;REC&nbsp;frame** | A red frame around the screen while you record, on every INFO screen, as thick and as see-through as you like. |
 | 💡 | **Tally&nbsp;light** | The front lamp shows that you're recording, bright or faint, and can blink when the card or the battery is running out. |
 | 🖼️ | **Cropmarks** | Framing guides on the LiveView, including your own bitmaps. |
 

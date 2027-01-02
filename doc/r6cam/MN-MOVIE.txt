@@ -49,7 +49,7 @@ REC/STBY notify
 
     \helplabel{Red frame size}\helplabel{Red frame opacity}
 
-**Red frame**: a frame around the image while recording, not in the clip, with its size and opacity. Needs Global Draw.
+**Red frame**: a frame around the screen while recording, not in the clip, with its size and opacity. Needs Global Draw.
 
 Tally light
 ```````````

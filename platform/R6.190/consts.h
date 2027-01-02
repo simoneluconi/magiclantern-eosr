@@ -239,6 +239,15 @@ extern int lv_display_is_evf(void);     /* faceyuv.c: the EVF alone is on */
 #define EVF_BOTTOMBAR_LIFT 26
 #define EVF_DISPLAY_ACTIVE lv_display_is_evf()
 
+/* Canon's REC label (top right) and, in the EVF, its REC time (bottom right) on the image,
+ * in ML coordinates, measured on Canon's final output: { EVF, x1, y1, x2, y2 }. The red REC
+ * frame leaves them free (src/cropmarks.c). */
+#define REC_FRAME_GAPS { \
+    { 0, 622,   8, 708,  32 }, \
+    { 1, 634, -22, 712,   2 }, \
+    { 1, 604, 428, 682, 454 }, \
+}
+
 /* Canon's focus distance scale (Shooting info. disp. > Focus distance disp,
  * issue #9): dialog DlgLiveViewShootDistanceBar, state at 0x21130.
  * +4 dialog handle, +0x40 = 1 while shown (E0B176AA), +0xC layout table

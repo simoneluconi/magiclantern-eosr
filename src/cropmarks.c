@@ -708,15 +708,31 @@ static void crop_guide_to_mirror()
 }
 
 #ifdef FEATURE_REC_NOTIFY
-/* REC/STBY notify > Red frame: a red frame on the edge of the LV image while recording
- * (movtweaks.c). Its pixels are marked in bvram_mirror (0x80) like the cropmarks, so the
- * other overlays leave them alone. Call it with the BMP lock held, also right after the
- * screen was cleared: drawn again before the next refresh, the frame doesn't blink */
+/* REC/STBY notify > Red frame: a red frame on the edge of the screen (in the EVF, of its 3:2
+ * image area) while recording, whatever the shape of the movie (movtweaks.c). Its pixels are
+ * marked in bvram_mirror (0x80) like the cropmarks, so the other overlays leave them alone.
+ * Call it with the BMP lock held, also right after the screen was cleared: drawn again before
+ * the next refresh, the frame doesn't blink */
 struct rec_frame_rect { int x1, y1, x2, y2, t; };
 
 #ifndef FEATURE_VRAM_RGBA
 #define COLOR_REC_FRAME COLOR_RED   /* no opacity with a palette of Canon's */
 #endif
+
+/* Canon's REC label and time on the image: the frame leaves them free */
+static int rec_frame_gap(int x, int y)
+{
+#ifdef REC_FRAME_GAPS
+    static const struct { int evf, x1, y1, x2, y2; } gaps[] = REC_FRAME_GAPS;
+    for (int i = 0; i < COUNT(gaps); i++)
+    {
+        if (x >= gaps[i].x1 && x < gaps[i].x2 && y >= gaps[i].y1 && y < gaps[i].y2
+            && gaps[i].evf == EVF_DISPLAY_ACTIVE)
+            return 1;
+    }
+#endif
+    return 0;
+}
 
 static void rec_frame_paint(const struct rec_frame_rect * r, int color)
 {
@@ -724,15 +740,21 @@ static void rec_frame_paint(const struct rec_frame_rect * r, int color)
     uint8_t * const m = get_bvram_mirror();
     if (!b || !m) return;
     int changed = 0;
+    int t1, t2, b1, b2;
+    crop_guide_bars(&t1, &t2, &b1, &b2);
     for (int y = r->y1; y < r->y2; y++)
     {
         int side = y >= r->y1 + r->t && y < r->y2 - r->t;
+        int bar = (y >= t1 && y < t2) || (y >= b1 && y < b2);
         for (int x = r->x1; x < r->x2; x++)
         {
             if (side && x == r->x1 + r->t) x = r->x2 - r->t;
             int i = BM(x, y);
             if (color)
             {
+                if (rec_frame_gap(x, y)) continue;
+                /* ML's bars reach the edge of the screen: the frame goes behind their text */
+                if (bar && b[i] != color && b[i] != COLOR_EMPTY && b[i] != COLOR_BG_DARK) continue;
                 if (b[i] != color) { b[i] = color; changed = 1; }
                 m[i] = color | 0x80;
             }
@@ -746,7 +768,7 @@ static void rec_frame_paint(const struct rec_frame_rect * r, int color)
     if (changed) ml_refresh_display_needed = 1;
 }
 
-/* the image's area, where the frame goes; 0: not known */
+/* the image's area without ML's bars, for what has to stay inside the frame; 0: not known */
 static int rec_frame_area(int size, int * x1, int * y1, int * x2, int * y2)
 {
     if (!crop_guide_image(x1, y1, x2, y2)) return 0;
@@ -773,17 +795,13 @@ void rec_frame_draw()
     int size = rec_frame_size_now();
     if (size && RECORDING && lv && is_movie_mode() && hdmi_code < 5 && !gui_menu_shown()
         && !digic_zoom_overlay_enabled() && (zebra_should_run() || rec_frame_over_canon_info())
-        && rec_frame_area(size, &r.x1, &r.y1, &r.x2, &r.y2))
+        && crop_guide_image(&r.x1, &r.y1, &r.x2, &r.y2))
     {
-        if (rec_frame_over_canon_info())
-        {
-            /* Canon's icons and text lie over the image's edges (the REC time, ISO):
-             * the frame goes to the edge of the screen, where there are none */
-            r.x1 = MAX(os.x0, BMP_W_MINUS);
-            r.y1 = MAX(os.y0, BMP_H_MINUS);
-            r.x2 = MIN(os.x_max, BMP_W_PLUS);
-            r.y2 = MIN(os.y_max, BMP_H_PLUS);
-        }
+        /* the same place for every format and INFO screen (#31) */
+        r.x1 = MAX(os.x0, BMP_W_MINUS);
+        r.y1 = MAX(os.y0, BMP_H_MINUS);
+        r.x2 = MIN(os.x_max, BMP_W_PLUS);
+        r.y2 = MIN(os.y_max, BMP_H_PLUS);
         if (r.y2 - r.y1 >= 4 * size) r.t = size;
     }
 
