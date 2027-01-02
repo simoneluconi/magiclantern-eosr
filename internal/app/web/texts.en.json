@@ -1,0 +1,162 @@
+{
+  "title": "Magic Lantern Webcam",
+  "step": "Step {n} of {of}",
+  "steps": { "connect": "Camera connected", "ml": "Magic Lantern ready", "movie": "Dial on movie", "picture": "Picture" },
+  "looking": "This page goes on by itself as soon as it's done.",
+  "links": {
+    "tool": "https://simoneluconi.github.io/magiclantern-eosr/#start",
+    "help": "https://github.com/simoneluconi/magiclantern-eosr/blob/main/docs/r6/USAGE.md",
+    "ask": "https://github.com/simoneluconi/magiclantern-eosr/issues",
+    "obs": "https://obsproject.com/download"
+  },
+
+  "connect": {
+    "none": {
+      "title": "Connect your camera",
+      "steps": ["Connect the EOS R6 to this computer with a USB cable.", "Switch the camera on."],
+      "tips": {
+        "title": "The camera is connected, but nothing happens?",
+        "list": ["Close other programs that use the camera, for example EOS Utility.", "Try another cable. Some cables only charge.", "If your camera's menu has **Choose USB connection app**, set it to **Photo Import/Remote Control**."]
+      }
+    },
+    "busy": {
+      "title": "Another program has the camera",
+      "text": "Close programs that use the camera: EOS Utility, a photo program, a second webcam program. Then take the cable out and put it in again."
+    },
+    "other": {
+      "title": "This camera is not an EOS R6",
+      "text": "A Canon camera is connected, but this program only works with the **EOS R6** (not the R6 Mark II). Connect that one."
+    },
+    "permission": {
+      "title": "Allow the camera",
+      "text": "Your system doesn't let programs use this camera yet. It needs your OK once, with your password.",
+      "button": "Allow",
+      "byhand": "Your system can't ask you here. Save this line as the file /etc/udev/rules.d/70-magic-lantern-webcam.rules, then take the cable out and put it in again:",
+      "rule": "SUBSYSTEM==\"usb\", ATTR{idVendor}==\"04a9\", ATTR{idProduct}==\"32f5\", MODE=\"0660\", TAG+=\"uaccess\""
+    }
+  },
+
+  "ml": {
+    "none": {
+      "title": "Start the camera with Magic Lantern",
+      "text": "The camera is connected, but Magic Lantern isn't running on it.",
+      "steps": ["Switch the camera off.", "Put in the card that has Magic Lantern.", "Switch the camera on."],
+      "after": "No Magic Lantern yet? The install tool puts it on your card.",
+      "link": "Get the install tool"
+    },
+    "old": {
+      "title": "Update Magic Lantern",
+      "text": "Your Magic Lantern is from before the webcam. The install tool updates your card and keeps your settings.",
+      "after": "Then put the card back, switch the camera on, and this page goes on.",
+      "link": "Get the install tool"
+    },
+    "off": {
+      "title": "Switch on the webcam part",
+      "text": "Magic Lantern is running. Its webcam part, **usbcam**, is still off. It has to be switched on only once.",
+      "button": "Switch it on"
+    },
+    "byhand": {
+      "title": "Switch on the webcam part",
+      "text": "It didn't work from here. On the camera:",
+      "steps": ["Press the **Trash** button: Magic Lantern's menu opens.", "Go to the **Modules** tab and choose **usbcam**.", "Press **SET**, then switch the camera off and on again."]
+    },
+    "restart": {
+      "title": "Switch the camera off and on again",
+      "text": "The webcam part is on. It starts together with the camera."
+    },
+    "refused": {
+      "title": "Switch the camera off and on again",
+      "text": "Magic Lantern needs a fresh start before it can send the large picture."
+    }
+  },
+
+  "movie": {
+    "title": "Turn the dial to movie",
+    "text": "On top of the camera, turn the mode dial to the **movie camera**."
+  },
+
+  "choose": {
+    "title": "Choose your picture",
+    "text": "The choices below are right for most people. You can change them later.",
+    "button": "Start"
+  },
+  "size": { "title": "Picture size", "names": ["1080p", "1440p", "4K"], "notes": ["right for video calls", "sharper", "the most detail"] },
+  "rate": {
+    "title": "Pictures a second",
+    "slow": "cooler, for long calls", "fast": "smoother, less distortion when things move",
+    "fixed": "Your camera's movie setting is one that this program doesn't change, because it couldn't put it back. To choose, set Movie rec. quality to a normal 4K one (IPB) in the camera's menu.",
+    "rec": "You can change this when the camera has stopped recording.",
+    "back": "Your own movie setting comes back at the end."
+  },
+  "quality": { "title": "Quality", "names": ["High", "Less data"], "notes": ["the best", "nearly the same, lighter for the computer"] },
+  "usb2": "**USB 2 cable or port:** about {n} pictures a second arrive with these choices. For all of them use a USB 3 cable, straight into a USB 3 port, without a hub.",
+  "about": "about {n} with this cable",
+
+  "setting": {
+    "raw": { "title": "Switch RAW video off", "text": "Magic Lantern is set to record RAW. The webcam can't work together with it.",
+      "steps": ["Press the **Trash** button on the camera.", "In the **Movie** tab choose **RAW video (CRM)** and press **SET**, so that it says **OFF**.", "Press **Trash** again."] },
+    "opengate": { "title": "Switch open gate off", "text": "Magic Lantern's **Open gate 4K** is on. The webcam can't work together with it.",
+      "steps": ["Press the **Trash** button on the camera.", "In the **Movie** tab choose **Open gate 4K** and set it to **OFF**.", "Press **Trash** again."] },
+    "dci": { "title": "Switch 4K DCI off", "text": "Magic Lantern's **4K DCI** is on. The webcam can't work together with it.",
+      "steps": ["Press the **Trash** button on the camera.", "In the **Movie** tab choose **4K DCI** and press **SET**, so that it says **OFF**.", "Press **Trash** again."] },
+    "digitalis": { "title": "Switch Movie digital IS off", "text": "Canon's digital stabilizer makes another kind of picture, which can't be sent.",
+      "steps": ["Press **MENU** on the camera.", "In the red camera tab choose **IS (Image Stabilizer) mode**.", "Set **Digital IS** to **Off**."] },
+    "size": { "title": "Set the camera to 4K", "text": "This program didn't do it by itself: it couldn't put your own movie setting back exactly.",
+      "steps": ["Press **MENU** on the camera.", "In the red camera tab choose **Movie rec. quality**.", "Set **High Frame Rate** to **Disable**, and choose **4K** with **IPB**."] },
+    "crop": { "title": "Switch movie cropping off", "text": "The camera is set to use only the middle of the picture.",
+      "steps": ["Press **MENU** on the camera.", "In the red camera tab choose **Movie cropping**.", "Set it to **Disable**."] }
+  },
+
+  "starting": { "title": "Starting the picture…", "text": "This takes a few seconds." },
+
+  "live": {
+    "title": "Your camera is live",
+    "now": "{w} × {h}, {n} pictures a second",
+    "open": "Keep this page open. When you close it, the camera goes back to how it was.",
+    "focus": "Focus",
+    "focusonce": "Focus now",
+    "servo": "Continuous focus",
+    "servoon": "The camera keeps the focus by itself.",
+    "servooff": "The focus stays where it is until you press Focus now.",
+    "faceonly": "Magic Lantern's Face-only AF is on: the focus follows faces, and stays put when nobody is in the picture.",
+    "manual": "The lens is set to MF. Move its switch to AF to focus from here.",
+    "stop": "Stop",
+    "rec": "The camera is recording too."
+  },
+
+  "use": {
+    "title": "Use it in video calls",
+    "text": "OBS Studio, a free program, takes the picture from here and gives it to Teams, Zoom, Meet and others.",
+    "address": "The address of your picture",
+    "copy": "Copy",
+    "copied": "Copied",
+    "seen": "OBS is showing your camera",
+    "get": "Get OBS Studio",
+    "steps": {
+      "windows": ["Install **OBS Studio** and open it. Cancel its first questions.", "Under **Sources** press **+**, choose **Browser** and press **OK**.", "In **URL** paste the address of your picture. Set **Width** to {w} and **Height** to {h}. Press **OK**.", "Right-click the picture, **Transform**, **Fit to screen**.", "On the right press **Start Virtual Camera**.", "In Teams, Zoom or Meet choose **OBS Virtual Camera** as the camera."],
+      "darwin": ["Install **OBS Studio** and open it. Cancel its first questions.", "Under **Sources** press **+**, choose **Browser** and press **OK**.", "In **URL** paste the address of your picture. Set **Width** to {w} and **Height** to {h}. Press **OK**.", "Control-click the picture, **Transform**, **Fit to screen**.", "On the right press **Start Virtual Camera**. The first time the Mac asks for your OK: open **System Settings**, look for **Camera Extensions** and allow OBS.", "In Teams, Zoom or Meet choose **OBS Virtual Camera** as the camera. If it isn't there, close that program and open it again."],
+      "linux": ["Install **OBS Studio** and open it. Cancel its first questions. Take the version from OBS's own page: the one of some systems has no **Browser** source.", "Under **Sources** press **+**, choose **Browser** and press **OK**.", "In **URL** paste the address of your picture. Set **Width** to {w} and **Height** to {h}. Press **OK**.", "Right-click the picture, **Transform**, **Fit to screen**.", "On the right press **Start Virtual Camera**. No such button? Install the package **v4l2loopback** of your system and open OBS again.", "In Teams, Zoom or Meet choose **OBS Virtual Camera** as the camera."]
+    },
+    "smooth": "For {n} pictures a second, in OBS open **Settings**, **Video** and choose {n} at **Common FPS Values**.",
+    "sound": "The picture has no sound: use the microphone of your computer."
+  },
+
+  "more": {
+    "title": "More",
+    "camera": "Camera",
+    "temp": "Temperature", "heat": "Left before it gets too warm", "battery": "Battery", "data": "Data over USB", "ml": "Magic Lantern",
+    "power": "For long calls use a mains adapter, or USB power if your camera takes it.",
+    "log": "Show the details for a question to us",
+    "ask": "Ask us",
+    "licences": "Licences"
+  },
+
+  "stopped": {
+    "title": "The webcam is off",
+    "text": "The camera has your own settings again. You can take the cable out.",
+    "again": "Start again",
+    "close": "Close the program"
+  },
+  "ended": { "title": "The program is closed", "text": "You can close this page. To use the webcam again, open **Magic Lantern Webcam**." },
+  "foot": "A community project, not made by Canon. The picture stays on this computer."
+}

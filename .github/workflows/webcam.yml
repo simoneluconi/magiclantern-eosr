@@ -1,0 +1,42 @@
+name: webcam-test
+on: { push: { branches: [webcam-test] } }
+permissions: { contents: read }
+jobs:
+  test:
+    strategy: { fail-fast: false, matrix: { os: [macos-15-intel, macos-15, windows-2025, ubuntu-24.04] } }
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.27.5", cache-dependency-path: go.sum }
+      - name: tests
+        continue-on-error: true
+        run: |
+          go vet ./... ; go vet -tags fakecam ./internal/...
+          go test -count=1 -v ./internal/camera 2>&1 | grep -E "^(---|===|ok|FAIL|PASS|    )" | grep -v "=== RUN"; go test -count=1 -v -tags fakecam ./internal/app 2>&1 | grep -E "^(---|ok|FAIL|PASS|    )"
+      - name: screens
+        continue-on-error: true
+        run: |
+          X=; [ "$RUNNER_OS" = Windows ] && X=.exe
+          go build -tags fakecam -o fake$X . && python3 -u test/ui/ui.py ./fake$X shots
+        env:
+          BROWSER: ${{ runner.os == 'macOS' && '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' || runner.os == 'Windows' && 'C:/Program Files/Google/Chrome/Application/chrome.exe' || '/usr/bin/google-chrome' }}
+      - name: the published file, with no camera
+        continue-on-error: true
+        run: |
+          go run ./build 0.8.0; cd dist; cat SHA256SUMS-Webcam.txt
+          case "$RUNNER_OS" in
+            macOS) unzip -q *-Mac.zip; A="Magic Lantern Webcam.app"; codesign --verify --strict --verbose=2 "$A" 2>&1; file "$A/Contents/MacOS/webcam"; plutil -lint "$A/Contents/Info.plist"; P="$A/Contents/MacOS/webcam";;
+            Windows) P=./Magic-Lantern-Webcam-Windows.exe;;
+            Linux) tar xzf *-Linux.tar.gz; P=./Magic-Lantern-Webcam;;
+          esac
+          "$P" --version; "$P" --no-browser > url.txt 2> err.txt & sleep 6; U=$(cat url.txt); [ -n "$U" ] || U=$(cat "$APPDATA/Magic Lantern Webcam/page.txt")
+          curl -s "${U}api/state"; echo; curl -s "${U}api/log"; echo; sleep 5; curl -s "${U}api/state" | cut -c1-60; echo
+          curl -s -X POST -H "X-Webcam: 1" "${U}api/quit"; sleep 3; curl -s -m 2 "${U}api/state" && echo STILL THERE || echo ended; cat err.txt
+          if [ "$RUNNER_OS" = macOS ]; then open "$A"; sleep 6; cat "$HOME/Library/Application Support/Magic Lantern Webcam/page.txt" && echo " opened by double click"; osascript -e 'quit app "Magic Lantern Webcam"' || true; pkill webcam; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.os }}", path: shots, retention-days: 1 }

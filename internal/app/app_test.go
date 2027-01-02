@@ -1,0 +1,324 @@
+//go:build fakecam
+
+package app
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// go test -tags fakecam ./...   : the whole program with the pretend camera of internal/camera/fake.go
+
+type rig struct {
+	t    *testing.T
+	a    *App
+	url  string
+	fake string
+	end  chan bool
+}
+
+func start(t *testing.T, state map[string]any) *rig {
+	r := &rig{t: t, fake: filepath.Join(t.TempDir(), "fake.json"), end: make(chan bool)}
+	t.Setenv("WEBCAM_FAKE", r.fake)
+	r.set(state)
+	r.again(t.TempDir())
+	return r
+}
+
+func (r *rig) again(dir string) {
+	a, err := newApp("1.2.3", dir)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	url, wait, err := a.Serve()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.a, r.url, r.end = a, url, make(chan bool)
+	end := r.end
+	go func() { wait(); close(end) }()
+	r.t.Cleanup(r.stop)
+}
+
+func (r *rig) stop() {
+	r.a.Quit()
+	select {
+	case <-r.end:
+	case <-time.After(15 * time.Second):
+		r.t.Error("the program doesn't end")
+	}
+}
+
+func (r *rig) set(state map[string]any) {
+	b, _ := json.Marshal(state)
+	tmp := r.fake + ".new"
+	os.WriteFile(tmp, b, 0o600)
+	if err := os.Rename(tmp, r.fake); err != nil {
+		os.WriteFile(r.fake, b, 0o600)
+	}
+}
+
+func (r *rig) did() string { b, _ := os.ReadFile(r.fake + ".did"); return string(b) }
+
+func (r *rig) do(what string, value int) {
+	r.t.Helper()
+	b, _ := json.Marshal(map[string]any{"what": what, "value": value})
+	q, _ := http.NewRequest("POST", r.url+"api/do", bytes.NewReader(b))
+	q.Header.Set("X-Webcam", "1")
+	resp, err := http.DefaultClient.Do(q)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		r.t.Fatal(what, resp.Status)
+	}
+}
+
+func (r *rig) at(step, why string) State {
+	r.t.Helper()
+	var s State
+	for end := time.Now().Add(12 * time.Second); time.Now().Before(end); time.Sleep(30 * time.Millisecond) {
+		if s = r.a.engine.State(); s.Step == step && s.Why == why {
+			return s
+		}
+	}
+	r.t.Fatalf("waited for %s %s, at %s %s\n%s\n%s", step, why, s.Step, s.Why, r.a.log, r.did())
+	return s
+}
+
+func (r *rig) until(what string, f func() bool) {
+	r.t.Helper()
+	for end := time.Now().Add(12 * time.Second); time.Now().Before(end); time.Sleep(30 * time.Millisecond) {
+		if f() {
+			return
+		}
+	}
+	r.t.Fatalf("waited for %s\n%s\n%+v", what, r.did(), r.a.engine.State())
+}
+
+type m = map[string]any
+
+func ready(status m) m { return m{"ML": true, "Module": true, "Status": status} }
+
+func TestWayToThePicture(t *testing.T) {
+	r := start(t, m{"Open": "none"})
+	r.at(StepConnect, "none")
+	r.set(m{"Open": "busy"})
+	r.at(StepConnect, "busy")
+	r.set(m{})
+	r.at(StepML, "none")
+	r.set(m{"ML": true, "Files": m{"ML/MODULES/USBCAM.MO": "x"}})
+	if s := r.at(StepML, "off"); !s.Can {
+		t.Fatal("no button")
+	}
+	r.do("enable", 0)
+	r.at(StepML, "restart")
+	if !strings.Contains(r.did(), `upload ML/SETTINGS/USBCAM.EN "Module enabled\n"`) {
+		t.Fatal(r.did())
+	}
+	r.set(m{"Open": "none"})
+	r.at(StepConnect, "none")
+	r.set(ready(m{"movie": "0", "blocked": "1", "on": "0"}))
+	r.at(StepMovie, "")
+	r.until("the module on", func() bool { return strings.Contains(r.did(), "set 1 1") })
+	r.set(ready(m{"blocked": "2"}))
+	r.at(StepSetting, "raw")
+	r.set(ready(nil))
+	r.at(StepChoose, "")
+	if strings.Contains(r.did(), "remote") {
+		t.Fatal("started without the person")
+	}
+	r.do("go", 0)
+	r.at(StepLive, "")
+	r.until("1080p", func() bool { l := r.a.engine.State().Live; return l.Width == 1920 && l.FPS > 15 })
+}
+
+func TestOldMagicLantern(t *testing.T) {
+	r := start(t, m{"ML": true})
+	r.at(StepML, "old")
+}
+
+func live(t *testing.T, status m) *rig {
+	r := start(t, ready(status))
+	r.at(StepChoose, "")
+	r.do("go", 0)
+	r.at(StepLive, "")
+	return r
+}
+
+func TestChoices(t *testing.T) {
+	r := live(t, nil)
+	r.do("size", 2)
+	r.do("quality", 1)
+	r.do("fast", 1)
+	r.until("4K at 50", func() bool { s := r.a.engine.State(); return s.Live.Width == 3840 && s.Cam.FPS == 50 })
+	r.do("servo", 0)
+	r.until("the focus off", func() bool { return !r.a.engine.State().Cam.Servo })
+	r.do("focus", 0)
+	r.until("one focus and its end", func() bool { return strings.Contains(r.did(), "focus\n") && strings.Contains(r.did(), "focus end") })
+	// the next time everything is as it was chosen, without a question
+	dir := r.a.dir
+	view := r.a.view
+	r.stop()
+	os.Remove(r.fake + ".did")
+	r.again(dir)
+	r.at(StepLive, "")
+	r.until("the same choices", func() bool { s := r.a.engine.State(); return s.Live.Width == 3840 && s.Cam.FPS == 50 && !s.Cam.Servo })
+	if r.a.view != view {
+		t.Fatal("another address for OBS")
+	}
+}
+
+func TestStopGivesTheCameraBack(t *testing.T) {
+	r := live(t, nil)
+	r.do("fast", 1)
+	r.until("50", func() bool { return r.a.engine.State().Cam.FPS == 50 })
+	r.do("stop", 0)
+	r.at(StepStopped, "")
+	d := r.did()
+	a, b, c, e := strings.Index(d, "set 6 0"), strings.Index(d, "the user's setting is back"), strings.Index(d, "remote 0"), strings.LastIndex(d, "close")
+	if a < 0 || b < a || c < b || e < c {
+		t.Fatal(d)
+	}
+	r.do("start", 0)
+	r.at(StepLive, "")
+	r.stop()
+	if !strings.HasSuffix(strings.TrimSpace(r.did()), "close") || strings.Count(r.did(), "remote 0") != 2 {
+		t.Fatal(r.did())
+	}
+}
+
+func TestCableOutAndBack(t *testing.T) {
+	r := live(t, nil)
+	r.set(m{"Open": "none"})
+	r.at(StepConnect, "none")
+	if r.a.engine.pics.live() {
+		t.Fatal("a frozen picture")
+	}
+	r.set(ready(nil))
+	r.at(StepLive, "")
+	r.set(ready(m{"movie": "0", "blocked": "1"}))
+	r.at(StepMovie, "")
+	r.set(ready(nil))
+	r.at(StepLive, "")
+}
+
+func TestSettingWeDontChange(t *testing.T) { // the user's movie setting couldn't be put back: theirs to change
+	r := start(t, ready(m{"blocked": "5", "setok": "0", "fps": "10000"}))
+	r.at(StepChoose, "")
+	r.do("go", 0)
+	r.at(StepSetting, "size")
+	if strings.Contains(r.did(), "set 4") {
+		t.Fatal(r.did())
+	}
+}
+
+func TestStream(t *testing.T) {
+	r := live(t, nil)
+	host := strings.TrimSuffix(r.url, "/"+r.a.token+"/")
+	view := host + "/camera-" + r.a.view
+	get := func(url string, head ...string) (int, string) {
+		q, _ := http.NewRequest("GET", url, nil)
+		for i := 0; i < len(head); i += 2 {
+			if head[i] == "Host" {
+				q.Host = head[i+1]
+			} else {
+				q.Header.Set(head[i], head[i+1])
+			}
+		}
+		resp, err := http.DefaultClient.Do(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+		return resp.StatusCode, string(b)
+	}
+	if c, b := get(view); c != 200 || !strings.Contains(b, `src="/camera-`+r.a.view+`/view.js"`) {
+		t.Fatal(c, b)
+	}
+	if c, b := get(view + "/on"); c != 200 || b != "1" {
+		t.Fatal(c, b)
+	}
+	if c, b := get(view + "/picture"); c != 200 || !strings.HasPrefix(b, "--picture\r\nContent-Type: image/jpeg\r\nContent-Length: ") {
+		t.Fatal(c, b[:80])
+	}
+	port := strings.TrimPrefix(host, "http://127.0.0.1")
+	for what, h := range map[string][]string{
+		"another site":              {"Sec-Fetch-Site", "cross-site"},
+		"another site's script":     {"Origin", "https://evil.example"},
+		"a name for this computer":  {"Host", "evil.example" + port},
+		"a page on another port":    {"Origin", "http://127.0.0.1:1"},
+		"the same site, other port": {"Sec-Fetch-Site", "same-site"},
+	} {
+		for _, u := range []string{view, view + "/picture", r.url, r.url + "api/state"} {
+			if c, _ := get(u, h...); c != 403 {
+				t.Errorf("%s got %d from %s", what, c, u)
+			}
+		}
+	}
+	if c, _ := get(host + "/camera-0000000000000000/picture"); c != 403 {
+		t.Error("a wrong address works", c)
+	}
+	if c, _ := get(host + "/wrong/api/state"); c != 403 {
+		t.Error("a wrong secret works", c)
+	}
+	resp, err := http.Post(r.url+"api/do", "application/json", strings.NewReader(`{"what":"stop"}`))
+	if err != nil || resp.StatusCode != 403 {
+		t.Error("a command without our header", err, resp.StatusCode)
+	}
+	if !strings.HasPrefix(r.a.host, "127.0.0.1:") {
+		t.Error("listens on", r.a.host)
+	}
+}
+
+func TestOpenedTwice(t *testing.T) {
+	r := live(t, nil)
+	u := running(r.a.dir)
+	if !strings.HasPrefix(u, "http://"+r.a.host+"/open/") {
+		t.Fatal(u)
+	}
+	resp, err := http.Get(u)
+	if err != nil || resp.StatusCode != 200 || resp.Request.URL.String() != r.url {
+		t.Fatal(err, resp.Request.URL)
+	}
+	dir := r.a.dir
+	r.stop()
+	if running(dir) != "" {
+		t.Fatal("found after the end")
+	}
+}
+
+func TestPageClosed(t *testing.T) {
+	r := live(t, nil)
+	r.a.mu.Lock()
+	r.a.bye, r.a.lastPage = true, time.Now().Add(-byeGrace)
+	r.a.mu.Unlock()
+	// the page must have been seen once
+	resp, err := http.Get(r.url + "api/alive")
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1200 * time.Millisecond)
+	resp.Body.Close()
+	time.Sleep(200 * time.Millisecond)
+	q, _ := http.NewRequest("POST", r.url+"api/bye", strings.NewReader("{}"))
+	q.Header.Set("X-Webcam", "1")
+	http.DefaultClient.Do(q)
+	select {
+	case <-r.end:
+	case <-time.After(byeGrace + 10*time.Second):
+		t.Fatal("still running")
+	}
+	if !strings.Contains(r.did(), "remote 0") {
+		t.Fatal("the camera wasn't given back\n" + r.did())
+	}
+}
