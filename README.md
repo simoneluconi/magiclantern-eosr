@@ -1,6 +1,12 @@
 Magic Lantern for the Canon EOS R6
 ==================================
 
+[![Latest version](https://img.shields.io/github/v/release/simoneluconi/magiclantern-eosr?label=latest%20version&color=ff5a46)](https://github.com/simoneluconi/magiclantern-eosr/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/simoneluconi/magiclantern-eosr/total?label=downloads&color=565b64)](https://github.com/simoneluconi/magiclantern-eosr/releases)
+[![Camera: EOS R6, firmware 1.9.0](https://img.shields.io/badge/camera-EOS%20R6%20%C2%B7%20firmware%201.9.0-565b64)](docs/r6/INSTALL.md)
+[![Install tool for Windows, Mac and Linux](https://img.shields.io/badge/install%20tool-Windows%20%C2%B7%20Mac%20%C2%B7%20Linux-565b64)](https://simoneluconi.github.io/magiclantern-eosr/#start)
+[![License: GPL v2](https://img.shields.io/badge/license-GPL%20v2-565b64)](COPYING)
+
 **Canon RAW video up to 5.5K (5.3K in 3:2, with open gate), open gate 4K in 3:2 and 4:3, gyro data for Gyroflow, anamorphic preview, shutter angle, ALL-I, true 24.00p, two-hour clips and more, on the original EOS R6 (firmware 1.9.0).**
 
 Magic Lantern (ML) runs next to Canon's firmware, straight from the memory card. This unofficial
