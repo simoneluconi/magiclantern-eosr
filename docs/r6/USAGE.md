@@ -34,7 +34,8 @@ In SET's pick lists the other menu items are hidden until you press SET again. C
 - When the camera is set differently it waits, and the entry says what is missing.
 - **Playback** (open gate submenu, ON by default): the clips play on the camera with the whole picture, also with open gate OFF. Change it outside playback.
 - **HDMI** (open gate submenu): an external monitor or recorder gets the **whole frame** with bars at the sides, or **16:9, full screen**: the centre of the frame fills the HDMI picture, 3840x2160 included. The clip on the card and the camera's own screen keep the whole frame. With Display > Anamorphic on, HDMI always shows the whole desqueezed frame.
-- Less rolling shutter than Canon's 4K at 24, 25 and 30p, on the card and on HDMI.
+- One clip gives you widescreen, square and vertical: crop it later. With an anamorphic lens choose 4:3 and desqueeze in post; **Display > Anamorphic** shows it desqueezed while you shoot.
+- About 40% less rolling shutter than Canon's 4K at 24, 25 and 30p, on the card and on HDMI.
 - Canon's **Clarity** and **Auto Lighting Optimizer** can stay on, but they have no effect on the open gate picture.
 
 ### Movie > 4K DCI
