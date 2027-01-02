@@ -41,22 +41,27 @@ func TestCameraService(t *testing.T) {
 
 func TestDataAndBlocks(t *testing.T) {
 	b := bytes.Repeat([]byte{1, 2, 3}, 1000)
-	got := make(chan []byte, 1)
+	got := make(chan []byte, 2)
+	// the system calls the block: on this thread, and on one of its own
 	if err := onMain(func() {
-		block := objc.NewBlock(func(_ objc.Block, a, c, e objc.ID) {
-			if c != 0 || nsError(e) != nil {
-				got <- nil
-				return
-			}
-			got <- fromData(a)
-		})
-		defer block.Release()
-		block.Invoke(toData(b), objc.ID(0), objc.ID(0))
+		list := objc.ID(objc.GetClass("NSArray")).Send(objc.RegisterName("arrayWithObject:"), toData(b))
+		block := objc.NewBlock(func(_ objc.Block, d objc.ID, i, stop uintptr) { got <- fromData(d) })
+		list.Send(objc.RegisterName("enumerateObjectsUsingBlock:"), block)
+		block.Release()
+		queue := objc.ID(objc.GetClass("NSOperationQueue")).Send(selAlloc).Send(selInit)
+		queue.Send(objc.RegisterName("addOperationWithBlock:"), objc.NewBlock(func(objc.Block) { got <- b }))
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(<-got, b) {
-		t.Fatal("the data changed")
+	for range 2 {
+		select {
+		case x := <-got:
+			if !bytes.Equal(x, b) {
+				t.Fatal("the data changed")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the block wasn't called")
+		}
 	}
 	onMain(func() {
 		if d := toData(nil); d == 0 || fromData(d) != nil {
