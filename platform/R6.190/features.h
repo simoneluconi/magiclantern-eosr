@@ -78,14 +78,18 @@
 // LV_OVERLAYS_MODE 3 (the clean INFO screen, in photo and movie mode on
 // R6). The ones that read the image also need a FaceYuv frame: photo or
 // movie mode (also while recording), LCD or EVF alone, not HDMI (faceyuv.c).
-// Only what the R6 lacks; zebras, focus peaking and the histogram are
-// Canon's own on R6.
+// Only what the R6 lacks; zebras and focus peaking are Canon's own on R6.
+// Canon's histogram is hidden while recording: ML's shows then too.
 #define FEATURE_GLOBAL_DRAW
 #define FEATURE_SPOTMETER
 #define FEATURE_FALSE_COLOR
 #define FEATURE_WAVEFORM
+#define FEATURE_HISTOGRAM
 // reads the same FaceYuv image; signed chroma, as vectorscope.c expects
 #define FEATURE_VECTORSCOPE
+// Prefs > RATE button: an overlay or Face-only AF on / off in LiveView, also
+// while recording (Canon's LiveView does nothing with RATE). OFF by default.
+#define FEATURE_RATE_BUTTON
 // Overlay > Cropmarks: bitmaps from ML/CROPMKS over the 3:2 LV area, as
 // on R / M50; the movie frame is the 16:9 band (os.off_169). The default
 // movie bars stay off the screen here: the movie LV image is already only

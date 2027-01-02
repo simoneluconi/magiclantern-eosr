@@ -445,8 +445,21 @@ static const struct og_word og_enc43_words[] =
 #define OG_HDMI_SET_OFFSET  0xE082F77F      /* Line1's offset pair, 0x1C9E8 */
 #define OG_VENEER           0xF000F8DF      /* ldr.w pc, [pc, #0]: jump to the next word */
 
+/* Canon's LV histogram (shown by Canon in standby, by ML also while recording): E07C6C72 looks
+ * up its area every frame by the movie mode's key, so with the open gate window (E01310C0) it
+ * still counts the 16:9 one: only the top 506 of 600 rows in 3:2, and columns outside the
+ * picture in 4:3. The hook replaces "mov r1, r0; mov r0, sp; bl E07C6A4E" (copy the window
+ * record for this output): the 3:2 record, as the display. Page 0xE07C0000 */
+#define OG_HIST_WIN         0xE07C6D50
+#define OG_HIST_WIN_0       0x46684601
+#define OG_HIST_WIN_1       0xFE7BF7FF
+#define OG_HIST_WIN_BACK    0xE07C6D59
+#define OG_HIST_WIN_STOCK   0xE07C6A4F      /* (record copy, lvparam, output) */
+#define OG_WIN_KEY          0xE07C682D      /* (lvparam, output, key[4]: device, sub, mode, aspect) */
+#define OG_WIN_RECORD       0xE05143AD      /* (key..., 0xC9): the record, 12 words, or 0 */
+
 /* runtime MMU pages: E0130000 E0320000 E0360000 E0370000 E0380000 E0390000 E03B0000
- * E07F0000 E0C70000 E0FF0000 E1F10000 (11) in sections E01 E03 E07 E0C E0F E1F (6).
+ * E07C0000 E07F0000 E0C70000 E0FF0000 E1F10000 (12) in sections E01 E03 E07 E0C E0F E1F (6).
  * Reserved by mmu_reserve_pages_for_patches() (core) for the patch list itself; the core
  * allocates in blocks of a few pages (one ~710 KB block failed once). */
 

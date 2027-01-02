@@ -200,6 +200,11 @@ and the SSG words from the timing cells, so the module never writes them. [code]
 - **AF frames and touch** are corrected for the wider picture by `platform/R6.190/af_frames.c` (HIDDEN-FEATURES.md, 4K
   DCI); drawn and true point are within 1 px on the LCD, 3:2 and 4:3. [cam] Canon's canvas for faces (E05D8F32) stays
   stock.
+- **Overlays in 4:3.** The image is between two bands at the sides, and the FaceYuv is wider than it (5130 of 4864
+  columns): `faceyuv.c` maps both. False colours fall on the recorded picture within 2 px. [cam]
+- **Histogram.** Canon counts its LiveView histogram on the window of the movie mode, looked up every frame (E07C6C72):
+  with open gate that was the top 506 of 600 rows in 3:2, and columns outside the picture in 4:3. A hook gives it the
+  3:2 window, as the display: 900x600 and 800x600 on the LCD, 1280x854 and 1136x854 in the EVF. [cam]
 - The AE window covers the whole frame (section 7).
 - **Settings that change under a running LiveView.** Canon's Q menu can change the recording quality (4K 25p IPB to IPB
   light) without restarting the LiveView. Taking the patches out then ends in Canon's asserts, and so does doing it at

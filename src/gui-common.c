@@ -555,6 +555,11 @@ int handle_common_events_by_feature(struct event * event)
     if (handle_shutter_angle_dial(event) == 0) return 0;
     #endif
 
+    #ifdef FEATURE_RATE_BUTTON
+    extern int handle_rate_button(struct event * event);
+    if (handle_rate_button(event) == 0) return 0;
+    #endif
+
     #ifdef CONFIG_DIGIC_POKE
     if (handle_digic_poke(event) == 0) return 0;
     #endif

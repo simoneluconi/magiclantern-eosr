@@ -26,6 +26,11 @@ False color
 
 A colour for each brightness level, to judge the exposure. Q: palette.
 
+Histogram
+`````````
+
+The recorded levels of the whole frame, also while recording and with Canon Log. A dot: that colour clips. Q: RGB or brightness.
+
 Waveform
 ````````
 

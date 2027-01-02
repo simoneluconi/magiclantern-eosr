@@ -117,6 +117,10 @@
  * src/vram.c, src/imgconv.h. */
 #define CONFIG_FACEYUV_LV
 
+/** ML's histogram takes the counts of Canon's LV histogram (lv_histogram_bins() in
+ * faceyuv.c) instead of scanning the LV image: they follow Canon Log. */
+#define CONFIG_LV_HISTOGRAM_BINS
+
 /** The LCD / EVF image window is a RAM record that Canon reads at each
  * display setup (LV_DISP_WIN_* in consts.h). Display > Anamorphic rewrites
  * it, so the display resizer shows the image desqueezed (src/tweaks.c);

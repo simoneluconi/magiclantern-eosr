@@ -32,6 +32,7 @@
 008 Cropmarks
 008 Spotmeter
 009 False color
+009 Histogram
 009 Waveform
 009 Vectorscope
 010 Motion Detect
@@ -64,5 +65,6 @@
 018 Config options
 018 Image review settings
 018 Customize Menus
+018 RATE button
 018 Lens Info Prefs
 017 end

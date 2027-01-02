@@ -280,7 +280,9 @@ ML's standard code and platform switches, and skips what the R6 already does nat
 
 - **Standard ML, working:** global draw, spotmeter, false colour, waveform, vectorscope, cropmarks, motion detect,
   REC/STBY notify (with a red frame added here), screenshot, beep, colour scheme, lens info / DOF, shutter count and temperatures, modules (Lua, file manager).
-- **Native on the R6, left to Canon:** zebras, focus peaking, histogram, intervalometer, bulb timer, AEB, silent
+- **Standard ML, fed by Canon:** the histogram. Canon hides its own while recording but keeps counting, on the recorded
+  levels (Canon Log too); ML draws those counts (`CONFIG_LV_HISTOGRAM_BINS`).
+- **Native on the R6, left to Canon:** zebras, focus peaking, intervalometer, bulb timer, AEB, silent
   shutter, magnify.
 - **Still blocked:** anything that writes exposure properties (ML's Expo menus, ETTR apply, Lua `camera.*` writes),
   rack / follow focus (lens drive property), and MLV raw video (no raw LV path in the standard modules). Canon RAW

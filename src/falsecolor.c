@@ -63,6 +63,7 @@ void draw_false_downsampled( void )
     uint8_t* fc = false_colour[falsecolor_palette];
 
     int off = get_y_skip_offset_for_overlays();
+    int off_x = get_x_skip_offset();
     for(int y = os.y0 + off; y < os.y_max - off; y += 2 )
     {
         uint32_t * const v_row = (uint32_t*)( lvram        + BM2LV_R(y)    );  // 2 pixels
@@ -73,7 +74,7 @@ void draw_false_downsampled( void )
         uint16_t* bp;  // through bmp vram
         uint16_t* mp;  // through mirror
         
-        for (int x = os.x0; x < os.x_max; x += 2)
+        for (int x = os.x0 + off_x; x < os.x_max - off_x; x += 2)
         {
             lvp = (uint8_t *)(v_row + BM2LV_X(x)/2); lvp++;
             bp = b_row + x/2;

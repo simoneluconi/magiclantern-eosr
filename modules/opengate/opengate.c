@@ -574,7 +574,7 @@ static uint32_t * og_dfmk_build(uint32_t blk, uint32_t * size_out)
  * ------------------------------------------------------------------------ */
 
 #define OG_MAX_RAM 128          /* 71 in use (3:2), 77 (4:3) */
-#define OG_MAX_ROM 96           /* 64 in use (both modes); og_apply_rom keeps 3 arrays of this on the 12 KB task stack */
+#define OG_MAX_ROM 96           /* 66 in use (both modes); og_apply_rom keeps 3 arrays of this on the 12 KB task stack */
 struct og_ramw { uint32_t addr; uint8_t size, deferred; uint32_t stock, val; };
 static struct og_ramw og_ram[OG_MAX_RAM];
 static int og_n_ram;
@@ -815,7 +815,7 @@ static int og_win_num, og_win_den;  /* the frame the prepared mode shows (core w
  * FaceYuv holds (ML's overlays read it). With the shrink on the stock sensor rows that is
  * the shrink's 2886 rows of the 3648 shown */
 extern void lv_faceyuv_band(int num, int den);
-/* the same for the width: 5130 of the 5472 columns (Canon's 4K UHD) */
+/* the same for the width: 5130 columns (Canon's 4K UHD) for the 5472 shown in 3:2, 4864 in 4:3 */
 extern void lv_faceyuv_width(int num, int den);
 /* platform/R6.190/af_frames.c: Canon's AF frames and touch on the whole frame */
 extern int lv_af_patches(struct patch * p);
@@ -849,10 +849,24 @@ __attribute__((used)) const uint32_t * og_hdmi_rect(const uint32_t * in, const u
     return in;
 }
 
+/* Canon's LV histogram counts the open gate picture (og_r6_190.h, OG_HIST_WIN). Every frame,
+ * in Canon's LiveView path: no log, no wait */
+__attribute__((used)) void og_hist_window(uint32_t * rec, uint32_t lvparam, uint32_t out)
+{
+    uint32_t key[4];
+    ((void (*)(uint32_t, uint32_t, uint32_t *)) OG_WIN_KEY)(lvparam, out, key);
+    const uint32_t * r = ((const uint32_t * (*)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t))
+                          OG_WIN_RECORD)(key[0], key[1], 0, 0, 0xC9);
+    if (r)
+        for (int i = 0; i < 12; i++) rec[i] = r[i];
+    else
+        ((void (*)(uint32_t *, uint32_t, uint32_t)) OG_HIST_WIN_STOCK)(rec, lvparam, out);
+}
+
 #define OG_STR2(x) #x
 #define OG_STR(x) OG_STR2(x)
 
-extern void og_hdmi_A(void), og_hdmi_B(void);
+extern void og_hdmi_A(void), og_hdmi_B(void), og_hist_rec(void);
 
 asm(
     ".text\n"
@@ -899,6 +913,18 @@ asm(
     "2:  ldr.w   ip, =" OG_STR(OG_HDMI_SET_OFFSET) "\n"
     "    blx     ip\n"
     "    ldr.w   pc, =" OG_STR(OG_HDMI_B_BACK) "\n"
+
+    /* histogram window: r0 = lvparam, r2 = the output, sp = room for the record. r0-r3, ip
+     * and lr are free (a call stood here) */
+    ".global og_hist_rec\n"
+    ".type og_hist_rec, %function\n"
+    ".thumb_func\n"
+    "og_hist_rec:\n"
+    "    mov     r1, r0\n"
+    "    mov     r0, sp\n"
+    "    ldr.w   ip, =og_hist_window\n"
+    "    blx     ip\n"
+    "    ldr.w   pc, =" OG_STR(OG_HIST_WIN_BACK) "\n"
     ".ltorg\n"
     ".arm\n"                                    /* as at the playback hooks below */
 );
@@ -1212,6 +1238,9 @@ static int og_prepare(const struct og_rate * r, int mode)
     og_add_rom(OG_HDMI_B,     OG_HDMI_B_0, OG_VENEER, 1, "OG HDMI 16:9: offset (jump)");
     og_add_rom(OG_HDMI_B + 4, OG_HDMI_B_1, (uint32_t) og_hdmi_B, 1, "OG HDMI 16:9: offset");
 
+    og_add_rom(OG_HIST_WIN,     OG_HIST_WIN_0, OG_VENEER, 1, "OG histogram area (jump)");
+    og_add_rom(OG_HIST_WIN + 4, OG_HIST_WIN_1, (uint32_t) og_hist_rec, 1, "OG histogram area");
+
     if (og_list_error) FAIL("internal: change list full");
     if (!og_check_ram()) FAIL("a Canon value is not stock");
     og_log("prepare %s %s: %d RAM words, %d ROM words", og_mode_size[mode], r->name, og_n_ram, og_n_rom);
@@ -1259,7 +1288,8 @@ static int og_commit(void)
                lv_display_window_set_frame(og_win_num, og_win_den) ? "set" : "refused by the core",
                lv_win_hdmi_fill ? "16:9" : "whole frame");
     lv_faceyuv_band(og_band_num, og_band_den);
-    if (og_win_num == 3) lv_faceyuv_width(15, 16);              /* 4:3 shows less than it holds */
+    if (og_win_num == 3) lv_faceyuv_width(15, 16);
+    if (og_win_num == 4) lv_faceyuv_width(135, 128);            /* it holds more than is shown */
     lv_af_frames(og_band_den * og_win_num / og_win_den, 1);     /* 3:2 5472 columns, 4:3 4864 */
     og_log("commit: done");
     return 1;

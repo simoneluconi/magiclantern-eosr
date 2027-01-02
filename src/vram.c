@@ -15,10 +15,10 @@
 #ifdef CONFIG_FACEYUV_LV
 /* platform code: ML's LV image is Canon's FaceYuv buffer */
 extern void * faceyuv_lv_buffer(void);  /* CPU address of the current frame, NULL if no live image */
-/* its size, the top of the 3:2 LV area in ML rows, and the 16:9 bars in
- * that area which the image leaves (the image is between them); sides16: at the left and at
- * the right of the shown image, what the LV image does not hold (1/16 ML columns, each) */
-extern void faceyuv_lv_geometry(int * width, int * height, int * y0, int * off_169, int * sides16);
+/* its size, the top of the 3:2 LV area in ML rows, and the 16:9 and 4:3 bars in
+ * that area which the image leaves (the image is between them); sides16: from the area's left
+ * and right edge to the LV image's (1/16 ML columns, each; negative: it goes past them) */
+extern void faceyuv_lv_geometry(int * width, int * height, int * y0, int * off_169, int * off_43, int * sides16);
 static int faceyuv_sides16;
 #endif
 
@@ -374,14 +374,14 @@ void _update_vram_params()
     // movie mode; 30 rows higher in the EVF) and marks the params dirty
     // when they change. HDMI is not handled (no image).
     {
-        int prev_y0 = os.y0, prev_off_169 = os.off_169;
-        faceyuv_lv_geometry(&vram_lv.width, &vram_lv.height, &os.y0, &os.off_169, &faceyuv_sides16);
+        int prev_y0 = os.y0, prev_off_169 = os.off_169, prev_off_43 = os.off_43;
+        faceyuv_lv_geometry(&vram_lv.width, &vram_lv.height, &os.y0, &os.off_169, &os.off_43, &faceyuv_sides16);
         // The new geometry comes with Canon's next image, after the
         // PROP_LV_OUTPUT_TYPE redraw of an LCD <-> EVF switch: overlays
         // drawn in between used the old one, and would stay in ML's buffer
         // next to the new ones (R6 issue #9, bars twice in the EVF after
         // the eye sensor flips). Erase and draw them again, as for HDMI.
-        if (lv && (os.y0 != prev_y0 || os.off_169 != prev_off_169)) redraw();
+        if (lv && (os.y0 != prev_y0 || os.off_169 != prev_off_169 || os.off_43 != prev_off_43)) redraw();
     }
     vram_lv.pitch = vram_lv.width * 2;
     os.x0 = 0;
@@ -389,7 +389,6 @@ void _update_vram_params()
     os.y_ex = 480;
     os.x_max = os.x0 + os.x_ex;
     os.y_max = os.y0 + os.y_ex;
-    os.off_43 = 0;
     os.off_1610 = 0;
 #elif defined(CONFIG_R5) || defined(CONFIG_R6)
     // false, depends on Panel, HDMI, EVF and if HDMI is clean or not.

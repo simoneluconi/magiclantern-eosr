@@ -24,7 +24,11 @@ extern int FAST get_y_skip_offset_for_overlays();
 extern int nondigic_zoom_overlay_enabled();
 
 
+#ifdef CONFIG_FACEYUV_LV
+CONFIG_INT( "hist.draw", hist_draw,  0 );   /* Canon has its own, but hides it while recording */
+#else
 CONFIG_INT( "hist.draw", hist_draw,  1 );
+#endif
 #ifdef FEATURE_RAW_HISTOGRAM
 CONFIG_INT( "hist.type", hist_type,  2 );
 #else
@@ -397,8 +401,12 @@ MENU_UPDATE_FUNC(hist_print)
         MENU_SET_VALUE(
             "%s%s",
             raw ? (RAW_HISTOBAR_ENABLED ? "RAW HistoBar" : "RAW RGB") :
+            #ifdef CONFIG_LV_HISTOGRAM_BINS
+            hist_type == 0 ? "Luma" : "RGB",
+            #else
             hist_type == 0 ? "Luma (YUV)" :
             hist_type == 1 ? "RGB (YUV)" : "RAW N/A",
+            #endif
             hist_log ? ", Log" : (raw && RAW_HISTOBAR_ENABLED) ? "" : ", Linear"
         );
     }

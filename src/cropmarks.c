@@ -667,6 +667,17 @@ static int crop_guide_rect_sig()
 /* the frame guide into bvram_mirror (cropmark pixels have 0x80): over the image only, a
  * white line on the guide's edge with a black one just outside it, and a 50 % black
  * pattern between that and the image's edge */
+#ifdef FEATURE_RATE_BUTTON
+/* the frame guide off, or back to the last one; 1: on */
+static int crop_guide_toggle()
+{
+    static int last = 1;
+    if (crop_guide) { last = crop_guide; crop_guide = 0; }
+    else crop_guide = last;
+    return crop_guide != 0;
+}
+#endif
+
 static void crop_guide_to_mirror()
 {
     if (!crop_guide || !lv || !is_movie_mode() || hdmi_code >= 5) return;

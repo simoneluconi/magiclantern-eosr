@@ -196,7 +196,13 @@ Only features the R6 does not have already are enabled. Every new option starts 
 
 ### Overlays
 
-**Spotmeter**, **False color**, **Waveform** and **Vectorscope** in the Overlay menu. They need Global Draw and Canon's clean INFO screen. They work in photo and movie mode, also while recording. In movie mode they cover the 16:9 image, and ML's bars sit in the black bands above and below it. For about 2 seconds after a photo/movie change they are not drawn. They don't draw under ML's own graphics (bars, the spotmeter box). In the viewfinder, ML draws on Canon's first INFO screen there (the one with only the exposure below the image); Canon's own info can still leave gaps in ML's bars.
+**Spotmeter**, **False color**, **Histogram**, **Waveform** and **Vectorscope** in the Overlay menu. They need Global Draw and Canon's clean INFO screen. They work in photo and movie mode, also while recording.
+
+- **Histogram**: in RGB or brightness only, with a dot when a colour clips. Canon hides its own while recording, this one stays. It counts the whole frame, open gate 3:2 and 4:3 included, and shows the levels that are recorded: with Canon Log, those of the log signal.
+- The others read the image with normal tones, also with Canon Log. With open gate they cover the central part of the frame, without a band at the top and one at the bottom.
+- To switch them on and off while you film: **Prefs > RATE button**, below.
+
+In movie mode they cover the 16:9 image, and ML's bars sit in the black bands above and below it. For about 2 seconds after a photo/movie change they are not drawn. They don't draw under ML's own graphics (bars, the spotmeter box). In the viewfinder, ML draws on Canon's first INFO screen there (the one with only the exposure below the image); Canon's own info can still leave gaps in ML's bars.
 
 ### Modules: Lua scripts and the file manager
 
@@ -238,6 +244,11 @@ Only features the R6 does not have already are enabled. Every new option starts 
 - With Canon's *Rec. to multiple*, each clip is on both cards. Turn this on, and erasing a clip in playback erases its copy on the other card too: "Also erased from card 2".
 - The copy goes only if it is the same clip (same name, size and start). A protected copy is kept.
 - One clip at a time: Canon's *Erase images* menu (select, all) still erases on one card.
+
+### Prefs > RATE button
+
+- Choose what the **RATE** button switches in LiveView, in standby and while recording: histogram, waveform and vectorscope in turn (**Hist/Wave/Vector**), or only one thing: **Histogram**, **Waveform**, **False color**, **Spotmeter**, **Frame guide**, **Face-only AF**, **Global Draw**.
+- It switches the same settings as the menu. In playback and in the menus RATE works as usual.
 
 ### Display > Red display and colour schemes
 

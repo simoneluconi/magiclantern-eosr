@@ -87,6 +87,7 @@ int get_under_and_over_exposure(int thr_lo, int thr_hi, int* under, int* over);
 /* to be implemented in a nicer way */
 int get_y_skip_offset_for_histogram();
 int get_y_skip_offset_for_overlays();
+int get_x_skip_offset();
 
 /* from bitrate code, which needs some massive cleanup, maybe move to a module and keep only some basic info in core */
 extern int is_mvr_buffer_almost_full();

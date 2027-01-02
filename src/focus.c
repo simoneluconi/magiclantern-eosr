@@ -988,6 +988,15 @@ static void face_only_af_task(void * unused)
 }
 TASK_CREATE("face_only_af", face_only_af_task, 0, 0x1a, 0x1000);
 
+/* off, or back to the last one (Face / Eyes); 1: on */
+int face_only_af_toggle()
+{
+    static int last = FACE_ONLY_FACE;
+    if (face_only_af) { last = face_only_af; face_only_af = 0; }
+    else face_only_af = last;
+    return face_only_af != 0;
+}
+
 static MENU_UPDATE_FUNC(face_only_af_update)
 {
     if (!face_only_af)

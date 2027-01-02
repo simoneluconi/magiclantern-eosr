@@ -64,13 +64,13 @@ Put the camera on a tripod, press SET, and ML takes the series in a few seconds.
 
 ## Also included
 
-- **Spotmeter, false color, waveform and vectorscope**, in photo and movie mode, also while recording.
+- **Histogram, waveform, vectorscope, false color and spotmeter**, in photo and movie mode, also while recording, with open gate too. The **RATE** button can switch them on and off while you film.
 - **Temperatures and the heat timer** in the LiveView bar, **battery in %**.
 - **ML menu while recording**, with the dials moving the menu.
 - **Red display** for night and astro, motion detect, screenshots, Lua scripts, file manager.
 - **USB file transfer** (PTP) on builds that enable it.
 
-Zebras, focus peaking, the histogram, the intervalometer, the bulb timer and silent shooting
+Zebras, focus peaking, the intervalometer, the bulb timer and silent shooting
 (Canon's electronic shutter) are left to Canon, which already does them well. Not available yet:
 MLV raw video, dual ISO, and Lua scripts that change camera settings.
 

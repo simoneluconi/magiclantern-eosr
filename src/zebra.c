@@ -142,7 +142,16 @@ int FAST get_y_skip_offset_for_histogram()
     return off;
 }
 
-static int is_zoom_mode_so_no_zebras() 
+/* LV image between bands at its sides (R6 open gate 4:3): columns to skip, a multiple of 4 */
+int FAST get_x_skip_offset()
+{
+    #ifdef CONFIG_FACEYUV_LV
+    if (lv) return os.off_43;
+    #endif
+    return 0;
+}
+
+static int is_zoom_mode_so_no_zebras()
 { 
     if (!lv) return 0;
     if (lv_dispsize == 1) return 0;     /* always on in x1 */
@@ -625,6 +634,31 @@ static inline void waveform_add_pixel(int x, int Y)
 }
 #endif
 
+#if defined(FEATURE_HISTOGRAM) && defined(CONFIG_LV_HISTOGRAM_BINS)
+/* the histogram from the counts Canon has already made for the LV image (platform code) */
+static void hist_build_from_bins()
+{
+    extern uint32_t lv_histogram_bins(const volatile uint32_t ** bins);
+    const volatile uint32_t * bins[4];
+    if (!lv_histogram_bins(bins)) return;
+
+    histogram.is_rgb = hist_type >= 1;
+    for (int i = 0; i < 256; i++)
+    {
+        int k = i * HIST_WIDTH / 256;
+        uint32_t n = bins[0][i];
+        histogram.hist[k] += n;
+        histogram.total_px += n;
+        histogram.hist_r[k] += bins[1][i];
+        histogram.hist_g[k] += bins[2][i];
+        histogram.hist_b[k] += bins[3][i];
+    }
+    /* as hist_add_pixel: the scale comes from the luma, without the first bin */
+    for (int k = 1; k < HIST_WIDTH; k++)
+        histogram.max = MAX(histogram.max, histogram.hist[k]);
+}
+#endif
+
 /* one pass over the LV image for the histogram, the waveform and the
  * vectorscope; the histogram or the waveform may be compiled in without
  * the other, and without the vectorscope */
@@ -634,13 +668,12 @@ hist_build()
 {
     struct vram_info * lv = get_yuv422_vram();
     uint32_t* buf = (uint32_t*)lv->vram;
-    if (!buf) return;
-
-    int x,y;
 
     #ifdef FEATURE_HISTOGRAM
     memset(&histogram, 0, sizeof(histogram));
     #endif
+
+    int x,y;
 
     #ifdef FEATURE_WAVEFORM
     if (waveform_draw)
@@ -659,7 +692,17 @@ hist_build()
     #else
     const int vectorscope_draw = 0;
     #endif
-    
+
+    #if defined(FEATURE_HISTOGRAM) && defined(CONFIG_LV_HISTOGRAM_BINS)
+    int have_bins = hist_draw && !PLAY_OR_QR_MODE;
+    if (have_bins) hist_build_from_bins();
+    #else
+    const int have_bins = 0;
+    #endif
+
+    /* no LV image: empty graphs, not the ones of the last image */
+    if (!buf) return;
+
     #ifdef FEATURE_RAW_HISTOGRAM
     if (RAW_HISTOGRAM_ENABLED && can_use_raw_overlays())
     {
@@ -673,8 +716,9 @@ hist_build()
         ((hist_type == 1 ||    /* Use YUV RGB histogram if selected */
           hist_type == 2) &&   /* Fall back to YUV RGB if we can't use the RAW RGB histogram */
          !EXT_MONITOR_RCA);    /* However, we cannot use YUV RGB histogram on RCA monitors, because they use YUV411 instead of YUV422 */
-    const int hist_yuv = hist_draw && !histogram.is_raw;
+    const int hist_yuv = hist_draw && !histogram.is_raw && !have_bins;
     #else
+    (void) have_bins;
     const int hist_yuv = 0;
     #endif
     
@@ -687,9 +731,10 @@ hist_build()
     
     int mz = nondigic_zoom_overlay_enabled();
     int off = get_y_skip_offset_for_histogram();
+    int off_x = get_x_skip_offset();
     for( y = os.y0 + off; y < os.y_max - off; y += 2 )
     {
-        for( x = os.x0 ; x < os.x_max ; x += 2 )
+        for( x = os.x0 + off_x ; x < os.x_max - off_x ; x += 2 )
         {
             uint32_t pixel = buf[BM2LV(x,y) >> 2];
 
@@ -1053,6 +1098,24 @@ static int zebra_rgb_solid_color(int underexposed, int clipR, int clipG, int cli
 }
 #endif // FEATURE_ZEBRA
 
+#if defined(FEATURE_HISTOGRAM) || defined(FEATURE_WAVEFORM)
+/* the place of a graph of w x h pixels in LiveView, in standby too, so that it doesn't move at
+ * REC: inside the red REC frame, or the two would draw over each other, and above ML's bottom bar */
+static void graph_place(int * x, int * y, int w, int h)
+{
+    #ifdef FEATURE_CROPMARKS
+    if (!lv) return;
+    #ifdef FEATURE_REC_NOTIFY
+    extern void rec_frame_inside_box(int * x, int * y, int w, int h);
+    if (is_movie_mode()) rec_frame_inside_box(x, y, w, h);
+    #endif
+    int t1, t2, b1, b2;
+    crop_guide_bars(&t1, &t2, &b1, &b2);
+    if (b1 > os.y0 + os.y_ex / 2 && *y + h + 2 > b1 && *y < b2) *y = b1 - h - 2;
+    #endif
+}
+#endif
+
 #ifdef FEATURE_WAVEFORM
 /** Draw the waveform image into the bitmap framebuffer.
  *
@@ -1075,18 +1138,13 @@ waveform_draw_image(
         if (!lv_luma_is_accurate()) return;
     }
 
-    #if defined(FEATURE_REC_NOTIFY) && defined(FEATURE_CROPMARKS)
-    /* inside the red REC frame, or the two would draw over each other; also in standby, so
-     * that it doesn't move at REC */
-    if (lv && is_movie_mode() && !WAVEFORM_FULLSCREEN)
+    if (!WAVEFORM_FULLSCREEN)
     {
-        extern void rec_frame_inside_box(int * x, int * y, int w, int h);
         int x = x_origin, y = y_origin;
-        rec_frame_inside_box(&x, &y, WAVEFORM_WIDTH*WAVEFORM_FACTOR, height);
+        graph_place(&x, &y, WAVEFORM_WIDTH*WAVEFORM_FACTOR, height);
         x_origin = x;
         y_origin = y;
     }
-    #endif
 
     // Ensure that x_origin is quad-word aligned
     x_origin &= ~3;
@@ -3239,21 +3297,29 @@ struct menu_entry zebra_menus[] = {
             {
                 .name = "Histogram type",
                 .priv = &hist_type,
+                #ifdef FEATURE_RAW_HISTOGRAM
                 .update = raw_histo_update,
+                #endif
                 #ifdef FEATURE_RAW_HISTOGRAM
                 .max = 3,
                 #else
                 .max = 1,
                 #endif
+                #ifdef CONFIG_LV_HISTOGRAM_BINS
+                .choices = CHOICES("Luma", "RGB"),
+                .help  = "Brightness, or red, green and blue.",
+                .help2 = "It shows the recorded levels, also with Canon Log.",
+                #else
                 .choices = (const char *[]) {
                     "YUV-based, Luma",
                     "YUV-based, RGB",
                     "RAW-based (RGB)",
                     "RAW HistoBar (MAX)",
                 },
-                .icon_type = IT_DICE,
                 .help  = "Choose between YUV-based (JPG) or RAW-based histogram.",
                 .help2 = "If RAW data is not available, it will fall back to YUV-based.",
+                #endif
+                .icon_type = IT_DICE,
             },
             #ifdef FEATURE_RAW_HISTOGRAM
             {
@@ -3935,6 +4001,29 @@ int should_draw_bottom_graphs()
     return 0;
 }
 
+#ifdef FEATURE_HISTOGRAM
+/* the old box is erased when the histogram moves or goes away (no LiveView image) */
+static void hist_draw_at(int x, int y)
+{
+    static int old_x = -1, old_y;
+    int show = hist_draw && (histogram.total_px || PLAY_OR_QR_MODE);
+    if (show) graph_place(&x, &y, HIST_WIDTH, hist_height);
+    x &= ~3;
+    if (old_x >= 0 && (!show || x != old_x || y != old_y))
+    {
+        bmp_fill(COLOR_EMPTY, old_x - 1, old_y - 1, HIST_WIDTH + 2, hist_height + 2);
+        old_x = -1;
+    }
+    if (!show) return;
+    hist_draw_image(x, y);
+    #ifdef FEATURE_VRAM_RGBA
+    ml_refresh_display_needed = 1;
+    #endif
+    old_x = x;
+    old_y = y;
+}
+#endif
+
 void draw_histogram_and_waveform(int allow_play)
 {
 
@@ -3968,22 +4057,22 @@ void draw_histogram_and_waveform(int allow_play)
 #endif
 
 #ifdef FEATURE_HISTOGRAM
-    if( hist_draw && !WAVEFORM_FULLSCREEN)
+    if (!WAVEFORM_FULLSCREEN)
     {
         extern int console_visible;
         #ifdef CONFIG_4_3_SCREEN
         if (PLAY_OR_QR_MODE)
-            BMP_LOCK( hist_draw_image( os.x0 + 500,  1); )
+            BMP_LOCK( hist_draw_at( os.x0 + 500,  1); )
         else
         #endif
         if (should_draw_bottom_graphs())
-            BMP_LOCK( hist_draw_image( os.x0 + 50,  480 - hist_height - 1); )
+            BMP_LOCK( hist_draw_at( os.x0 + 50,  480 - hist_height - 1); )
         else if (console_visible)
-            BMP_LOCK( hist_draw_image( os.x_max - HIST_WIDTH - 5, os.y0 + 70); )
+            BMP_LOCK( hist_draw_at( os.x_max - HIST_WIDTH - 5, os.y0 + 70); )
         else if (screen_layout == SCREENLAYOUT_3_2)
-            BMP_LOCK( hist_draw_image( os.x_max - HIST_WIDTH - 2,  os.y_max - (lv ? os.off_169 + 10 : 0) - hist_height - 1); )
+            BMP_LOCK( hist_draw_at( os.x_max - HIST_WIDTH - 2,  os.y_max - (lv ? os.off_169 + 10 : 0) - hist_height - 1); )
         else
-            BMP_LOCK( hist_draw_image( os.x_max - HIST_WIDTH - 5, os.y0 + 100); )
+            BMP_LOCK( hist_draw_at( os.x_max - HIST_WIDTH - 5, os.y0 + 100); )
     }
 #endif
 
@@ -4717,6 +4806,87 @@ static void do_disp_mode_change()
     redraw();
 }
 
+#ifdef FEATURE_RATE_BUTTON
+/* Prefs > RATE button: in LiveView, in standby and while recording, RATE switches the chosen
+ * thing. The same settings as in the menu, so they are saved with them */
+enum { RATE_OFF, RATE_SCOPES, RATE_HISTOGRAM, RATE_WAVEFORM, RATE_FALSE_COLOR, RATE_SPOTMETER,
+       RATE_FRAME_GUIDE, RATE_FACE_ONLY_AF, RATE_GLOBAL_DRAW, RATE_COUNT };
+#define RATE_CHOICES "OFF", "Hist/Wave/Vector", "Histogram", "Waveform", "False color", "Spotmeter", \
+                     "Frame guide", "Face-only AF", "Global Draw"
+static CONFIG_INT("rate.button", rate_button, RATE_OFF);
+
+static struct menu_entry rate_button_menu[] = {
+    {
+        .name    = "RATE button",
+        .priv    = &rate_button,
+        .max     = RATE_COUNT - 1,
+        .choices = CHOICES(RATE_CHOICES),
+        .icon_type = IT_DICE_OFF,
+        .help    = "What the RATE button switches in LiveView, also while recording.",
+        .help2   = "Not used in playback and in the menus.",
+    },
+};
+
+static void rate_button_do()
+{
+    const char * what = ((const char * const []) { RATE_CHOICES })[rate_button];
+    int on = 0;
+    switch (rate_button)
+    {
+        case RATE_SCOPES:
+        {
+            int vector = vectorscope_should_draw();
+            what = hist_draw ? "Waveform" : waveform_draw ? "Vectorscope" : vector ? "Graphs" : "Histogram";
+            on = hist_draw || waveform_draw || !vector;
+            int next_hist = !hist_draw && !waveform_draw && !vector;
+            int next_wave = hist_draw;
+            vectorscope_request_draw(!hist_draw && waveform_draw);
+            hist_draw = next_hist;
+            waveform_draw = next_wave;
+            break;
+        }
+        case RATE_HISTOGRAM:    on = hist_draw = !hist_draw; break;
+        case RATE_WAVEFORM:     on = waveform_draw = !waveform_draw; break;
+        case RATE_FALSE_COLOR:  on = falsecolor_draw = !falsecolor_draw; break;
+        case RATE_SPOTMETER:    on = spotmeter_draw = !spotmeter_draw; break;
+        case RATE_FRAME_GUIDE:  on = crop_guide_toggle(); break;
+        case RATE_FACE_ONLY_AF:
+        {
+            extern int face_only_af_toggle();
+            on = face_only_af_toggle();
+            break;
+        }
+        case RATE_GLOBAL_DRAW:
+        {
+            static int last = 3;
+            if (global_draw) { last = global_draw; global_draw = 0; }
+            else global_draw = last;
+            on = global_draw != 0;
+            break;
+        }
+    }
+    /* what can't be seen at once: say it */
+    if (rate_button == RATE_FACE_ONLY_AF || rate_button == RATE_GLOBAL_DRAW || !get_global_draw())
+        NotifyBox(1000, "%s: %s", what, on ? "ON" : "OFF");
+    redraw();
+}
+
+int handle_rate_button(struct event * event)
+{
+    static int pressed = 0;
+    if (event->param == BGMT_RATE)
+    {
+        if (rate_button <= RATE_OFF || rate_button >= RATE_COUNT) return 1;
+        if (!liveview_display_idle() || gui_menu_shown()) return 1;
+        pressed = 1;
+        rate_button_do();
+        return 0;
+    }
+    if (event->param == BGMT_RATE + 1 && pressed) { pressed = 0; return 0; }
+    return 1;
+}
+#endif
+
 int handle_disp_preset_key(struct event * event)
 {
     // the INFO key may be also used for enabling powersaving right away
@@ -4833,6 +5003,9 @@ static void zebra_init()
     //~ menu_add( "Config", cfg_menus, COUNT(cfg_menus) );
     #ifdef FEATURE_CROPMARKS
     menu_add( "Overlay", cropmarks_menu, COUNT(cropmarks_menu) );
+    #endif
+    #ifdef FEATURE_RATE_BUTTON
+    menu_add( "Prefs", rate_button_menu, COUNT(rate_button_menu) );
     #endif
 }
 

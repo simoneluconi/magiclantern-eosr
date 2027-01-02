@@ -96,16 +96,18 @@
  * Any full-width image centred in the area is taken: the photo image (whole
  * area), the movie image (LCD rows 47..552 -> ML 37.6..442.4, i.e. bands of
  * 38 rows; EVF rows 67..786 -> 38 rows below -30), and the smaller ones of
- * Display > Anamorphic (CONFIG_LV_DISPLAY_WINDOW). A pillarboxed image
- * (x != 0, open gate 4:3) is not mapped. */
+ * Display > Anamorphic (CONFIG_LV_DISPLAY_WINDOW). A narrower image is
+ * taken only with open gate (4:3), between two bands at its sides. */
 struct fy_layout
 {
     uint16_t fy_w, fy_h;            /* FaceYuv size (FY_SIZE) */
     uint16_t out;                   /* DISP_LCD or DISP_EVF */
-    uint16_t img_w, img_h, img_y;   /* Canon's image on the panel, at x = 0 */
+    uint16_t img_w, img_h, img_y;   /* Canon's image on the panel, centred */
     int16_t  y0;                    /* ML row of the 3:2 area's top */
     int16_t  off_169;               /* bands above / below the image, ML rows each */
-    int16_t  sides16;               /* image left and right of the FaceYuv, 1/16 ML columns each */
+    int16_t  off_43;                /* bands left / right of the image, ML columns each */
+    int16_t  sides16;               /* from the area's side to the FaceYuv's, 1/16 ML columns each;
+                                     * < 0: the FaceYuv holds more than the image shown */
 };
 
 /* ML's 3:2 area on each output: panel width and height, ML row of its top */
@@ -121,7 +123,7 @@ static const uint32_t fy_sizes[] = { (426 << 16) | 640, (360 << 16) | 640 };
 /* the layout vram.c is set up for (faceyuv_lv_geometry): one of two slots,
  * switched as a whole, so a reader never sees half of a change */
 static struct fy_layout fy_slots[2] = {
-    { 640, 426, DISP_LCD, 900, 600, 0, 0, 0, 0 },
+    { .fy_w = 640, .fy_h = 426, .out = DISP_LCD, .img_w = 900, .img_h = 600 },
 };
 static const struct fy_layout * volatile fy_layout = &fy_slots[0];
 
@@ -264,19 +266,20 @@ void lv_faceyuv_band(int num, int den)
     fy_band_num = num;
 }
 
-/* the same for the width (4K DCI: the FaceYuv holds the centred 3840 of the 4096 columns) */
+/* the same for the width (4K DCI: the FaceYuv holds the centred 3840 of the 4096 columns);
+ * num > den: it holds more than the shown image (open gate 4:3) */
 static volatile int fy_wide_num, fy_wide_den;
 
 void lv_faceyuv_width(int num, int den)
 {
-    if (num <= 0 || den <= 0 || num > den) num = den = 0;
+    if (num <= 0 || den <= 0 || num > 2 * den) num = den = 0;
     fy_wide_den = den;
     fy_wide_num = num;
 }
 
 /* the layout for this output and FaceYuv size into *l: 1, or 0 (HDMI, a
- * FaceYuv size we don't read, an image not full width or not centred, no
- * live slot) */
+ * FaceYuv size we don't read, an image not centred or, without open gate,
+ * not full width, no live slot) */
 static int fy_find_layout(uint32_t out, uint32_t size, struct fy_layout * l)
 {
     int known = 0;
@@ -289,8 +292,13 @@ static int fy_find_layout(uint32_t out, uint32_t size, struct fy_layout * l)
         if (a->out != out) continue;
         uint32_t w, h, x, y;
         if (!disp_image(out == DISP_EVF, &w, &h, &x, &y)) return 0;
-        if (x != 0 || w != a->w || h < 2 || h > a->h || y > a->h) return 0;
+        int num = fy_band_num, den = fy_band_den;
+        int open_gate = num && den && (size >> 16) == 360;
+        if ((x != 0 || w != a->w) && !open_gate) return 0;
+        if (w < a->w / 2 || w > a->w || x > a->w || h < 2 || h > a->h || y > a->h) return 0;
         int d = (int) a->h - (int) h - 2 * (int) y;
+        if (d < -1 || d > 1) return 0;
+        d = (int) a->w - (int) w - 2 * (int) x;
         if (d < -1 || d > 1) return 0;
         l->fy_w = size & 0xFFFF;
         l->fy_h = size >> 16;
@@ -301,14 +309,17 @@ static int fy_find_layout(uint32_t out, uint32_t size, struct fy_layout * l)
         l->y0 = a->y0;
         /* a movie FaceYuv that holds only the centre of the shown image
          * (lv_faceyuv_band): the band is that part */
-        int num = fy_band_num, den = fy_band_den;
-        if (num && den && l->fy_h == 360)
+        if (open_gate)
             y += (h - h * num / den) / 2;
-        /* the band in ML rows, rounded up: no overlay row outside the image */
+        /* the band in ML rows, rounded up: no overlay row outside the image; the side bands
+         * too, to a multiple of 4 columns (the overlays draw 2 or 4 at a time) */
         l->off_169 = (y * 480 + a->h - 1) / a->h;
+        l->off_43 = ((x * 720 + a->w - 1) / a->w + 3) & ~3;
+        int wide16 = w * 720 * 16 / a->w;       /* the FaceYuv's width on the screen */
         num = fy_wide_num;
         den = fy_wide_den;
-        l->sides16 = num && den && l->fy_h == 360 ? 720 * 8 * (den - num) / den : 0;
+        if (num && den && l->fy_h == 360) wide16 = wide16 * num / den;
+        l->sides16 = (720 * 16 - wide16) / 2;
         return 1;
     }
     return 0;
@@ -318,11 +329,12 @@ static int fy_layout_same(const struct fy_layout * a, const struct fy_layout * b
 {
     return a->fy_w == b->fy_w && a->fy_h == b->fy_h && a->out == b->out
         && a->img_w == b->img_w && a->img_h == b->img_h && a->img_y == b->img_y
-        && a->y0 == b->y0 && a->off_169 == b->off_169 && a->sides16 == b->sides16;
+        && a->y0 == b->y0 && a->off_169 == b->off_169 && a->off_43 == b->off_43
+        && a->sides16 == b->sides16;
 }
 
 /* An image we don't map (VF display format = Display 2: a smaller image
- * with borders at the sides; a pillarboxed open gate frame) gives no LV
+ * with borders at the sides) gives no LV
  * buffer, but ML's rows must still follow the output: ML draws into Canon's
  * GUI layer at the same place whatever the image, so y0 goes with the
  * output (EVF -30, LCD 0). Before, the bars stayed on the rows of the output
@@ -391,14 +403,34 @@ int lv_display_is_evf(void)
     return disp_outputs() == DISP_EVF;
 }
 
-void faceyuv_lv_geometry(int * width, int * height, int * y0, int * off_169, int * sides16)
+void faceyuv_lv_geometry(int * width, int * height, int * y0, int * off_169, int * off_43, int * sides16)
 {
     const struct fy_layout * l = fy_layout;
     *width = l->fy_w;
     *height = l->fy_h;
     *y0 = l->y0;
     *off_169 = l->off_169;
+    *off_43 = l->off_43;
     *sides16 = l->sides16;
+}
+
+/* CONFIG_LV_HISTOGRAM_BINS: the counts of Canon's own LV histogram, 4 x 256 levels (Y, R, G, B)
+ * of the image on the screen. Canon keeps them up to date while recording too, only its drawing
+ * stops. Their levels are the recorded signal's, Canon Log included (black at 32, clipping at
+ * 255), while the FaceYuv image always has normal tones. bins: four pointers; the number of
+ * pixels, or 0 */
+#define LV_HIST_CTX   0x11F48   /* -> context: +4 pixels, +8..+0x14 the last finished Y, R, G, B */
+uint32_t lv_histogram_bins(const volatile uint32_t ** bins)
+{
+    uint32_t ctx = RD(LV_HIST_CTX);
+    if (!lv || !ram_ok(ctx, 0x18)) return 0;
+    for (int i = 0; i < 4; i++)
+    {
+        uint32_t p = RD(ctx + 8 + 4 * i);
+        if (!ram_ok(p, 256 * 4)) return 0;
+        bins[i] = (const volatile uint32_t *) p;
+    }
+    return RD(ctx + 4);
 }
 
 void * faceyuv_lv_buffer(void)
