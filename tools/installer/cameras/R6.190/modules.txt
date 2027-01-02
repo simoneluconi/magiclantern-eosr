@@ -1,2 +1,2 @@
-adv_int alli arkanoid autoexpo bleusb crmraw crop_rec dci4k deflick dot_tune dual_iso edmac ettr
+adv_int alli arkanoid autoexpo bleusb cine crmraw crop_rec dci4k deflick dot_tune dual_iso edmac ettr
 file_man fps24 gyrolog img_name lua mlv_lite mlv_play mlv_snd opengate pic_view pixshift selftest silent

@@ -3397,6 +3397,7 @@ struct menu_entry zebra_menus[] = {
         //.essential = FOR_LIVEVIEW | FOR_PLAYBACK,
     },
     #endif
+    MENU_PLACEHOLDER("HW Waveform"),
     MENU_PLACEHOLDER("Vectorscope"),
     #ifdef FEATURE_LEVEL_INDICATOR
     {
